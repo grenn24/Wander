@@ -298,3 +298,12 @@
   .stage[data-card="leaving"] .pickFloat { opacity: 0; }
 }
 
+
+/* Two of them side by side read as one pair, not two columns. */
+.stop > .edit + .edit { margin-left: -9px; }
+
+/* ------------------------------------------------------- a place, nearby */
+/* PlacePanel brings its own padding (MapExplorer.module.css). */
+.stage :global(.mappanel-body).placeBody { padding: 0; }
+.nearHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 4px; }
+.nearHead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

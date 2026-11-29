@@ -17,6 +17,8 @@ import GoogleMap, {
   googleMapsAvailable, catColor, dayColor,
 } from '@/components/GoogleMap';
 import PlacePhoto from '@/components/PlacePhoto';
+import PlacePanel, { PlaceRoute } from '@/components/PlacePanel';
+import { categoryOf } from '@/components/askLookup';
 import Lightbox from '@/components/Lightbox';
 import Popover from '@/components/Popover';
 import { viewportChanged } from '@/lib/explore';
@@ -71,6 +73,25 @@ export default function MapView({
   const [pickedPlace, setPickedPlace] = useState(null);
   const [searchedAt, setSearchedAt] = useState(null); // where the results came from
   const [epoch, setEpoch] = useState(0); // bumped to ask again
+  /*
+   * What "nearby" is near: a stop or a place, { lat, lng, name }, or the map's
+   * own view when null. Looking around one of your stops is the question a
+   * map of a trip gets asked most, and panning to it first was the long way.
+   */
+  const [near, setNear] = useState(null);
+  /*
+   * A place opened in the panel — a result, a pin of one, or any of Google's
+   * own places tapped on the map — described in full, as the Assistant's map
+   * does (components/PlacePanel): photos, hours, reviews, the way there from a
+   * stop, and Street View. `placeMode` is that place's page or the way there.
+   */
+  const [place, setPlace] = useState(null);
+  const [placeMode, setPlaceMode] = useState('place'); // place | route
+  const [facts, setFacts] = useState({}); // place_id -> details | 'failed'
+  const [route, setRoute] = useState(null); // { path, from, fromName, here }
+  const [fit, setFit] = useState(null); // results around a stop, framed once
+  const [street, setStreet] = useState(null); // { lat, lng } Street View is looking at
+  const [streetState, setStreetState] = useState('off'); // off | asking | open | none
   /*
    * How much of the phone screen the panel is taking.
    *
@@ -452,14 +473,20 @@ export default function MapView({
    */
   useEffect(() => {
     if (!kind || !mapsReady) { setPlaces([]); setSearchedAt(null); setPlacesBusy(false); return undefined; }
-    const at = viewRef.current;
+    // Around a stop or place when one was asked about, a short walk from it.
+    const at = near ? { lat: near.lat, lng: near.lng, radius: 800, bounds: null } : viewRef.current;
     if (!at) return undefined; // the map has not settled yet; the kick below retries
     let alive = true;
     setPlacesBusy(true);
     setErr('');
     setPlaces([]);
     nearby(at.lat, at.lng, kind, at.radius, at.bounds)
-      .then((list) => { if (alive) setPlaces(list); })
+      .then((list) => {
+        if (!alive) return;
+        setPlaces(list);
+        // The view was not where these are, so it goes to them.
+        if (near && list.length) setFit({ key: `near:${near.lat},${near.lng}:${kind}`, points: [near, ...list] });
+      })
       .catch((e) => { if (alive) { setPlaces([]); setErr(e.message); } })
       .finally(() => {
         if (!alive) return;
@@ -469,7 +496,7 @@ export default function MapView({
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, mapsReady, epoch]);
+  }, [kind, mapsReady, epoch, near]);
 
   // A category picked before the map settled still deserves its search.
   useEffect(() => {
@@ -482,9 +509,10 @@ export default function MapView({
     if (e) e.preventDefault();
     const q = query.trim();
     if (!q || !mapsReady) return;
-    setSearching(true); setErr(''); setKind(null); setPickedPlace(null);
+    setSearching(true); setErr(''); setKind(null); setPickedPlace(null); closePlace();
+    const around = near ? { lat: near.lat, lng: near.lng, radius: 1500 } : anchor;
     try {
-      const found = await searchPlaces(q, anchor);
+      const found = await searchPlaces(q, around);
       const withDistance = found.map((h, i) => ({
         id: h.place_id || `${h.lat},${h.lng},${i}`,
         place_id: h.place_id,
@@ -494,11 +522,12 @@ export default function MapView({
         lat: h.lat,
         lng: h.lng,
         photo_ref: h.photo_ref,
-        km: anchor ? haversine(anchor.lat, anchor.lng, h.lat, h.lng) : null,
+        km: around ? haversine(around.lat, around.lng, h.lat, h.lng) : null,
       }));
       setHits(withDistance);
       setPlaces(withDistance);
-      setSearchedAt(anchor);
+      setSearchedAt(around);
+      if (near && withDistance.length) setFit({ key: `q:${q}:${Date.now()}`, points: [near, ...withDistance] });
     } catch (e2) {
       setHits([]); setPlaces([]);
       setErr('Something went wrong. Please try again later.');
@@ -507,8 +536,88 @@ export default function MapView({
   }
 
   function clearFinds() {
-    setKind(null); setHits(null); setPlaces([]); setQuery(''); setPickedPlace(null);
+    setKind(null); setHits(null); setPlaces([]); setQuery(''); setPickedPlace(null); setNear(null);
   }
+
+  /* ------------------------------------------------------------- a place --- */
+
+  const leaveStreet = () => { setStreet(null); setStreetState('off'); };
+  function closePlace() {
+    leaveStreet(); setRoute(null); setPlace(null); setPlaceMode('place');
+  }
+
+  /** Open a place in the panel: a result ({ name, location, detail, ... }) or a bare place id. */
+  function openPlace(p) {
+    leaveStreet(); setRoute(null); setPlaceMode('place');
+    setPickedPlace(p.id);
+    setPlace({
+      id: p.id, kind: 'place', name: p.name || '', lat: p.lat, lng: p.lng, place_id: p.place_id || null,
+      photo_ref: p.photo_ref || null, category: p.category || null,
+      address: p.location || '', type_label: p.detail && p.detail !== p.location ? p.detail : '',
+    });
+    openPanel('explore');
+  }
+
+  /** One of Google's own places, tapped on the map. */
+  function openPoi({ placeId, lat, lng }) {
+    const known = places.find((p) => p.place_id === placeId);
+    openPlace(known || { id: `poi-${placeId}`, place_id: placeId, lat, lng });
+  }
+
+  /** What is around a stop or a place: the chosen kind, or food to start with. */
+  function exploreNear(at) {
+    closePlace();
+    setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
+    setNear({ lat: Number(at.lat), lng: Number(at.lng), name: at.name });
+    setKind((k) => k || NEARBY_KINDS[0].id);
+    openPanel('explore');
+  }
+
+  // The place's details, once, when it is opened.
+  const pid = place && place.place_id;
+  useEffect(() => {
+    if (!pid || facts[pid]) return;
+    placeDetails(pid)
+      .then((d) => setFacts((f) => ({ ...f, [pid]: d || 'failed' })))
+      .catch(() => setFacts((f) => ({ ...f, [pid]: 'failed' })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pid]);
+  const details = pid && facts[pid] && facts[pid] !== 'failed' ? facts[pid] : null;
+  // A place tapped on the map knows nothing but its id until the details come.
+  const shown = useMemo(() => place && ({
+    ...place,
+    // Google's own places in some countries (Korea's map is not Google's) cannot be looked up.
+    name: place.name || (details && details.name) || (pid && facts[pid] === 'failed' ? 'Place on the map' : ''),
+    lat: place.lat != null ? place.lat : details && details.lat,
+    lng: place.lng != null ? place.lng : details && details.lng,
+    category: place.category || (details ? categoryOf(details.primary_type) : 'other'),
+    address: place.address || (details && details.address) || '',
+    type_label: place.type_label || (details && details.type_label) || '',
+  }), [place, details, pid, facts]);
+  const inTrip = shown && shown.place_id
+    ? activities.find((a) => a.place_id === shown.place_id) || null : null;
+
+  // Escape steps back out of a place, as Back does.
+  useEffect(() => {
+    if (!place) return undefined;
+    const key = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('input, textarea, [role="dialog"]')) return;
+      if (street) leaveStreet();
+      else if (placeMode === 'route') { setPlaceMode('place'); setRoute(null); } else closePlace();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [place, placeMode, street]);
+
+  // The map draws the opened place, even one that is in no list.
+  const mapPlaces = useMemo(() => {
+    if (!shown || shown.lat == null || shown.lng == null || places.some((p) => p.id === shown.id)) return places;
+    return [...places, {
+      id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
+      photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
+    }];
+  }, [places, shown]);
 
   /* Results nobody can see are not results. Asking for some opens the panel. */
   function openPanel(view = 'explore') {
@@ -616,7 +725,8 @@ export default function MapView({
   const findsBusy = placesBusy || searching;
 
   /** Far enough from where these results came from to be worth asking again. */
-  const strayed = !!(showingFinds && searchedAt && view && !findsBusy
+  // Not while looking around a stop: the view was moved to those, not asked about.
+  const strayed = !!(showingFinds && !near && searchedAt && view && !findsBusy
     && viewportChanged(searchedAt, view));
 
   /** Ask again for wherever the map is now, in whichever mode is running. */
@@ -696,8 +806,9 @@ export default function MapView({
         {mapsReady ? (
           <GoogleMap
             allow3D
+            showAppearance={streetState !== 'open'}
             stops={mapStops}
-            places={places}
+            places={mapPlaces}
             focused={focused}
             stopColour={(a) => dayColor(days.indexOf(a.day), days.length)}
             allowRoutes
@@ -716,7 +827,7 @@ export default function MapView({
              * repeat it takes the view away to show something you can read
              * where you are looking.
              */
-            onFocus={(id) => { setFocused(id); setPanelView('stops'); }}
+            onFocus={(id) => { if (place) closePlace(); setFocused(id); setPanelView('stops'); }}
             describeStop={describeStop}
             onStopOpen={onEdit}
             onPhoto={openPhotos}
@@ -731,7 +842,21 @@ export default function MapView({
               }
             }}
             focusedPlace={pickedPlace}
-            onPlaceFocus={(id) => { setPickedPlace(id); setPanelView('explore'); }}
+            /* A place says what it is in the panel, where there is room for its
+               photos, hours and reviews; a stop keeps its card on the map. */
+            cards="stops"
+            onPlaceFocus={(id) => { const p = mapPlaces.find((q) => q.id === id); if (p) openPlace(p); }}
+            onPoiClick={openPoi}
+            fitTo={fit}
+            path={shown && placeMode === 'route' && route ? route.path : null}
+            here={shown && placeMode === 'route' && route ? route.here : null}
+            pathFrame={shown && placeMode === 'route' && route
+              ? [route.from, { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
+            streetView={street}
+            onStreetView={(st) => {
+              if (st === 'open') setStreetState('open');
+              else if (st === 'none') { setStreet(null); setStreetState('none'); } else leaveStreet();
+            }}
             onPlaceAdd={addPlace}
             onViewport={setView}
             onError={(m) => setErr(m)}
@@ -819,7 +944,7 @@ export default function MapView({
 
       {floatCard.value}
 
-      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : panelView}
+      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : shown ? 'place' : panelView}
         aria-label={trainHop ? 'Train options' : 'Places and stops'}>
         {/*
           * Put away, the sheet is what it would open to: a hop's trains while
@@ -871,8 +996,8 @@ export default function MapView({
           </span>
         </button>
 
-        {/* A hop's trains are neither, so while they are open the choice between the two is not offered. */}
-        {trainHop ? null : (
+        {/* A hop's trains are neither, and nor is a place, so while one is open the choice is not offered. */}
+        {trainHop || shown ? null : (
           <div className="mappanel-views" role="group" aria-label="Map panel view">
             <button type="button" aria-pressed={panelView === 'explore'} onClick={() => openPanel('explore')}>Explore</button>
             <button type="button" aria-pressed={panelView === 'stops'} onClick={() => openPanel('stops')}>My stops <span>{stops.length}</span></button>
@@ -900,7 +1025,36 @@ export default function MapView({
             </div>
           ) : null}
 
-        {trainHop ? null : (
+        {/* A place opened in the panel takes the place of the search and the lists, as a map app's does. */}
+        {!trainHop && shown ? (
+          <div className={`mappanel-body ${m.placeBody}`}>
+            {placeMode === 'route' ? (
+              <PlaceRoute key={shown.id} place={shown} activities={activities} days={days}
+                onRoute={setRoute} onBack={() => { setPlaceMode('place'); setRoute(null); }} />
+            ) : (
+              <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
+                days={days} inTrip={inTrip}
+                onBack={closePlace} backLabel={hits ? 'Results' : kind ? (NEARBY_KINDS.find((k) => k.id === kind) || {}).label : 'Map'}
+                onDirections={() => { leaveStreet(); setPlaceMode('route'); }}
+                onNearby={() => exploreNear(shown)}
+                onStreetView={() => {
+                  if (street) { leaveStreet(); return; }
+                  setStreetState('asking');
+                  setStreet({ lat: Number(shown.lat), lng: Number(shown.lng) });
+                }}
+                street={streetState}
+                onAdd={() => addPlace({
+                  name: shown.name, location: shown.address || shown.name, lat: Number(shown.lat), lng: Number(shown.lng),
+                  category: shown.category, place_id: shown.place_id,
+                  photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
+                })}
+                onOpenStop={onEdit}
+                onPhotos={(photos, index, name) => setShots({ photos, index, title: name })} />
+            )}
+          </div>
+        ) : null}
+
+        {trainHop || shown ? null : (
         <div className="mappanel-head map-explore">
           <form className="mapfind" onSubmit={(e) => { runSearch(e); reveal(); }}>
             <Search size={15} className="mapfind-ico" aria-hidden="true" />
@@ -908,7 +1062,7 @@ export default function MapView({
               className="mapfind-in"
               value={query}
               disabled={!mapsReady}
-              placeholder="Search this area…"
+              placeholder={near ? `Search around ${near.name}…` : 'Search this area…'}
               aria-label="Search for places near the map view"
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -921,7 +1075,7 @@ export default function MapView({
               const KindIcon = categoryIcon(k.category);
               return (
                 <button key={k.id} className="btn sm" aria-pressed={kind === k.id}
-                  data-tip="Search this view"
+                  data-tip={near ? `Around ${near.name}` : 'Search this view'}
                   disabled={!mapsReady}
                   onClick={() => {
                     setHits(null); setQuery(''); setPickedPlace(null);
@@ -941,7 +1095,7 @@ export default function MapView({
         </div>
         )}
 
-        {trainHop ? <div className="mappanel-body">{trainPanel()}</div> : (
+        {trainHop ? <div className="mappanel-body">{trainPanel()}</div> : shown ? null : (
         <div className="mappanel-body">
           <div className="map-explore map-explore-results">
           {!mapsReady ? (
@@ -950,25 +1104,39 @@ export default function MapView({
             </p>
           ) : showingFinds ? (
             <div className="mapfinds">
+              {near ? (
+                <div className={m.nearHead}>
+                  <span className="small muted">Around <strong>{near.name}</strong></span>
+                  <button type="button" className="btn ghost sm" onClick={() => setNear(null)}
+                    data-tip="Search what the map is showing instead">
+                    <X size={14} aria-hidden="true" /> Map view
+                  </button>
+                </div>
+              ) : null}
               {findsBusy ? (
                 <div className="small muted mapside-busy">
                   <Loader2 size={14} className="spin" /> Looking around here
                 </div>
               ) : finds.length === 0 ? (
                 <p className="small muted">
-                  {err ? 'Search could not finish. Adjust the map or try again.' : 'No matching places found in this view.'}
+                  {err ? 'Search could not finish. Adjust the map or try again.'
+                    : near ? `Nothing like that within a short walk of ${near.name}.` : 'No matching places found in this view.'}
                 </p>
               ) : finds.map((pl) => (
                 <div className={`nearby${pickedPlace === pl.id ? ' is-focus' : ''}`} key={pl.id}
                   role="button" tabIndex={0}
-                  onClick={() => setPickedPlace(pl.id)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') setPickedPlace(pl.id); }}>
+                  data-tip="See photos, hours and reviews"
+                  onClick={() => openPlace(pl)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') openPlace(pl); }}>
                   <PlacePhoto photoRef={pl.photo_ref} category={pl.category || 'other'} size={38} alt="" />
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="nearby-name">{pl.name}</div>
                     <div className="tiny dim">
-                      {pl.detail ? `${pl.detail} · ` : ''}
-                      {pl.km != null ? `${fmtKm(pl.km)} from map centre` : ''}
+                      {[
+                        pl.detail && pl.detail !== pl.location ? pl.detail : '',
+                        pl.rating ? `★ ${Number(pl.rating).toFixed(1)}` : '',
+                        pl.km != null ? (near ? `${fmtKm(pl.km)} away` : `${fmtKm(pl.km)} from map centre`) : '',
+                      ].filter(Boolean).join(' · ')}
                     </div>
                   </div>
                   <button className="btn sm icon-btn"
@@ -1067,11 +1235,18 @@ export default function MapView({
                               {picking ? (
                                 <span className={m.check} aria-hidden="true"><Check size={14} /></span>
                               ) : (
-                                <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
-                                  data-tip="Edit" aria-label={`Edit ${a.title}`}
-                                  onClick={(e) => { e.stopPropagation(); onEdit(a); }}>
-                                  <SquarePen size={14} />
-                                </button>
+                                <>
+                                  {notJourney(a) ? <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
+                                    data-tip="What's nearby" aria-label={`What's near ${a.title}`}
+                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: a.lat, lng: a.lng, name: a.title }); }}>
+                                    <Compass size={14} />
+                                  </button> : null}
+                                  <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
+                                    data-tip="Edit" aria-label={`Edit ${a.title}`}
+                                    onClick={(e) => { e.stopPropagation(); onEdit(a); }}>
+                                    <SquarePen size={14} />
+                                  </button>
+                                </>
                               )}
                             </div>
                           </li>

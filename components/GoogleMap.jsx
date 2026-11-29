@@ -185,6 +185,9 @@ function GoogleMapCanvas({
   // A route to draw over everything else: the way from one place to another,
   // as opposed to the dashed line that merely joins a day's stops in order.
   path,
+  // What a drawn route is framed with besides its own line: [{ lat, lng }].
+  // Without it, every stop on the map, which suits a map of a few.
+  pathFrame = null,
   // Where to aim when there are no stops to aim at: a map showing the whole
   // world says less about a place than a map showing the street it is on,
   // even with nothing drawn on top.
@@ -254,7 +257,8 @@ function GoogleMapCanvas({
    * For a map with a place panel beside it (components/MapExplorer), all off
    * unless asked for, so every other map behaves as it did:
    *   cards         false: a marker click only selects (onFocus/onPlaceFocus);
-   *                 the panel says what the callout would have
+   *                 the panel says what the callout would have. 'stops':
+   *                 stops keep their callout, places only select
    *   onPoiClick    Google's own points of interest become clickable:
    *                 ({ placeId, lat, lng }) instead of Google's callout
    *   streetView    { lat, lng }: Street View looking at that point, in the map
@@ -317,7 +321,7 @@ function GoogleMapCanvas({
   // Latest props, so drawing never closes over a stale render.
   const latest = useRef(null);
   latest.current = {
-    stops, places, focused, focusedPlace, stopColour, placeColour, path, here,
+    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathFrame, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces, frameStop,
@@ -528,7 +532,7 @@ function GoogleMapCanvas({
     mapRef.current.panTo({ lat: at.lat, lng: at.lng });
     if (mapRef.current.getZoom() < 15) mapRef.current.setZoom(15);
     const mark = placeMarks.current.find((m) => m.__id === at.id);
-    if (mark && latest.current.cards !== false) openPlaceInfo(at, mark);
+    if (mark && latest.current.cards === true) openPlaceInfo(at, mark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusedPlace]);
 
@@ -751,7 +755,7 @@ function GoogleMapCanvas({
     pts.forEach((p) => bounds.extend(p));
     // Both ends in view, even when the drawn line stops short of one of them.
     if (latest.current.here) bounds.extend(latest.current.here);
-    (latest.current.stops || []).forEach((a) => bounds.extend({ lat: a.lat, lng: a.lng }));
+    (latest.current.pathFrame || latest.current.stops || []).forEach((a) => bounds.extend({ lat: a.lat, lng: a.lng }));
     owedFit.current = { bounds };
     fitted.current = false; // a new route is a new thing to look at
     applyFit();
@@ -1224,7 +1228,7 @@ function GoogleMapCanvas({
       mark.__id = p.id;
       mark.__el = el;
       mark.addListener('click', () => {
-        if (latest.current.cards === false) { latest.current.onPlaceFocus?.(p.id); return; }
+        if (latest.current.cards !== true) { latest.current.onPlaceFocus?.(p.id); return; }
         if (shownFor.current === mark) { closeInfo(); return; }
         openPlaceInfo(p, mark);
         if (latest.current.onPlaceFocus) latest.current.onPlaceFocus(p.id);
