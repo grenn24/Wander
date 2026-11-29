@@ -32,6 +32,8 @@ import useKept from '@/components/useKept';
 import useSheetDrag from '@/components/useSheetDrag';
 import m from './MapView.module.css';
 
+/** A stop that is a place to be, rather than a way of getting somewhere. */
+const notJourney = (a) => a.category !== 'transport';
 
 export default function MapView({
   trip, days, activities, onEdit, onSetCoords, onNewAt, opening = '', onTransitPick = null,
@@ -703,6 +705,10 @@ export default function MapView({
             onTrainShow={(id) => { if (trainHop) setShownTrain((v) => ({ ...v, [trainHop]: id })); }}
             onTrainOpen={(key) => setTrainHop(key)}
             covered={covered}
+            /* Framed on what you do there, not the flights there and back,
+               whose pins sit at home. Picked stops and a hop's two ends are
+               exactly what was asked to be seen, so those frame whole. */
+            frameStop={showingPicks || openFrom ? null : notJourney}
             placeColour={catColor}
             /*
              * Selecting, not opening the drawer. The marker's own card already

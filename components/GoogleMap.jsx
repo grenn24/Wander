@@ -10,7 +10,7 @@ import { mapColorScheme } from '@/lib/mapPreferences';
 import { createMapPopup, placePopupMeta } from '@/lib/mapPopup';
 import { createPin, createCluster } from '@/components/mapPin';
 import { clusterUnits } from '@/lib/mapClusters';
-import { centreBeside, coverPadding, FIT_MARGIN } from '@/lib/map3dCamera';
+import { centreBeside, coverPadding, FIT_MARGIN, framedStops } from '@/lib/map3dCamera';
 import { createMapsLoader } from '@/lib/googleMapsLoader';
 import { retryImport } from '@/lib/chunkRetry';
 import loadStyles from './GoogleMap.module.css';
@@ -244,6 +244,13 @@ function GoogleMapCanvas({
    */
   fitPlaces = false,
   /*
+   * Which stops the view is framed on: (stop) => boolean. Every stop is still
+   * drawn; only the aim leaves the others out. The trip map leaves out the
+   * journeys there and back, whose pins sit at home — a flight from Changi
+   * framed a week in Tokyo as half of Asia. When nothing passes, all frame.
+   */
+  frameStop = null,
+  /*
    * For a map with a place panel beside it (components/MapExplorer), all off
    * unless asked for, so every other map behaves as it did:
    *   cards         false: a marker click only selects (onFocus/onPlaceFocus);
@@ -313,7 +320,7 @@ function GoogleMapCanvas({
     stops, places, focused, focusedPlace, stopColour, placeColour, path, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces, frameStop,
     cards, onPoiClick, onStreetView, placeActionLabel, stopActionLabel,
   };
 
@@ -872,8 +879,9 @@ function GoogleMapCanvas({
       });
 
       stopMarks.current.push(mark);
-      bounds.extend({ lat: a.lat, lng: a.lng });
     });
+    const aimed = framedStops(list, latest.current.frameStop);
+    aimed.forEach((a) => bounds.extend({ lat: a.lat, lng: a.lng }));
 
     drawLines();
 
@@ -892,8 +900,8 @@ function GoogleMapCanvas({
     drawnIds.current = ids;
     const extra = latest.current.fitPlaces ? (latest.current.places || []) : [];
     extra.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
-    const framed = list.length + extra.length;
-    const only = framed === 1 ? (list[0] || extra[0]) : null;
+    const framed = aimed.length + extra.length;
+    const only = framed === 1 ? (aimed[0] || extra[0]) : null;
     if (latest.current.follow) {
       // nothing to aim at: you are the centre until you say otherwise
     } else if (only && different && fitted.current) {
