@@ -268,6 +268,14 @@ function GoogleMapCanvas({
    *                 "Add to trip" or "Open activity"
    */
   cards = true,
+  /*
+   * For a map with its results listed beside it (the trip Map tab):
+   *   hoverPlace  the place whose card is under the pointer, lifted on the map
+   *   placeNames  names written beside the first few places, apart enough to
+   *               be read, so results can be told apart without pointing at each
+   */
+  hoverPlace = null,
+  placeNames = false,
   onPoiClick,
   streetView = null,
   onStreetView,
@@ -325,7 +333,7 @@ function GoogleMapCanvas({
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces, frameStop,
-    cards, onPoiClick, onStreetView, placeActionLabel, stopActionLabel,
+    cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel,
   };
 
   useEffect(() => {
@@ -521,6 +529,16 @@ function GoogleMapCanvas({
       if (m.__el) m.__el.classList.toggle('is-on', m.__id === focusedPlace);
     });
   }, [ready, focusedPlace, places]);
+
+  // A place pointed at from a list beside the map (its card hovered): lifted, not panned to.
+  useEffect(() => {
+    if (!ready) return;
+    placeMarks.current.forEach((m) => {
+      const on = m.__id === hoverPlace;
+      if (m.__el) m.__el.classList.toggle('is-hover', on);
+      m.zIndex = on ? 900 : null;
+    });
+  }, [ready, hoverPlace, places]);
 
   // Picking a suggestion from the list beside the map is the way through a
   // cluster of them: twenty restaurants on one street are indistinguishable as
@@ -1205,6 +1223,21 @@ function GoogleMapCanvas({
     placeMarks.current.forEach((m) => { m.map = null; });
     placeMarks.current = [];
 
+    /*
+     * Names for the best few, in the order they came: twenty names in one
+     * market are a smear, so one that would sit on a name already written is
+     * left to its tooltip and its card.
+     */
+    const named = [];
+    if (latest.current.placeNames) {
+      list.forEach((p) => {
+        if (named.length >= 8 || !p.name) return;
+        if (named.some((q) => haversine(q.lat, q.lng, p.lat, p.lng) * 1000 < 120)) return;
+        named.push(p);
+      });
+    }
+    const namedIds = new Set(named.map((p) => p.id));
+
     list.forEach((p) => {
       const el = document.createElement('div');
       // A ringed point of interest, not a numbered teardrop: a suggestion is a
@@ -1221,6 +1254,13 @@ function GoogleMapCanvas({
 
       el.dataset.tip = p.name;
       el.setAttribute('aria-label', p.name);
+      if (namedIds.has(p.id)) {
+        const name = document.createElement('span');
+        name.className = 'gmk-place-name';
+        name.textContent = p.name;
+        el.appendChild(name);
+        delete el.dataset.tip;
+      }
 
       const mark = new L.AdvancedMarkerElement({
         map, position: { lat: p.lat, lng: p.lng }, content: el,

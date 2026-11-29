@@ -307,3 +307,22 @@
 .stage :global(.mappanel-body).placeBody { padding: 0; }
 .nearHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 4px; }
 .nearHead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------ one day */
+.dayHead { gap: 4px; padding: 10px 12px 8px; }
+.daySwitch { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.dayNow { display: grid; justify-items: center; min-width: 0; text-align: center; }
+.dayNow > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allDays { justify-self: center; }
+.next { margin-left: 6px; vertical-align: 1px; }
+.legQuiet { color: inherit; font-size: inherit; }
+.legLess { margin-left: auto; font-size: inherit; }
+
+/* The search sits where the day chips were; the map's look goes below it. */
+@media (min-width: 1001px) {
+  .stage :global(.mapcanvas .map-appearance) { top: 118px; }
+}
+/* On a phone the sheet, open, is what is being read; the cards wait under it. */
+@media (max-width: 1000px) {
+  .stage:global(.is-open) :global(.mapfinds-strip) { display: none; }
+}

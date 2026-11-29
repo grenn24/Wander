@@ -1,0 +1,29 @@
+/*
+ * The search over the map's top-left corner. Layout only: the surface is the
+ * map's floating finish (MapView.module.css), the box and chips are the app's
+ * own .mapfind and .chiprow .btn.
+ */
+.bar {
+  position: absolute; z-index: 7; top: 12px; left: 12px;
+  width: min(560px, calc(100% - 420px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px;
+}
+.find { margin: 0; }
+.find :global(.mapfind-in) { padding-right: 150px; }
+.find :global(.mapfind-busy) { right: 148px; }
+.around {
+  position: absolute; top: 4px; right: 4px; bottom: 4px;
+  max-width: 140px; gap: 5px; padding: 0 8px;
+}
+.around > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.around > svg { flex: none; }
+/* One row: what does not fit is behind More, not on a second line. */
+.kinds { flex-wrap: nowrap; overflow: hidden; }
+.kinds > :global(.btn) { flex: none; }
+.stopName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
+
+@media (max-width: 1000px) {
+  .bar { right: 12px; width: auto; }
+  .kinds { overflow-x: auto; scrollbar-width: none; }
+  .kinds::-webkit-scrollbar { display: none; }
+}

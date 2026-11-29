@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
-  Search, Crosshair, ChevronUp, ChevronDown, Check, List, TrainFront,
+  Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
+  Footprints, Car,
 } from 'lucide-react';
 import {
-  fmtDay, fmtDayTiny, fmtTime, money, shortPlace, sortActs, zonedNow, clockMinutes,
+  fmtDay, fmtDayTiny, fmtTime, fmtDuration, money, shortPlace, sortActs, zonedNow, clockMinutes,
 } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import {
@@ -18,6 +19,10 @@ import GoogleMap, {
 } from '@/components/GoogleMap';
 import PlacePhoto from '@/components/PlacePhoto';
 import PlacePanel, { PlaceRoute } from '@/components/PlacePanel';
+import MapExploreBar from '@/components/MapExploreBar';
+import MapFindsStrip from '@/components/MapFindsStrip';
+import { openingDay, nextStop } from '@/lib/mapDay';
+import { clockAt } from '@/public/trip-time';
 import { categoryOf } from '@/components/askLookup';
 import Lightbox from '@/components/Lightbox';
 import Popover from '@/components/Popover';
@@ -37,29 +42,75 @@ import m from './MapView.module.css';
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
 
+const WAY = { WALK: [Footprints, 'walk'], TRANSIT: [TrainFront, 'by transit'], DRIVE: [Car, 'drive'] };
+
+/*
+ * The way between two stops in the list, said quietly: the one way the map
+ * draws and how long it takes, "11m walk". Every way, its trains and its
+ * fares (LegLine) are a click away, and the list reads as a day rather than a
+ * timetable. With Routes off there is only the straight line, said as it was.
+ */
+function QuietLeg({ km, leg, onChoose, onTrains }) {
+  const [open, setOpen] = useState(false);
+  const known = leg && leg.options ? leg.options.filter((o) => Number.isFinite(o.minutes) && !o.waiting) : [];
+  if (!known.length || open) {
+    return (
+      <>
+        <LegLine km={km} leg={leg} onChoose={onChoose} onTrains={onTrains} />
+        {open ? (
+          <button type="button" className={`linkbtn ${m.legLess}`} onClick={() => setOpen(false)}>Less</button>
+        ) : null}
+      </>
+    );
+  }
+  const way = known.find((o) => o.mode === leg.drawn)
+    || known.reduce((a, b) => (b.minutes < a.minutes ? b : a));
+  const [Icon, word] = WAY[way.mode] || WAY.WALK;
+  return (
+    <>
+      <Icon size={15} aria-hidden="true" />
+      <button type="button" className={`linkbtn ${m.legQuiet}`} aria-expanded="false"
+        data-tip="Every way, with times and fares" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
+        {way.estimate ? '~' : ''}{fmtDuration(way.minutes) || '1m'} {word}
+      </button>
+    </>
+  );
+}
+
 export default function MapView({
   trip, days, activities, onEdit, onSetCoords, onNewAt, opening = '', onTransitPick = null,
 }) {
   const mapsReady = googleMapsAvailable();
   const [err, setErr] = useState('');
-  // A day's "Map" button in the itinerary lands here with ?day=, so the map
-  // opens on that day alone.
+  /*
+   * One day at a time: today while the trip is on, its first day otherwise
+   * (lib/mapDay). A day's "Map" button in the itinerary lands here with
+   * ?day=, and ?day=all is the whole trip. "Today" is the trip's own date,
+   * the one the itinerary marks, so the two tabs never disagree.
+   */
   const params = useSearchParams();
   const pathname = usePathname();
-  const [day, setDay] = useState(() => {
-    const asked = params.get('day');
-    return asked && days.includes(asked) ? asked : 'all';
-  });
-  // The address follows the chips, so a reload or a shared link shows the same
-  // day. replaceState rather than router.replace: a navigation would remount
+  const today = clockAt(trip && trip.timezone).day;
+  const placeDays = useMemo(() => new Set(activities
+    .filter((a) => a.lat != null && a.lng != null && notJourney(a)).map((a) => a.day)), [activities]);
+  const homeDay = openingDay(days, today, null, placeDays);
+  const [day, setDay] = useState(() => openingDay(days, today, params.get('day'), placeDays));
+  function stepDay(by) {
+    const at = day === 'all' ? (by > 0 ? 0 : -1) : days.indexOf(day) + by;
+    if (at < 0 || at >= days.length) return;
+    setDay(days[at]);
+    setFocused(null);
+  }
+  // The address follows the day, so a reload or a shared link shows the same
+  // one. replaceState rather than router.replace: a navigation would remount
   // the map and throw away where it was looking.
   useEffect(() => {
     if (!window.history?.replaceState) return;
-    const next = day === 'all' ? pathname : `${pathname}?day=${day}`;
+    const next = day === homeDay ? pathname : `${pathname}?day=${day}`;
     if (`${window.location.pathname}${window.location.search}` !== next) {
       window.history.replaceState(null, '', next);
     }
-  }, [day, pathname]);
+  }, [day, pathname, homeDay]);
   const [focused, setFocused] = useState(null);
   const [locating, setLocating] = useState(null); // {done, total}
   const [kind, setKind] = useState(null);
@@ -153,9 +204,13 @@ export default function MapView({
     if (!canvas) return null;
     const box = canvas.getBoundingClientRect();
     const cover = { top: 0, right: 0, bottom: 0, left: 0 };
-    const chips = stage.querySelector('.mapdays');
-    const top = chips && chips.getBoundingClientRect();
+    // The search over the top, and the cards found along the foot.
+    const bar = stage.querySelector('.mapexplore');
+    const top = bar && bar.getBoundingClientRect();
     if (top && top.height) cover.top = Math.max(0, top.bottom - box.top);
+    const strip = stage.querySelector('.mapfinds-strip');
+    const foot = strip && strip.getBoundingClientRect();
+    if (foot && foot.height) cover.bottom = Math.max(0, box.bottom - foot.top);
     const panel = stage.querySelector('.mappanel');
     const side = panel && panel.getBoundingClientRect();
     if (side && side.width && side.height) {
@@ -164,7 +219,7 @@ export default function MapView({
        * is two small controls in a bottom corner, which is a bottom edge too,
        * not a strip down the right. Otherwise it is the column down the right.
        */
-      if (side.width > box.width * 0.8 || side.height < box.height * 0.3) cover.bottom = Math.max(0, box.bottom - side.top);
+      if (side.width > box.width * 0.8 || side.height < box.height * 0.3) cover.bottom = Math.max(cover.bottom, box.bottom - side.top);
       else if (side.left > box.left + box.width / 2) cover.right = Math.max(0, box.right - side.left);
     }
     // Not the card on its way out: the stops are about to have that room back.
@@ -219,6 +274,9 @@ export default function MapView({
     () => activities.filter((a) => (a.location || '').trim() && a.lat == null),
     [activities],
   );
+
+  // The stop before each one, in the order they are listed.
+  const prevOf = useMemo(() => Object.fromEntries(stops.slice(1).map((a, i) => [a.id, stops[i]])), [stops]);
 
   /** Consecutive legs within a day, for the route line and the distances. */
   const legs = useMemo(() => {
@@ -568,7 +626,7 @@ export default function MapView({
   function exploreNear(at) {
     closePlace();
     setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
-    setNear({ lat: Number(at.lat), lng: Number(at.lng), name: at.name });
+    setNear({ lat: Number(at.lat), lng: Number(at.lng), name: at.name, id: at.id });
     setKind((k) => k || NEARBY_KINDS[0].id);
     openPanel('explore');
   }
@@ -735,6 +793,68 @@ export default function MapView({
     else if (kind) setEpoch((n) => n + 1);
   }
 
+  /* ----------------------------------------------------- around what --- */
+
+  /*
+   * Where you are, asked for once when it is wanted rather than watched: each
+   * new position redraws the dot, and nothing here needs to follow you.
+   */
+  const [me, setMe] = useState(null);
+  const [finding, setFinding] = useState(false);
+  function locate(then, quiet = false) {
+    if (!navigator.geolocation) { if (!quiet) setErr('This browser can’t share where you are.'); return; }
+    setFinding(true);
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const at = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      setMe(at);
+      setFinding(false);
+      if (then) then(at);
+    }, () => {
+      setFinding(false);
+      if (!quiet) setErr('Your location isn’t available. Allow it for this site to search near you.');
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  }
+  const nearYou = (at) => {
+    closePlace(); setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
+    setNear({ ...at, name: 'you', you: true });
+  };
+  /*
+   * On the trip itself, searches start near you — but only where the browser
+   * has already been told it may say where you are. Asking on arrival would
+   * put a permission prompt in front of the map.
+   */
+  useEffect(() => {
+    if (!days.includes(today) || !navigator.permissions || !navigator.geolocation) return undefined;
+    let alive = true;
+    navigator.permissions.query({ name: 'geolocation' })
+      .then((p) => { if (alive && p.state === 'granted') locate((at) => { if (alive) nearYou(at); }, true); })
+      .catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function around(choice) {
+    if (choice.type === 'you') { locate(nearYou); return; }
+    closePlace(); setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
+    if (choice.type === 'view') { setNear(null); return; }
+    const a = choice.stop;
+    setNear({ lat: Number(a.lat), lng: Number(a.lng), name: a.title, id: a.id });
+  }
+  // The stops of the day being shown, to search around.
+  const aroundOf = useMemo(() => stops.filter(notJourney).slice(0, 14).map((a) => ({
+    id: a.id, title: a.title, lat: a.lat, lng: a.lng, colour: dayColor(days.indexOf(a.day), days.length),
+  })), [stops, days]);
+
+  // A card under the pointer, picked out on the map.
+  const [hovered, setHovered] = useState(null);
+  const kindLabel = (NEARBY_KINDS.find((k) => k.id === kind) || {}).label || '';
+  const findsTitle = hits !== null
+    ? `${finds.length || 'No'} result${finds.length === 1 ? '' : 's'} for “${query.trim()}”`
+    : `${kindLabel}${near ? ` near ${near.you ? 'you' : near.name}` : ' in this area'}`;
+  // The stop still to come, on the day being lived.
+  const nextId = day === today
+    ? nextStop(stops, clockAt(trip && trip.timezone).minutes, clockMinutes) : null;
+
   /*
    * Clicking a marker selects a row that may be twenty rows down a panel, or
    * behind a collapsed sheet. Selecting something nobody can see is the same
@@ -849,7 +969,9 @@ export default function MapView({
             onPoiClick={openPoi}
             fitTo={fit}
             path={shown && placeMode === 'route' && route ? route.path : null}
-            here={shown && placeMode === 'route' && route ? route.here : null}
+            here={(shown && placeMode === 'route' && route ? route.here : null) || me}
+            hoverPlace={hovered}
+            placeNames
             pathFrame={shown && placeMode === 'route' && route
               ? [route.from, { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
             streetView={street}
@@ -914,32 +1036,33 @@ export default function MapView({
         </>
       ) : null}
 
-      {days.length > 1 ? (
-        <div className="mapdays" role="group" aria-label="Show one day">
-          <button type="button" className={`daychip${day === 'all' ? ' active' : ''}`}
-            onClick={() => { setDay('all'); setFocused(null); }}>
-            <span className="daychip-n">All</span>
-            <span className="daychip-d">{days.length} days</span>
-          </button>
-          {days.map((d, i) => (
-            <button key={d} type="button" className={`daychip has-dot${day === d ? ' active' : ''}`}
-              style={{ '--dot': dayColor(i, days.length) }}
-              onClick={() => { setDay(d); setFocused(null); }}>
-              <span className="daychip-n">Day {i + 1}</span>
-              <span className="daychip-d">{fmtDayTiny(d)}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       {err ? <div className="err mapalert">{err}</div> : null}
 
-      {/* Offered rather than done: results that rearrange themselves while
-          you are moving the map are worse than results that wait. */}
-      {strayed ? (
-        <button className="btn sm mapredo" type="button" onClick={() => { redo(); reveal(); }}>
-          <Search size={14} /> Search this area
-        </button>
+      {/*
+        * Looking for things floats over the map's top corner, and what it
+        * finds lies along the map's foot as cards, so the panel is left to
+        * the plan. Siblings of the canvas, not inside it: on a phone a press
+        * inside the canvas puts the sheet away.
+        */}
+      {mapsReady ? (
+        <MapExploreBar query={query} onQuery={setQuery} searching={searching}
+          onSubmit={(e) => runSearch(e)}
+          kind={kind} onKind={(k) => { setHits(null); setQuery(''); setPickedPlace(null); setKind(k); }}
+          showingFinds={showingFinds} onClear={clearFinds}
+          near={near} aroundOf={aroundOf} onAround={around} locating={finding} disabled={!mapsReady} />
+      ) : null}
+
+      {mapsReady && showingFinds && !trainHop ? (
+        <MapFindsStrip
+          title={findsTitle}
+          finds={finds} busy={findsBusy} picked={pickedPlace} near={near}
+          empty={err ? 'Search could not finish. Move the map or try again.'
+            : near ? `Nothing like that within a short walk of ${near.you ? 'you' : near.name}.` : 'Nothing like that in this view.'}
+          addLabel={`Add to Day ${Math.max(1, days.indexOf(targetDay) + 1)}`}
+          onOpen={openPlace} onHover={setHovered} onAdd={addPlace}
+          /* Offered rather than done: results that rearrange themselves
+             while you move the map are worse than results that wait. */
+          redo={strayed ? redo : null} />
       ) : null}
 
       {floatCard.value}
@@ -961,9 +1084,6 @@ export default function MapView({
           </div>
         ) : (
           <div className="mappanel-compact">
-            <button type="button" className="map-explore-trigger" onClick={() => openPanel('explore')}>
-              <Search size={18} aria-hidden="true" /><span>Explore nearby…</span>
-            </button>
             <button type="button" className="map-stops-trigger" onClick={() => openPanel('stops')}
               aria-label={`${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
               <List size={15} aria-hidden="true" />
@@ -996,17 +1116,9 @@ export default function MapView({
           </span>
         </button>
 
-        {/* A hop's trains are neither, and nor is a place, so while one is open the choice is not offered. */}
-        {trainHop || shown ? null : (
-          <div className="mappanel-views" role="group" aria-label="Map panel view">
-            <button type="button" aria-pressed={panelView === 'explore'} onClick={() => openPanel('explore')}>Explore</button>
-            <button type="button" aria-pressed={panelView === 'stops'} onClick={() => openPanel('stops')}>My stops <span>{stops.length}</span></button>
-          </div>
-        )}
-
         <div className="mappanel-scroll" ref={panelScrollRef}>
           {dropped ? (
-            <div className="card notice mapside-drop mappanel-drop map-explore">
+            <div className="card notice mapside-drop mappanel-drop">
               <div className="spread" style={{ alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0 }}>
                   <strong className="small">{dropped.name || 'Dropped point'}</strong>
@@ -1055,102 +1167,43 @@ export default function MapView({
         ) : null}
 
         {trainHop || shown ? null : (
-        <div className="mappanel-head map-explore">
-          <form className="mapfind" onSubmit={(e) => { runSearch(e); reveal(); }}>
-            <Search size={15} className="mapfind-ico" aria-hidden="true" />
-            <input
-              className="mapfind-in"
-              value={query}
-              disabled={!mapsReady}
-              placeholder={near ? `Search around ${near.name}…` : 'Search this area…'}
-              aria-label="Search for places near the map view"
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {searching ? <Loader2 size={15} className="spin mapfind-busy" aria-label="Searching" />
-              : null}
-          </form>
-
-          <div className="chiprow mapkinds">
-            {NEARBY_KINDS.map((k) => {
-              const KindIcon = categoryIcon(k.category);
-              return (
-                <button key={k.id} className="btn sm" aria-pressed={kind === k.id}
-                  data-tip={near ? `Around ${near.name}` : 'Search this view'}
-                  disabled={!mapsReady}
-                  onClick={() => {
-                    setHits(null); setQuery(''); setPickedPlace(null);
-                    setKind(kind === k.id ? null : k.id);
-                    reveal();
-                  }}>
-                  <KindIcon size={14} aria-hidden="true" /> {k.label}
-                </button>
-              );
-            })}
-            {showingFinds ? (
-              <button className="btn sm ghost" type="button" onClick={clearFinds}>
-                <X size={14} /> Clear
-              </button>
-            ) : null}
+        <div className={`mappanel-head ${m.dayHead}`}>
+          {/* One day at a time, stepped through; the whole trip is one tap away. */}
+          <div className={m.daySwitch}>
+            <button type="button" className="btn ghost sm icon-btn" aria-label="Previous day"
+              disabled={day === 'all' || days.indexOf(day) <= 0} onClick={() => stepDay(-1)}>
+              <ChevronLeft size={16} />
+            </button>
+            <div className={m.dayNow} aria-live="polite">
+              <strong>
+                {day === 'all' ? 'All days'
+                  : `${day === today ? 'Today · ' : ''}Day ${days.indexOf(day) + 1}`}
+              </strong>
+              <span className="small muted">
+                {day === 'all' ? `${days.length} days` : fmtDay(day)}
+              </span>
+            </div>
+            <button type="button" className="btn ghost sm icon-btn" aria-label="Next day"
+              disabled={day !== 'all' && days.indexOf(day) >= days.length - 1} onClick={() => stepDay(1)}>
+              <ChevronRight size={16} />
+            </button>
           </div>
+          {days.length > 1 ? (
+            <button type="button" className={`btn ghost sm ${m.allDays}`}
+              onClick={() => { setDay(day === 'all' ? homeDay : 'all'); setFocused(null); }}>
+              {day === 'all' ? (homeDay === today ? 'Back to today' : 'One day at a time') : 'Show all days'}
+            </button>
+          ) : null}
         </div>
         )}
 
         {trainHop ? <div className="mappanel-body">{trainPanel()}</div> : shown ? null : (
         <div className="mappanel-body">
-          <div className="map-explore map-explore-results">
           {!mapsReady ? (
             <p className="small muted" style={{ marginTop: 0 }}>
               Nearby search needs the Google keys as well.
             </p>
-          ) : showingFinds ? (
-            <div className="mapfinds">
-              {near ? (
-                <div className={m.nearHead}>
-                  <span className="small muted">Around <strong>{near.name}</strong></span>
-                  <button type="button" className="btn ghost sm" onClick={() => setNear(null)}
-                    data-tip="Search what the map is showing instead">
-                    <X size={14} aria-hidden="true" /> Map view
-                  </button>
-                </div>
-              ) : null}
-              {findsBusy ? (
-                <div className="small muted mapside-busy">
-                  <Loader2 size={14} className="spin" /> Looking around here
-                </div>
-              ) : finds.length === 0 ? (
-                <p className="small muted">
-                  {err ? 'Search could not finish. Adjust the map or try again.'
-                    : near ? `Nothing like that within a short walk of ${near.name}.` : 'No matching places found in this view.'}
-                </p>
-              ) : finds.map((pl) => (
-                <div className={`nearby${pickedPlace === pl.id ? ' is-focus' : ''}`} key={pl.id}
-                  role="button" tabIndex={0}
-                  data-tip="See photos, hours and reviews"
-                  onClick={() => openPlace(pl)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') openPlace(pl); }}>
-                  <PlacePhoto photoRef={pl.photo_ref} category={pl.category || 'other'} size={38} alt="" />
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div className="nearby-name">{pl.name}</div>
-                    <div className="tiny dim">
-                      {[
-                        pl.detail && pl.detail !== pl.location ? pl.detail : '',
-                        pl.rating ? `★ ${Number(pl.rating).toFixed(1)}` : '',
-                        pl.km != null ? (near ? `${fmtKm(pl.km)} away` : `${fmtKm(pl.km)} from map centre`) : '',
-                      ].filter(Boolean).join(' · ')}
-                    </div>
-                  </div>
-                  <button className="btn sm icon-btn"
-                    onClick={(e) => { e.stopPropagation(); addPlace(pl); }}
-                    data-tip="Add to trip"
-                    aria-label={`Add ${pl.name}`}><Plus size={14} /></button>
-                </div>
-              ))}
-            </div>
-          ) : <p className="map-explore-hint small muted">Search or choose a category to explore nearby.</p>}
-
-          </div>
-
-          {showingFinds ? <div className="mapside-sep" /> : null}
+          ) : null}
 
           <div className="map-stops">
           <div className="mappanel-title">
@@ -1189,7 +1242,7 @@ export default function MapView({
                 const dayId = `map-day-${group.day || 'undated'}`;
                 return (
                   <section key={group.day || 'undated'} aria-labelledby={dayId}>
-                    <div className={m.dayTitle}>
+                    {day === 'all' ? <div className={m.dayTitle}>
                       <h4 id={dayId} className={m.dayName}>
                         {days.includes(group.day) ? `Day ${days.indexOf(group.day) + 1}` : 'Other stops'}
                         {group.day ? ` · ${fmtDay(group.day)}` : ''}
@@ -1197,7 +1250,7 @@ export default function MapView({
                       <span className={m.daySub}>
                         {group.stops.length} stop{group.stops.length === 1 ? '' : 's'}
                       </span>
-                    </div>
+                    </div> : null}
                     <ol className={m.stops}>
                       {group.stops.map(({ activity: a, number }) => {
                         const leg = legs[a.id];
@@ -1205,9 +1258,10 @@ export default function MapView({
                           .filter(Boolean).join(' · ');
                         return (
                           <li key={a.id}>
-                            {leg != null ? (
+                            {/* A journey from home and back is its own row; the far leg to it says nothing. */}
+                            {leg != null && !(leg > 300 && (!notJourney(a) || !notJourney(prevOf[a.id] || a))) ? (
                               <div className={`${m.leg}${leg > 60 ? ` ${m.legFar}` : ''}`}>
-                                <LegLine km={leg} leg={travel.byKey[a.id]}
+                                <QuietLeg km={leg} leg={travel.byKey[a.id]}
                                   onChoose={(mode) => choose(hopOf[a.id], mode)}
                                   onTrains={() => setTrainHop(a.id)} />
                               </div>
@@ -1229,7 +1283,10 @@ export default function MapView({
                               }}>
                               <span className={m.num} style={{ background: colour, color: inkOn(colour) }}>{number}</span>
                               <span className={m.text}>
-                                <span className={m.name}>{a.title}</span>
+                                <span className={m.name}>
+                                  {a.title}
+                                  {nextId === a.id ? <span className={`today-badge ${m.next}`}>Next</span> : null}
+                                </span>
                                 <span className={m.sub}>{sub}</span>
                               </span>
                               {picking ? (
@@ -1238,7 +1295,7 @@ export default function MapView({
                                 <>
                                   {notJourney(a) ? <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
                                     data-tip="What's nearby" aria-label={`What's near ${a.title}`}
-                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: a.lat, lng: a.lng, name: a.title }); }}>
+                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: a.lat, lng: a.lng, name: a.title, id: a.id }); }}>
                                     <Compass size={14} />
                                   </button> : null}
                                   <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}

@@ -1764,6 +1764,25 @@ body:has(.lp)::before { display: none; }
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent),
               0 3px 10px rgba(0,0,0,.5);
 }
+/* Its card pointed at in the list beside the map. */
+.gmk-place.is-hover {
+  transform: scale(1.45);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent),
+              0 3px 10px rgba(0,0,0,.5);
+}
+/* A few results carry their names, beside the pin like a map's own labels. */
+.gmk-place { position: relative; }
+.gmk-place-name {
+  position: absolute; left: calc(100% + 5px); top: 50%; transform: translateY(-50%);
+  max-width: 150px; padding: 2px 7px; border-radius: 7px; pointer-events: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift);
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.35;
+}
+/* The pin grows when picked out; its name stays the size it was. */
+.gmk-place-name { transform-origin: left center; }
+.gmk-place:hover .gmk-place-name { transform: translateY(-50%) scale(.8); }
+.gmk-place:is(.is-on, .is-hover) .gmk-place-name { transform: translateY(-50%) scale(.69); }
 @media (prefers-reduced-motion: reduce) { .gmk-place { transition: none; } }
 
 /* ------------------------------------------------------- marker callout --- */
