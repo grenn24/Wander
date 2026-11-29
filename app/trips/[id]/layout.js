@@ -3,7 +3,7 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronLeft, Plus, Printer, Settings, Binoculars } from 'lucide-react';
+import { Plus, Printer, Settings, Binoculars } from 'lucide-react';
 import TripProvider, { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
 import { warmDesk } from '@/lib/sharedPlanningDesk';
@@ -12,7 +12,7 @@ import PrintView from '@/components/PrintView';
 import { CommandProvider, CommandTrigger } from '@/components/Command';
 import TodayButton from '@/components/TodayButton';
 import Tourist from '@/components/Tourist';
-import { TAB_ICONS, TRIP_HOME, TRIP_NAV, isTripTab, resolveTab, tripHome } from '@/lib/icons';
+import { TAB_ICONS, TRIP_HOME, TRIP_NAV, isTripTab, resolveTab } from '@/lib/icons';
 
 export default function TripLayout({ children, params }) {
   const { id } = use(params);
@@ -130,17 +130,9 @@ function TripChrome({ tripId, children }) {
             </>
           )}
         >
-          {/* Back should undo the last step, not the last two: from a section
-              that is where the trip came from, and only the trip itself leads
-              out to the list. */}
-          <Link
-            href={active === TRIP_HOME ? '/trips' : tripHome(tripId)}
-            className="crumb-back"
-            data-tip={active === TRIP_HOME ? 'All trips' : 'Back to trip'}
-            aria-label={active === TRIP_HOME ? 'All trips' : 'Back to the trip'}
-          >
-            <ChevronLeft size={16} />
-          </Link>
+          {/* No back chevron here: the sections are one tap apart in the rail
+              (or the tab bar on a phone), and the Wander mark beside the name
+              leads out to all trips. */}
           {/* A shimmer the width of a trip name, rather than the word
               "Loading" sitting where the name will be. */}
           {trip ? (

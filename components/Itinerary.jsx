@@ -439,9 +439,11 @@ export default function Itinerary({
             </button>
           ) : null}
           <ShareTripButton trip={trip} onFallback={onOpenSharing || onEditTrip} />
-          <button className="btn sm" onClick={onPrint}
+          {/* On a phone these two step aside: the gear in the top bar is the same
+              Edit trip, and Print lives in the ✦ bar. Day 1 starts on screen. */}
+          <button className="btn sm wide-only" onClick={onPrint}
             data-tip="Print or save PDF"><Printer size={15} /> Print</button>
-          <button className="btn sm" onClick={onEditTrip}
+          <button className="btn sm wide-only" onClick={onEditTrip}
             data-tip="Details, travellers, offline and calendar"><Settings size={15} /> Edit trip</button>
         </div>
       </div>
@@ -494,7 +496,9 @@ export default function Itinerary({
                   {last ? ` – ${fmtTime(last.a.start_time)}` : null}
                   {last ? spanMark(last) : null}
                 </span> : null}
-                {list.length ? <span>{list.length} stop{list.length === 1 ? '' : 's'}</span> : null}
+                {/* An empty day said nothing at all, which reads the same as
+                    "still loading". Say it is free. */}
+                {list.length ? <span>{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span>Nothing planned yet</span>}
                 {dayTotal > 0 ? <span className="mono">{money(dayTotal, trip.currency)}</span> : null}
               </span>
               {/* Only where the map has something of this day's to show: a stop

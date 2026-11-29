@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { UserRound, ChevronLeft } from 'lucide-react';
+import { UserRound, ChevronLeft, LogOut } from 'lucide-react';
 import AppProvider, { useApp } from '@/components/AppProvider';
 import TopBar from '@/components/TopBar';
 import CalendarLink from '@/components/CalendarLink';
@@ -17,7 +17,7 @@ import HomeAirports from '@/components/HomeAirports';
  * with the trip that was on screen when it was asked for.
  */
 function Account() {
-  const { user, displayName } = useApp();
+  const { user, displayName, signOut } = useApp();
 
   return (
     <div className="shell">
@@ -37,16 +37,18 @@ function Account() {
             </div>
           </div>
 
-          <section className="card tset">
-            <h3 className="tset-h"><UserRound size={15} aria-hidden="true" /> You</h3>
-            <p className="tset-hint">
-              Signed in as {user && user.email ? user.email : displayName}.
-            </p>
-          </section>
-
           <HomeAirports />
 
           <CalendarLink mode="account" />
+
+          {/* This card only repeated the email from the heading above it. An
+              account page is where people look for the way out, so it has one,
+              last, where a way out usually is. */}
+          <section className="card tset">
+            <h3 className="tset-h"><UserRound size={15} aria-hidden="true" /> You</h3>
+            <p className="tset-hint">Your trips, home airport and calendar follow this sign-in on any device.</p>
+            <button className="btn" type="button" onClick={signOut}><LogOut size={15} /> Sign out</button>
+          </section>
         </div>
       </main>
     </div>

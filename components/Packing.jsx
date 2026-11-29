@@ -95,6 +95,14 @@ export default function Packing({
         <div>
           <h2>Packing list</h2>
           <div className="small muted">{packed} of {items.length} packed</div>
+          {/* The count and its bar in one place; it used to be repeated in a
+              card of its own below the suggestions. */}
+          {items.length ? (
+            <div className="meter pack-meter" role="progressbar" aria-label="Packed"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+              <div style={{ width: `${pct}%` }} />
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -116,15 +124,6 @@ export default function Packing({
         </form>
       ) : null}
       {aiErr ? <div className="err" style={{ marginTop: -8, marginBottom: 12 }}>{aiErr}</div> : null}
-
-      {items.length ? (
-        <div className="card" style={{ marginBottom: 14 }}>
-          <div className="spread" style={{ marginBottom: 8 }}>
-            <span className="small muted">Progress</span><span className="small mono">{pct}%</span>
-          </div>
-          <div className="meter"><div style={{ width: `${pct}%` }} /></div>
-        </div>
-      ) : null}
 
       <form className="card" style={{ marginBottom: 14 }} onSubmit={submit}>
         <div className="row">

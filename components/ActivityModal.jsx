@@ -13,6 +13,7 @@ import TimeField from '@/components/TimeField';
 import { googleMapsAvailable } from '@/components/GoogleMap';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
+import { useShortcut } from '@/lib/modKey';
 
 /**
  * Whether there is room to put the map beside the form.
@@ -50,6 +51,7 @@ function useRoomForMap() {
 
 export default function ActivityModal({ draft, days, currency, onChange, onSave, onDelete, onClose, leaving = false }) {
   const [hits, setHits] = useState([]);
+  const saveKey = useShortcut('↵');
   const [searching, setSearching] = useState(false);
   const [geoErr, setGeoErr] = useState('');
   const [active, setActive] = useState(-1);
@@ -497,7 +499,7 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
                 <button className="btn danger" style={{ marginRight: 'auto' }}
                   onClick={() => setConfirm('delete')}>Delete</button>
               ) : null}
-              <span className="kbd-hint">⌘↵ to save · Esc to close</span>
+              <span className="kbd-hint">{saveKey} to save · Esc to close</span>
               <button className="btn" onClick={attemptClose}>
                 {dirty ? 'Cancel' : 'Close'}
               </button>

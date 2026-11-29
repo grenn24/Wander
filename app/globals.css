@@ -794,6 +794,11 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
   .page-head .chiprow:has(> button:nth-of-type(5)) { grid-template-columns: repeat(6, 1fr); }
   .page-head .chiprow:has(> button:nth-of-type(5)) > .btn { grid-column: span 2; }
   .page-head .chiprow:has(> button:nth-of-type(5)) > .btn:nth-of-type(-n + 2) { grid-column: span 3; }
+  /* Actions that have a second home on a phone (the top bar's gear, the ✦ bar)
+     leave the itinerary head, so the first day is not pushed below the fold.
+     What is left wraps as a row rather than the grid sized for all of them. */
+  .page-head .chiprow > .wide-only { display: none; }
+  .page-head .chiprow.chiprow:has(> .wide-only) { display: flex; flex-wrap: wrap; }
 }
 
 /* The rail holds links now, not buttons, so it needs both selectors. */
@@ -1952,6 +1957,10 @@ body:has(.lp)::before { display: none; }
 .sel-opt-label { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 7px; }
 .sel-hint { font-size: var(--fs-xs); color: var(--text-3); }
 .sel-check { flex: none; color: var(--accent); }
+/* A long list carries its own search box; it stays put while the list scrolls. */
+.sel-searchable .input { position: sticky; top: 0; z-index: 1; margin-bottom: 6px; }
+.sel-searchable ul { margin: 0; padding: 0; list-style: none; }
+.sel-none { margin: 6px 10px; }
 .catdot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
 /* ======================================================= itinerary read -- */
@@ -3211,6 +3220,7 @@ body:has(.lp)::before { display: none; }
 }
 .pack-ask .input { flex: 1 1 220px; min-width: 0; }
 .pack-ask .btn { flex: none; }
+.pack-meter { width: 220px; max-width: 100%; margin-top: 8px; }
 
 .pack-group {
   font-size: var(--fs-sm); font-weight: 650; letter-spacing: .01em;

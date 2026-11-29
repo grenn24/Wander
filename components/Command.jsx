@@ -22,6 +22,7 @@ import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import DeskChanges from '@/components/DeskChanges';
 import ChangeList from '@/components/ChangeList';
+import { useShortcut } from '@/lib/modKey';
 
 /**
  * One box for everything you might type at this trip.
@@ -91,9 +92,10 @@ export function useCommand() {
 
 export function CommandTrigger() {
   const { open } = useCommand();
+  const shortcut = useShortcut('K');
   return (
     <button className="btn ghost sm icon-btn" type="button"
-      data-tip="Search or change  ⌘K" aria-label="Search or change this trip"
+      data-tip={`Search or change  ${shortcut}`} aria-label="Search or change this trip"
       onClick={open}>
       <Search size={16} />
     </button>
@@ -103,6 +105,7 @@ export function CommandTrigger() {
 export function CommandProvider({ children, floating = true }) {
   const [open, setOpen] = useState(false);
   const value = useMemo(() => ({ open: () => setOpen(true) }), []);
+  const shortcut = useShortcut('K');
 
   /*
    * Two ways in from the keyboard, because there are two habits: ⌘K is the
@@ -130,11 +133,11 @@ export function CommandProvider({ children, floating = true }) {
     <Ctx.Provider value={value}>
       {children}
       {open || !floating ? null : (
-        <button className="cmd-pill" type="button" data-tip="Search or change  ⌘K"
+        <button className="cmd-pill" type="button" data-tip={`Search or change  ${shortcut}`}
           aria-label="Search or change this trip" onClick={() => setOpen(true)}>
           <Sparkles size={15} />
           <span>Search or change…</span>
-          <kbd>⌘K</kbd>
+          <kbd>{shortcut}</kbd>
         </button>
       )}
       {open ? <CommandBar onClose={() => setOpen(false)} /> : null}

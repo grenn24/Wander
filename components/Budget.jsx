@@ -84,7 +84,7 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
             {budget == null ? '—' : money(Math.abs(remaining), currency)}
           </div>
           <div className="kpi-sub">
-            {budget == null ? 'add one in trip settings' : `of ${money(budget, currency)}`}
+            {budget == null ? 'not set yet' : `of ${money(budget, currency)}`}
           </div>
         </div>
       </div>

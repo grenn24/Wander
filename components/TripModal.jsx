@@ -8,6 +8,7 @@ import DateField from '@/components/DateField';
 import TripCover from '@/components/TripCover';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
+import { useShortcut } from '@/lib/modKey';
 
 const TAB_ICONS = { details: SlidersHorizontal, people: Users, offline: Download, calendar: CalendarDays };
 
@@ -15,6 +16,7 @@ export default function TripModal({
   draft, onChange, onSave, onClose, onCover, sections = [], initialSection = 'details', leaving = false,
 }) {
   const [active, setActive] = useState(initialSection);
+  const saveKey = useShortcut('↵');
   const id = useId();
   const dialog = useRef(null);
   const tabs = [{ id: 'details', label: 'Details' }, ...sections];
@@ -160,7 +162,7 @@ export default function TripModal({
           ) : (
             <>
               {active === 'details' || dirty ? <>
-              <span className="kbd-hint">⌘↵ to save · Esc to close</span>
+              <span className="kbd-hint">{saveKey} to save · Esc to close</span>
               <button className="btn" onClick={attemptClose}>Cancel</button>
               <button className="btn primary" onClick={save} disabled={badRange}>
                 {draft.id ? 'Save' : 'Create trip'}
