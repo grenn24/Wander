@@ -9,7 +9,7 @@ import { retryImport } from '@/lib/chunkRetry';
 import AskChanges from '@/components/AskChanges';
 import AskDesk from '@/components/AskDesk';
 import {
-  STOP_HREF, cleanSourceUrl, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
+  STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
 } from '@/lib/tripAsk';
 import AskSearch from './AskSearch';
 import s from './TripAsk.module.css';
@@ -29,7 +29,7 @@ const AskPlaces = dynamic(() => retryImport(() => import('./AskPlaces')), {
 
 const PLUGINS = [remarkGfm];
 const NO_STEPS = Object.freeze([]);
-const REHYPE = [tidyCitations];
+const REHYPE = [htmlBreaks, tidyCitations];
 
 function Pending({ label }) {
   return (
@@ -99,7 +99,7 @@ function MapBlock({ raw, writing, ctx }) {
  * point back into the app drawn as the app draws them: a stop the answer
  * names opens that stop, a ```map block is a map, a ```places block is
  * pictures of places. A change it proposed to the trip sits under the words,
- * to apply or discard (AskChanges). No raw HTML, and no image from anywhere the answer
+ * to apply or discard (AskChanges). No raw HTML but a line break, and no image from anywhere the answer
  * names — a search result can put words in an answer, and a picture would be
  * a request to whatever server it named. The pictures are Google's, through
  * our own photo route, found by the place's name.

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultUrlTransform } from 'react-markdown';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import {
   stopTokens, stopFor, stopHref, STOP_HREF, parseMapSpec, cleanSourceUrl, isCitation, sourceSite,
-  tripContext, askSuggestions, askGreetings, tidyCitations, parsePlacesSpec,
+  tripContext, askSuggestions, askGreetings, tidyCitations, htmlBreaks, parsePlacesSpec,
   cleanAttachments, attachmentNote, MAX_TEXT_CHARS,
   searchStep, withStep, settledSteps, stepsSummary, STEP_SITES, MAX_STEPS,
 } from '../lib/tripAsk.js';
@@ -297,4 +300,13 @@ test('steps settle and summarise once the answer is over', () => {
   assert.equal(stepsSummary([{ id: '1', kind: 'search' }]), '1 search');
   assert.equal(stepsSummary([{ id: '1', kind: 'open', url: 'https://a.com' }, { id: '2', kind: 'open', url: 'https://b.com' }]), '2 pages read');
   assert.equal(stepsSummary([{ id: '1', kind: '', pending: true }]), '');
+});
+
+test('a <br> the model writes is a line break; other HTML stays as words', () => {
+  const md = '| Stop | Why |\n|---|---|\n| **Copenhagen**<br>4-6 Dec<BR/>2 nights | ok <b>x</b> |\n\nline<br />two';
+  const html = renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm], rehypePlugins: [htmlBreaks] }, md));
+  assert.match(html, /<td><strong>Copenhagen<\/strong><br\/>4-6 Dec<br\/>2 nights<\/td>/);
+  assert.match(html, /line<br\/>two/);
+  assert.match(html, /ok &lt;b&gt;x&lt;\/b&gt;/, 'anything but a break is still escaped');
+  assert.doesNotMatch(html, /&lt;br/i);
 });
