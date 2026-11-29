@@ -11,13 +11,14 @@
 .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps { display: flex; gap: 2px; flex: none; }
 .note { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 10px 14px; }
+/* No snapping: a short swipe on a trackpad was pulled straight back to the card it left. */
 .row {
-  display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity;
+  display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
   scrollbar-width: none; padding: 2px;
 }
 .row::-webkit-scrollbar { display: none; }
 .card {
-  flex: none; width: 188px; padding: 0; overflow: hidden; scroll-snap-align: start;
+  flex: none; width: 188px; padding: 0; overflow: hidden;
   display: grid; grid-template-rows: 1fr auto;
 }
 .open {

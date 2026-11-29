@@ -60,7 +60,7 @@ export default function MapExploreBar({
         </button>
       </form>
       <Popover anchorEl={nearEl} open={nearOpen} align="end" width={250} onClose={() => setNearOpen(false)}>
-        <div className={`act-menu ${m.dayMenu}`} role="group" aria-label="Search around">
+        <div className={`act-menu ${m.dayMenu} ${s.menu}`} role="group" aria-label="Search around">
           <button type="button" aria-current={near && near.you ? 'true' : undefined} onClick={() => pick({ type: 'you' })}>
             <Crosshair size={15} aria-hidden="true" /> Near you
           </button>

@@ -20,12 +20,14 @@
 /* One row that slides sideways (the wheel moves it too), with Clear held still at its end. */
 .kindsRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .kinds {
-  flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity;
+  flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto;
   scrollbar-width: none; overscroll-behavior-x: contain;
 }
 .kinds::-webkit-scrollbar { display: none; }
-.kinds > :global(.btn) { flex: none; scroll-snap-align: start; }
+.kinds > :global(.btn) { flex: none; }
 .clear { flex: none; }
+.menu { grid-template-columns: minmax(0, 1fr); }
+.menu > button { min-width: 0; }
 .stopName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 
 @media (max-width: 1000px) {
