@@ -628,7 +628,8 @@ export default function MapView({
     setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
     setNear({ lat: Number(at.lat), lng: Number(at.lng), name: at.name, id: at.id });
     setKind((k) => k || NEARBY_KINDS[0].id);
-    openPanel('explore');
+    // What it finds is on the map and in the cards over it, which an open sheet would cover.
+    setSheetOpen(false);
   }
 
   // The place's details, once, when it is opened.
@@ -1067,7 +1068,7 @@ export default function MapView({
 
       {floatCard.value}
 
-      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : shown ? 'place' : panelView}
+      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : shown ? 'place' : 'stops'}
         aria-label={trainHop ? 'Train options' : 'Places and stops'}>
         {/*
           * Put away, the sheet is what it would open to: a hop's trains while
@@ -1313,7 +1314,9 @@ export default function MapView({
                   </section>
                 );
               })}
-              {!travel.on && Object.keys(legs).length ? (
+              {/* Only while no leg has a time of its own to say. */}
+              {!travel.on && Object.keys(legs).length
+                && !stops.some((a) => (travel.byKey[a.id]?.options || []).some((o) => Number.isFinite(o.minutes))) ? (
                 <p className={m.note}>
                   Straight-line distances. Walking times are estimates; actual routes may take longer. Turn on Routes in Map appearance for real travel times.
                 </p>

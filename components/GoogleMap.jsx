@@ -531,10 +531,12 @@ function GoogleMapCanvas({
   }, [ready, focusedPlace, places]);
 
   // A place pointed at from a list beside the map (its card hovered): lifted, not panned to.
+  // Only the marks it touches: a map that never points at one is left as it was.
   useEffect(() => {
     if (!ready) return;
     placeMarks.current.forEach((m) => {
       const on = m.__id === hoverPlace;
+      if (!on && !(m.__el && m.__el.classList.contains('is-hover'))) return;
       if (m.__el) m.__el.classList.toggle('is-hover', on);
       m.zIndex = on ? 900 : null;
     });

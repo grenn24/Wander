@@ -326,3 +326,6 @@
 @media (max-width: 1000px) {
   .stage:global(.is-open) :global(.mapfinds-strip) { display: none; }
 }
+
+/* A problem is said under the search, not over it. */
+.stage :global(.mapalert) { top: 118px; }
