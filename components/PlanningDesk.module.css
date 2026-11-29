@@ -48,7 +48,7 @@
 .credit:hover { text-decoration:underline; }
 .pictured textarea { flex:1 1 40%; min-height:36px; padding-top:9px; }
 .resize { position:absolute; bottom:0; right:0; width:26px; height:26px; display:grid; place-items:center; cursor:nwse-resize; touch-action:none; border:0; border-radius:10px 0 0; color:color-mix(in srgb,var(--ink) 55%,transparent); background:transparent; }
-.editTools { position:absolute; top:calc(100% + 11px); left:0; width:100%; padding:8px; border:1px solid var(--border); background:var(--surface-1); border-radius:12px; box-shadow:var(--shadow); cursor:default; }
+.editTools { position:absolute; top:calc(100% + 11px); left:0; width:100%; padding:8px; border:1px solid var(--border); background:var(--surface-1); color:var(--text-1); border-radius:12px; box-shadow:var(--shadow); cursor:default; }
 .toolRow { display:flex; gap:2px; align-items:center; flex-wrap:wrap; }
 .toolRow + .toolRow { margin-top:8px; }
 .editTools button:disabled { opacity:.35; cursor:default; }
