@@ -220,8 +220,8 @@ stupid" reports turned out to be one of them.
   `sed 's/=.*/=<set>/'` when you need to see which keys exist.
 - **Never accept an API key pasted into chat.** Tell the owner to put it in
   `.env.local` and Vercel themselves.
-- ⚠️ **An OpenAI API key leaked in an early session and has still not been
-  rotated.** Remind them.
+- An OpenAI API key leaked in an early session. The owner rotated it on 29
+  November 2026; the leaked key no longer works. No reminder needed.
 - `SUPABASE_SERVICE_ROLE_KEY` bypasses row-level security. Server-only, never
   `NEXT_PUBLIC_`.
 
@@ -263,7 +263,7 @@ code. Nothing is removed — rows, covers and members all stay.
 
 | item | state |
 |---|---|
-| Rotate the leaked OpenAI key | not done |
+| Rotate the leaked OpenAI key | done (29 November 2026) |
 | `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` + Vercel | placeholder |
 | `GOOGLE_SITE_VERIFICATION` | placeholder |
 | Contact email in `app/privacy/page.js` and `app/terms/page.js` | `REPLACE_WITH_YOUR_CONTACT_EMAIL` |
