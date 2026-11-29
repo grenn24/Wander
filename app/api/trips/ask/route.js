@@ -5,8 +5,8 @@ import { commandCalendar } from '@/lib/googleCal';
 import { editCalendar } from '@/lib/commandCalendar';
 import { proposeEdits, editActivities, editHistory } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
-import { DESK_TOOL, deskNotes, deskContext, cleanDeskCall } from '@/lib/deskAsk';
-import { findPhotos, photoKey } from '@/lib/realPhotos';
+import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
+import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
 import { dayRange } from '@/lib/util';
 
 export const runtime = 'nodejs';
@@ -84,7 +84,7 @@ Changing the trip
 
 The planning desk
 - The planning desk is the trip's shared board of sticky notes beside the itinerary, listed below with a token for each note. It is not the trip notes page. You can add, edit and remove its notes with change_desk.
-- A note can show a photograph of a real place: put the place's exact name, area and city in "photo" and the app finds the picture. Use it when seeing the place helps — a shop, a restaurant, a sight to remember — not for a plain reminder.
+- A note can show a photograph. For a planned stop, put the stop's token in "stop" and its own photo is used. For another real place, put its exact name, area and city in "photo" and the app finds the picture. Asked for notes across the whole trip, write about one a day. Use it when seeing the place helps — a shop, a restaurant, a sight to remember — not for a plain reminder.
 - Use change_desk when they ask for a note, a reminder, a to-do, a list or a picture on the desk, and when they say yes to a note you offered. Pin a note about a day's plans to that day.
 - Before the call, write one short sentence saying what you are putting on the desk. Nothing is saved until they approve, so never say it is done.
 - One change per answer: call change_trip or change_desk, never both. When they ask for both, make the trip change and offer to add the note next.
@@ -127,7 +127,7 @@ const CHANGE_TOOL = {
  * asker's own session.
  */
 async function proposeChange({
-  instruction, trip, activities, history, calendar, user, said,
+  instruction, trip, activities, history, calendar, user, said, notes,
 }) {
   const cal = await editCalendar(() => calendar, instruction);
   if (cal.error) return { type: 'proposal_error', message: cal.error.message };
@@ -138,37 +138,13 @@ async function proposeChange({
       home: homeOf(user), userId: user.id, said,
     });
     if (!out.understood) return { type: 'question', question: out.question };
+    // Asked of the trip, but meant for the planning desk: written there instead.
+    if (out.desk) return await writeDeskNotes({ trip, activities, notes, instruction, history });
     return { type: 'proposal', summary: out.summary, ops: out.ops };
   } catch (e) {
     console.error('[ai] tripAsk change failed:', (e && e.message) || e);
     return { type: 'proposal_error', message: 'The changes could not be worked out. Please try again.' };
   }
-}
-
-/**
- * What the Assistant asked to change on the planning desk, checked against
- * the desk it read, with a photograph found for each place it named. One
- * event for the page, which saves nothing until the traveller applies it.
- */
-async function proposeDesk(args, { notes, days, activities }) {
-  const out = cleanDeskCall(args, { notes, days });
-  const located = activities.filter((a) => Number.isFinite(Number(a.lat)) && a.lat !== null
-    && Number.isFinite(Number(a.lng)) && a.lng !== null);
-  const near = located.length ? {
-    lat: located.reduce((s, a) => s + Number(a.lat), 0) / located.length,
-    lng: located.reduce((s, a) => s + Number(a.lng), 0) / located.length,
-    radius: 20000,
-  } : null;
-  const found = await findPhotos(out.notes.map((n) => n.query).filter(Boolean), near);
-  return {
-    type: 'desk',
-    summary: out.summary,
-    notes: out.notes.map(({ query, ...n }) => {
-      if (!query) return n;
-      const photo = found.get(photoKey(query));
-      return photo ? { ...n, photo } : { ...n, photoMissing: query };
-    }),
-  };
 }
 
 const TITLE_SCHEMA = {
@@ -477,6 +453,7 @@ ${deskContext(notes, days)}`;
             history: editHistory([...history.slice(-6), { role: 'user', content: question }]),
             calendar: calendar || commandCalendar(user.id, trip.data),
             user,
+            notes,
             // Their words, not the instruction the model wrote from them.
             said: question,
           }));
@@ -484,7 +461,7 @@ ${deskContext(notes, days)}`;
         // Notes for the planning desk, with their photographs found.
         if (finished && deskCall && !changes.length && open && !req.signal.aborted) {
           send({ type: 'status', status: 'proposing' });
-          send(await proposeDesk(deskCall, { notes, days, activities: acts.data || [] }));
+          send(await deskProposal(deskCall, { notes, days, activities: acts.data || [] }));
         }
         if (finished) send(finished);
       } catch (e) {

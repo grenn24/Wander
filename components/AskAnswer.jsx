@@ -209,7 +209,7 @@ function AskAnswer({
         <AskChanges message={message} writing={writing} last={last} onMark={onMark} onReply={onReply} />
       ) : null}
       {message.deskProposal ? (
-        <AskDesk message={message} days={days} onMark={(id, patch) => onMark(id, patch, 'deskProposal')} />
+        <AskDesk message={message} onMark={(id, patch) => onMark(id, patch, 'deskProposal')} />
       ) : null}
 
       {/* Until the first search starts, or when there is none: what the steps

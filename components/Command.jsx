@@ -20,6 +20,7 @@ import { activityIcon, categoryIcon } from '@/lib/icons';
 import { expandAll } from '@/lib/tripChanges';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
+import DeskChanges from '@/components/DeskChanges';
 import ChangeList from '@/components/ChangeList';
 
 /**
@@ -158,6 +159,7 @@ function CommandBar({ onClose }) {
   const [asking, setAsking] = useState(false);
   const busy = asking || changes.busy;
   const [plan, setPlan] = useState(null); // { summary, ops }
+  const [deskPlan, setDeskPlan] = useState(null); // { summary, notes }: for the planning desk
   const [question, setQuestion] = useState(null); // { ask, header, kind, options }
   const [answers, setAnswers] = useState([]); // every reply so far, in order
   const [picked, setPicked] = useState([]); // multi-select, before Continue
@@ -184,7 +186,7 @@ function CommandBar({ onClose }) {
 
   const resetChanges = changes.reset;
   const startOver = useCallback(() => {
-    setText(''); setPlan(null); resetChanges();
+    setText(''); setPlan(null); setDeskPlan(null); resetChanges();
     setAnswers([]); setError(''); setActive(0);
     clearAsk();
     pending.current = '';
@@ -352,6 +354,8 @@ function CommandBar({ onClose }) {
         signal: stop.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
+          // Read by the server only for the planning desk, with your own session.
+          tripId,
           instruction,
           answers: said,
           trip: {
@@ -400,6 +404,21 @@ function CommandBar({ onClose }) {
         setQuestion(body.question);
         setTyping(body.question.kind === 'text');
         setTimeout(() => focusCommandField(askRef.current), 0);
+        return;
+      }
+      /*
+       * Meant for the planning desk, not the stops: its notes, with the
+       * photos found for them, to check and apply like any other change.
+       */
+      if (body.desk) {
+        const notes = Array.isArray(body.desk.notes) ? body.desk.notes : [];
+        void appendAgentMessage({
+          role: 'assistant', kind: 'result',
+          content: body.desk.summary || 'Proposed notes for the planning desk.',
+          meta: { desk: notes.length },
+        });
+        if (!notes.length) { setError(body.desk.summary || 'Nothing on the planning desk needed changing for that.'); return; }
+        setDeskPlan(body.desk);
         return;
       }
       if (!body.ops.length) {
@@ -480,7 +499,7 @@ function CommandBar({ onClose }) {
 
   // The preview lists intents; this is how many activities they land on.
   const edits = plan ? expandAll(plan.ops, activities).length : 0;
-  const answered = !!question || !!plan;
+  const answered = !!question || !!plan || !!deskPlan;
   const showList = !answered && !busy;
 
   /** A row of the answer, whichever kind it is. */
@@ -544,7 +563,7 @@ function CommandBar({ onClose }) {
             aria-label="Search this trip, or say what to change"
             onSubmit={() => run()}
             onChange={(e) => {
-              setText(e.target.value); setError(''); setPlan(null);
+              setText(e.target.value); setError(''); setPlan(null); setDeskPlan(null);
               changes.reset();
               // A new sentence is a new conversation; the old answers were
               // about a question nobody is being asked any more.
@@ -708,6 +727,17 @@ function CommandBar({ onClose }) {
                 {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Apply
               </button>
             </div>
+          </div>
+        ) : deskPlan ? (
+          <div className="cmd-plan ck-pad">
+            <DeskChanges proposal={deskPlan}
+              onApplied={(done, skipped) => {
+                pushToast(done ? `Saved to the planning desk${skipped ? `; ${skipped} already gone, left alone` : ''}.`
+                  : 'Nothing saved: those notes were already gone from the desk.');
+                onClose();
+                if (pathname !== itinerary) router.push(itinerary);
+              }}
+              onDiscard={() => setDeskPlan(null)} />
           </div>
         ) : null}
       </div>

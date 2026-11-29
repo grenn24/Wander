@@ -1,10 +1,12 @@
 import { aiFailure, aiConfigured, notConfigured } from '@/lib/ai';
-import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
+import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { commandCalendar } from '@/lib/googleCal';
 import { editCalendar } from '@/lib/commandCalendar';
 import { requestTiming } from '@/lib/requestTiming';
 import { proposeEdits, editHistory } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
+import { deskNotes } from '@/lib/deskAsk';
+import { writeDeskNotes } from '@/lib/deskEdits';
 
 /*
  * The command bar's edits. The editor itself — its schema, its rules and the
@@ -60,12 +62,38 @@ async function handleCommand(req, timing) {
   }
 
   try {
+    const history = editHistory(body.history);
     const out = await timing.measure('ai', () => proposeEdits({
-      instruction, answers, trip, activities, history: editHistory(body.history), calendar,
+      instruction, answers, trip, activities, history, calendar,
       home: homeOf(user), userId: user.id,
     }));
+    if (out.desk) return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {
+      trip, instruction, answers, history,
+    })));
     return Response.json(out);
   } catch (e) {
     return aiFailure(e, 'command');
   }
+}
+
+/*
+ * A request for the planning desk, which the editor handed back. The desk and
+ * the stops are read here with the asker's own session, so row level security
+ * decides, never a trip in the request.
+ */
+async function deskFor(req, tripId, { trip, instruction, answers, history }) {
+  const db = asUser(req);
+  if (!db || !/^[0-9a-f-]{36}$/i.test(String(tripId || ''))) {
+    return { understood: true, desk: { summary: 'The planning desk could not be read.', notes: [] }, ops: [] };
+  }
+  const [acts, desk] = await Promise.all([
+    db.from('activities').select('id, day, start_time, title, location, lat, lng, photo_ref').eq('trip_id', tripId),
+    db.from('trip_desk_items').select('id, payload, deleted').eq('trip_id', tripId).eq('deleted', false)
+      .order('created_at').order('id'),
+  ]);
+  if (acts.error || desk.error) throw acts.error || desk.error;
+  const proposal = await writeDeskNotes({
+    trip, activities: acts.data || [], notes: deskNotes(desk.data), instruction, answers, history,
+  });
+  return { understood: true, summary: proposal.summary, desk: { summary: proposal.summary, notes: proposal.notes }, ops: [] };
 }

@@ -11,7 +11,7 @@ const live = deskNotes([
   { id: 'cccccccc-3333-4000-8000-000000000003', deleted: true, payload: { text: 'gone' } },
 ]);
 const call = (notes, summary = 'Desk notes') => cleanDeskCall({ summary, notes }, { notes: live, days });
-const blank = { note: null, text: null, day: null, colour: null, photo: null, remove_photo: false };
+const blank = { note: null, text: null, day: null, colour: null, stop: null, photo: null, remove_photo: false };
 
 test('the desk reads into the context with a token per note, and its own name', () => {
   const text = deskContext(live, days);
@@ -78,7 +78,7 @@ test('photos: each place searched once, capped, credited, and a failure is just 
     if (q === 'Nowhere') return [];
     return [{ name: `${q} place`, photo_ref: `places/p/photos/${asked.length}`, photos: [{ ref: `places/p/photos/${asked.length}`, author: 'Kenji', authorUri: 'https://maps.google.com/contrib/1' }] }];
   };
-  const queries = ['Ginza Loft', 'Ginza  Loft', 'Broken', 'Nowhere', 'A', 'B', 'C', 'D', 'E'];
+  const queries = ['Ginza Loft', 'Ginza  Loft', 'Broken', 'Nowhere', ...'ABCDEFGHIJ'.split('').map((c) => `${c}${c}${c}`), 'E'];
   const out = await findPhotos(queries, null, { search, configured: () => 'key' });
   assert.equal(asked.length, MAX_PHOTO_SEARCHES);
   assert.deepEqual(out.get('Ginza Loft'), { ref: 'places/p/photos/1', author: 'Kenji', authorUri: 'https://maps.google.com/contrib/1', place: 'Ginza Loft place' });
@@ -114,4 +114,57 @@ test('a photo is never of another branch: the area named in the description deci
   assert.equal(pickHit('MoMA Design Store Ginza Loft', hits).name, 'Ginza Loft');
   assert.equal(pickHit('MoMA Design Store, Tokyo', hits).name, 'MoMA Design Store Ikebukuro Loft');
   assert.equal(pickHit('anything', [{ name: 'x', label: '' }]), null);
+});
+
+test('the trip editor hands a desk request back instead of editing every stop', async () => {
+  const { cleanEdits, proposeEdits } = await import('../lib/tripEdits.js');
+  assert.deepEqual(cleanEdits({ understood: true, desk: true, summary: 'Photo notes for each day', ops: [{ kind: 'edit_many' }] }, []),
+    { understood: true, desk: true, summary: 'Photo notes for each day', ops: [] });
+  const out = await proposeEdits({
+    instruction: 'add notes throughout the trip with pics', trip: {}, activities: [],
+    ask: async () => ({ understood: true, desk: true, question: null, summary: 'For the desk', ops: [] }),
+    match: () => { throw new Error('no flight check for a desk request'); },
+  });
+  assert.equal(out.desk, true);
+  assert.deepEqual(out.ops, []);
+});
+
+test('a note about a planned stop shows the stop\'s own photo, with no search', async () => {
+  const { deskProposal } = await import('../lib/deskEdits.js');
+  const activities = [
+    { id: 'abcdef12-0000-4000-8000-000000000001', title: 'Senso-ji', location: 'Asakusa, Tokyo', photo_ref: 'places/s/photos/1', lat: 35.71, lng: 139.79, day: '2026-09-05' },
+    { id: '99887766-0000-4000-8000-000000000002', title: 'Ameyoko', location: 'Ueno, Tokyo', day: '2026-09-06' },
+  ];
+  const searched = [];
+  const find = async (qs) => { searched.push(...qs); return new Map(qs.map((q) => [q, { ref: 'places/a/photos/2', author: 'Yui', authorUri: '', place: 'Ameyoko' }])); };
+  const out = await deskProposal({ summary: 'Day notes', notes: [
+    { ...blank, action: 'add', text: 'Go early', day: '2026-09-05', stop: 'abcdef' },
+    { ...blank, action: 'add', text: 'Cash for snacks', day: '2026-09-06', stop: '998877' },
+    { ...blank, action: 'add', text: 'Lockers', day: 'trip', photo: 'Ginza Six, Ginza, Tokyo' },
+  ] }, { notes: [], days, activities }, find);
+  assert.deepEqual(out.notes[0].photo, { ref: 'places/s/photos/1', author: '', authorUri: '', place: 'Senso-ji' });
+  assert.equal(out.notes[1].photo.place, 'Ameyoko');
+  assert.deepEqual(searched, ['Ameyoko, Ueno, Tokyo', 'Ginza Six, Ginza, Tokyo']);
+  assert.equal(out.type, 'desk');
+});
+
+test('the desk writer sees the stops with tokens and the desk, and its answer is checked', async () => {
+  const { writeDeskNotes } = await import('../lib/deskEdits.js');
+  let prompt;
+  const out = await writeDeskNotes({
+    trip: { name: 'Tokyo', start_date: '2026-09-05', end_date: '2026-09-07' },
+    activities: [{ id: 'abcdef12-0000-4000-8000-000000000001', title: 'Senso-ji', day: '2026-09-05', start_time: '09:00:00', photo_ref: 'places/s/photos/1' }],
+    notes: live, instruction: 'add notes throughout the trip with pics',
+    ask: async ({ user, schema }) => {
+      prompt = user;
+      assert.deepEqual(schema, DESK_TOOL.parameters);
+      return { summary: 'A note a day', notes: [{ ...blank, action: 'add', text: 'Go early', day: '2026-09-05', stop: 'abcdef' }, { ...blank, action: 'edit', note: 'deadbe', text: 'x' }] };
+    },
+    find: async () => new Map(),
+  });
+  assert.match(prompt, /Day 1 \(2026-09-05\)\n- \[abcdef\] 09:00 Senso-ji · has a photo/);
+  assert.match(prompt, /\[aaaaaa\] Day 1 \(2026-09-05\) · "buy from ralph lauren"/);
+  assert.match(prompt, /Instruction: add notes throughout the trip with pics/);
+  assert.equal(out.notes.length, 1);
+  assert.equal(out.notes[0].photo.ref, 'places/s/photos/1');
 });
