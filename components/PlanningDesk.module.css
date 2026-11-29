@@ -11,35 +11,43 @@
 .marginTip { flex:none; text-wrap:balance; padding:2px 8px 5px; color:var(--text-2); font-size:var(--fs-xs); line-height:1.5; text-align:center; }
 .handle button, .editTools button { display:grid; place-items:center; border:0; background:transparent; color:inherit; width:28px; height:28px; border-radius:7px; cursor:pointer; padding:4px; }
 .marginTools button:hover { background:var(--surface-2); }
-.starter { position:absolute; top:155px; left:6px; display:flex; flex-direction:column; align-items:flex-start; gap:13px; padding:22px 19px; text-align:left; border:1px solid color-mix(in srgb,var(--text-1) 9%,transparent); border-radius:5px 5px 20px 5px; background:color-mix(in srgb,var(--surface-1) 78%,#c8a146); color:var(--text-1); box-shadow:0 12px 24px -17px #0008; transform:rotate(-2deg); pointer-events:auto; cursor:pointer; font:inherit; }
+.starter { position:absolute; top:155px; left:6px; display:flex; flex-direction:column; align-items:flex-start; gap:13px; padding:30px 19px 24px; text-align:left; border:1px solid transparent; border-radius:1px; border-bottom-right-radius:58% 9px; background:linear-gradient(180deg,#0000000f 0,#00000008 22px,transparent 23px),#fbe98a; color:#2f2a20; box-shadow:0 1px 1px #0000002a,0 3px 5px -2px #0003,4px 16px 18px -12px #0007; transform:rotate(-2deg); pointer-events:auto; cursor:pointer; font:inherit; }
 .starter strong { font-family:var(--font-serif),serif; font-size:var(--fs-2xl); font-weight:400; line-height:1.15; }
 .starter > span { font-size:var(--fs-sm); line-height:1.6; }
 .starter .starterAction { display:flex; align-items:center; gap:7px; font-weight:600; font-size:var(--fs-sm); margin-top:5px; }
-.starter small { font-size:var(--fs-xs); line-height:1.6; color:var(--text-2); }
+.starter small { font-size:var(--fs-xs); line-height:1.6; color:#2f2a20; opacity:.65; }
 .starter:hover { border-color:var(--accent); }
-.item { position:absolute; display:flex; flex-direction:column; padding:7px 13px 14px; border-radius:4px 5px 17px 5px; color:var(--text-1); pointer-events:auto; box-shadow:0 4px 5px -4px #0003,0 13px 24px -17px #0007; border:1px solid color-mix(in srgb,var(--text-1) 7%,transparent); }
-.sand { background:color-mix(in srgb,var(--surface-1) 78%,#c8a146); }
-.sage { background:color-mix(in srgb,var(--surface-1) 80%,#87a071); }
-.rose { background:color-mix(in srgb,var(--surface-1) 82%,#c4836f); }
-.sky { background:color-mix(in srgb,var(--surface-1) 78%,#78a7c8); }
-.lavender { background:color-mix(in srgb,var(--surface-1) 78%,#a18ac4); }
-.peach { background:color-mix(in srgb,var(--surface-1) 78%,#d89e70); }
+/* Sticky-note paper: the same bright stock and dark ink in either theme (only
+   a touch dimmer in dark), a glossier adhesive band across the top and a
+   bottom corner that lifts off the page. */
+.item { --paper:#fbe98a; --ink:#2f2a20; --paper-mix:100%; position:absolute; display:flex; flex-direction:column; padding:7px 13px 15px; border-radius:1px 1px 3px 1px / 1px 1px 3px 1px; border-bottom-right-radius:58% 9px; color:var(--ink); pointer-events:auto; border:0;
+  background:linear-gradient(180deg,#0000000f 0,#00000008 34px,transparent 35px),linear-gradient(170deg,transparent 72%,#00000010),color-mix(in srgb,var(--paper) var(--paper-mix),#14120e);
+  box-shadow:0 1px 1px #0000002a,0 3px 5px -2px #0003,4px 16px 18px -12px #0007; }
+:global(:root[data-theme="dark"]) .item { --paper-mix:88%; }
+@media (prefers-color-scheme: dark) { :global(:root:not([data-theme="light"])) .item { --paper-mix:88%; } }
+.sand { --paper:#fbe98a; }
+.sage { --paper:#cdeaa8; }
+.rose { --paper:#f8c0c8; }
+.sky { --paper:#b7def3; }
+.lavender { --paper:#d9cbf3; }
+.peach { --paper:#fcc999; }
 .selected { z-index:4; outline:1px solid var(--accent); outline-offset:3px; }
-.handle { display:flex; align-items:center; justify-content:space-between; gap:3px; flex:none; cursor:grab; touch-action:none; user-select:none; color:var(--text-2); margin:0 -6px 5px; }
+.handle { display:flex; align-items:center; justify-content:space-between; gap:3px; flex:none; cursor:grab; touch-action:none; user-select:none; color:color-mix(in srgb,var(--ink) 62%,transparent); margin:0 -6px 6px; }
 .handle:active { cursor:grabbing; }
-.handle span { flex:1; font-size:var(--fs-xs); letter-spacing:.025em; }
+.handle span { flex:1; font-size:var(--fs-xs); font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
 .handle .grip { cursor:grab; }
-.item textarea { width:100%; min-height:40px; flex:1; resize:none; border:0; border-radius:0; padding:3px 0; color:var(--text-1); background:transparent; font-family:var(--font-sans),sans-serif; font-size:var(--fs-md); line-height:1.65; }
-.item textarea::placeholder { color:var(--text-2); opacity:.75; }
+.item textarea { width:100%; min-height:40px; flex:1; resize:none; border:0; border-radius:0; padding:3px 0; color:var(--ink); background:transparent; font-family:var(--font-sans),sans-serif; font-size:var(--fs-md); line-height:1.65; }
+.item textarea::placeholder { color:var(--ink); opacity:.45; }
 .item textarea:focus { outline:none; }
 .item:focus-within { outline:1px solid var(--accent); outline-offset:3px; }
-.picture { flex:1 1 60%; min-height:60px; display:flex; align-items:center; justify-content:center; background:var(--surface-2); border-radius:3px; overflow:hidden; }
-.picture { position:relative; }
-.picture img { width:100%; height:100%; object-fit:contain; }
+/* The picture sits on the note like a small print: sized to the photo, not a
+   grey letterbox, with a white border and its own shadow. */
+.picture { position:relative; flex:1 1 60%; min-height:60px; display:flex; align-items:center; justify-content:center; }
+.picture img { display:block; max-width:100%; max-height:100%; width:auto; height:auto; min-height:0; object-fit:contain; border:5px solid #fffdf7; border-radius:2px; background:#fffdf7; box-shadow:0 1px 2px #0003,0 6px 12px -8px #0006; transform:rotate(-.6deg); }
 .credit { position:absolute; right:4px; bottom:4px; max-width:calc(100% - 8px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:1px 6px; border-radius:6px; background:#0008; color:#fff; font-size:10px; line-height:1.6; text-decoration:none; }
 .credit:hover { text-decoration:underline; }
-.pictured textarea { flex:1 1 40%; min-height:36px; padding-top:7px; }
-.resize { position:absolute; bottom:0; right:0; width:26px; height:26px; display:grid; place-items:center; cursor:nwse-resize; touch-action:none; border:0; border-radius:10px 0 0; color:var(--text-2); background:transparent; }
+.pictured textarea { flex:1 1 40%; min-height:36px; padding-top:9px; }
+.resize { position:absolute; bottom:0; right:0; width:26px; height:26px; display:grid; place-items:center; cursor:nwse-resize; touch-action:none; border:0; border-radius:10px 0 0; color:color-mix(in srgb,var(--ink) 55%,transparent); background:transparent; }
 .editTools { position:absolute; top:calc(100% + 11px); left:0; width:100%; padding:8px; border:1px solid var(--border); background:var(--surface-1); border-radius:12px; box-shadow:var(--shadow); cursor:default; }
 .toolRow { display:flex; gap:2px; align-items:center; flex-wrap:wrap; }
 .toolRow + .toolRow { margin-top:8px; }
@@ -47,12 +55,12 @@
 .daySelect { min-width:0; width:85px; }
 .editTools .daySelect button { display:flex; width:100%; height:28px; min-height:28px; padding:3px; font-size:var(--fs-xs); border:1px solid var(--border); }
 .toolRow .swatch { width:22px; height:22px; border-radius:50%; border:1px solid var(--border-strong); flex:none; }
-.toolRow .swatch.sand { background:#c8a146; }
-.toolRow .swatch.sage { background:#87a071; }
-.toolRow .swatch.rose { background:#c4836f; }
-.toolRow .swatch.sky { background:#78a7c8; }
-.toolRow .swatch.lavender { background:#a18ac4; }
-.toolRow .swatch.peach { background:#d89e70; }
+.toolRow .swatch.sand { background:#fbe98a; }
+.toolRow .swatch.sage { background:#cdeaa8; }
+.toolRow .swatch.rose { background:#f8c0c8; }
+.toolRow .swatch.sky { background:#b7def3; }
+.toolRow .swatch.lavender { background:#d9cbf3; }
+.toolRow .swatch.peach { background:#fcc999; }
 .swatch[aria-pressed=true] { outline:1px solid var(--accent); outline-offset:2px; }
 .rotate { position:absolute; left:50%; top:-39px; transform:translateX(-50%); display:grid; place-items:center; width:27px; height:27px; padding:0; border:1px solid var(--accent); border-radius:50%; background:var(--surface-1); color:var(--accent); cursor:grab; touch-action:none; box-shadow:0 2px 7px #0002; }
 .rotate::after { content:''; position:absolute; top:100%; left:50%; height:12px; width:1px; background:var(--accent); pointer-events:none; }
