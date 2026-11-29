@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Loader2, Sparkles, Plus, X } from 'lucide-react';
+import { Loader2, Sparkles, Plus, X } from 'lucide-react';
 import { parseQuickAdd } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
@@ -117,11 +117,6 @@ export default function QuickAdd({
               if (e.key === 'Escape') { setText(''); e.currentTarget.blur(); }
             }}
           />
-          {text.trim() && !busy ? (
-            <button className="qa-send" type="submit" data-tip="Add this  ↵" aria-label="Add this">
-              <ArrowUp size={15} />
-            </button>
-          ) : null}
           {busy ? <Loader2 size={15} className="spin qa-spin" aria-label="Working" /> : null}
         </div>
 
