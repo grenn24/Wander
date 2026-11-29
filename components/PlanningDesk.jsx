@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeftRight, Grip, ImagePlus, Maximize2, Plus, RotateCcw, StickyNote, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeftRight, Grip, ImageMinus, ImagePlus, Maximize2, Plus, RotateCcw, StickyNote, Trash2, Undo2, X } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import Select from '@/components/Select';
 import { clamp, deskAnchor, deskPosition, readDesk, writeDesk } from '@/lib/planningDesk';
@@ -40,7 +40,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   const [deleted, setDeleted] = useState(null);
   const [bounds, setBounds] = useState({ wide: false, left: 0, width: 0, lane: 0, height: 600, anchors: {} });
   const fileInput = useRef(null);
-  const uploadTarget = useRef(null);
+  const attachTo = useRef(null);
   const dialogRef = useRef(null);
   const drag = useRef(null);
   const pending = useRef([]);
@@ -177,26 +177,52 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
       x: clamp((event.clientX - rect.left - 60) / Math.max(1, bounds.lane - 224), 0, 1) };
   }
 
+  // A picture ready to keep on a note, or null after saying why not. `replacing`
+  // is the note's current picture, which no longer counts towards the limit.
+  async function picture(file, replacing) {
+    try {
+      const prepared = await prepareDeskImage(file);
+      if (!alive.current) return null;
+      const used = current.current.reduce((sum, item) => sum + (item.blob?.size || 0), 0) - (replacing?.size || 0);
+      if (used + prepared.size > 40 * 1024 * 1024) {
+        setError('This desk has reached its 40 MB picture limit. Remove a picture to make room.'); return null;
+      }
+      if (prepared !== file) pushToast(`Picture compressed from ${(file.size / 1048576).toFixed(1)} MB to ${(prepared.size / 1048576).toFixed(1)} MB.`);
+      return prepared;
+    } catch (error) {
+      if (alive.current) setError(error.message || 'Could not prepare this picture. Try a smaller image.');
+      return null;
+    }
+  }
+
+  // Pictures dropped or pasted on empty space: a new note holding each one.
   async function images(files, target) {
     if (!ready) return;
     setPreparing(value => value + 1);
     try {
       for (const file of Array.from(files).slice(0, 8)) {
-        try {
-          const picture = await prepareDeskImage(file);
-          if (!alive.current) return;
-          if (current.current.reduce((sum, item) => sum + (item.blob?.size || 0), 0) + picture.size > 40 * 1024 * 1024) {
-            setError('This desk has reached its 40 MB picture limit. Remove a picture to make room.'); break;
-          }
-          add('photo', { blob: picture, name: picture.name }, target);
-          if (picture !== file) pushToast(`Picture compressed from ${(file.size / 1048576).toFixed(1)} MB to ${(picture.size / 1048576).toFixed(1)} MB.`);
-          if (target) target = { ...target, y: target.y + 40 };
-        } catch (error) {
-          if (alive.current) setError(error.message || 'Could not prepare this picture. Try a smaller image.');
-        }
+        const prepared = await picture(file);
+        if (!alive.current) return;
+        if (!prepared) continue;
+        add('note', { blob: prepared, name: prepared.name, height: 300 }, target);
+        if (target) target = { ...target, y: target.y + 40 };
       }
     } finally { if (alive.current) setPreparing(value => value - 1); }
   }
+
+  // A picture put on a note, in place of any it had.
+  async function attach(id, files) {
+    const file = Array.from(files || [])[0];
+    if (!ready || !file) return;
+    setPreparing(value => value + 1);
+    try {
+      const prepared = await picture(file, current.current.find(item => item.id === id)?.blob);
+      const item = current.current.find(entry => entry.id === id);
+      if (!alive.current || !prepared || !item) return;
+      patch(id, { blob: prepared, name: prepared.name, height: Math.max(item.height, 300) });
+    } finally { if (alive.current) setPreparing(value => value - 1); }
+  }
+  const hasFiles = event => event.dataTransfer.types.includes('Files');
 
   function startDrag(event, item, mode) {
     if (event.button !== 0 || (open && mode === 'move')) return;
@@ -249,9 +275,12 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
       left: (item.side === 'right' ? bounds.width - bounds.lane : 0) + position.left,
       top: position.top, transform: `rotate(${item.rotation}deg)` };
     const active = selected === item.id;
-    return <article key={item.id} className={`${styles.item} ${styles[item.colour]} ${item.kind === 'photo' ? styles.photo : ''} ${active ? styles.selected : ''}`}
-      style={style} aria-label={item.kind === 'note' ? 'Planning note' : 'Planning picture'}
-      onFocusCapture={() => setSelected(item.id)} onPointerDown={() => setSelected(item.id)}>
+    const pictured = !!item.blob;
+    return <article key={item.id} className={`${styles.item} ${styles[item.colour]} ${pictured ? styles.pictured : ''} ${active ? styles.selected : ''}`}
+      style={style} aria-label="Planning note"
+      onFocusCapture={() => setSelected(item.id)} onPointerDown={() => setSelected(item.id)}
+      onDragOver={event => { if (hasFiles(event)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); event.stopPropagation(); setSelected(item.id); attach(item.id, event.dataTransfer.files); }}>
       <div className={styles.handle} onPointerDown={event => startDrag(event, item, 'move')}
         onPointerMove={moving} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}>
         <button type="button" className={styles.grip} aria-label="Move item (arrow keys to move)"
@@ -263,16 +292,20 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         <span>{item.day && days.includes(item.day) ? `Day ${days.indexOf(item.day) + 1}` : 'Trip idea'}</span>
         <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={() => remove(item)}><Trash2 size={13} /></button>
       </div>
-      {item.kind === 'photo' ? <div className={styles.picture}><DeskPhoto blob={item.blob} name={item.name} /></div> : null}
-      <textarea aria-label={item.kind === 'photo' ? 'Picture caption' : 'Note text'} placeholder={item.kind === 'photo' ? 'Add a caption…' : 'A thought, a reminder, a place to try…'}
-        style={{ fontSize, ...(item.kind === 'photo' ? { flexBasis: Math.max(36, fontSize * 1.65 + 10) } : {}) }}
-        value={item.text} onChange={event => patch(item.id, { text: event.target.value })} />
+      {pictured ? <div className={styles.picture}><DeskPhoto blob={item.blob} name={item.name} /></div> : null}
+      <textarea aria-label="Note text" placeholder={pictured ? 'Add a note about this picture…' : 'A thought, a reminder, a place to try…'}
+        style={{ fontSize }} value={item.text} onChange={event => patch(item.id, { text: event.target.value })}
+        onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); event.stopPropagation(); attach(item.id, event.clipboardData.files); } }} />
       {active ? <div className={styles.editTools} onPointerDown={event => event.stopPropagation()}>
         <div className={styles.toolRow}>
           <Select label="Attach item to day" className={styles.daySelect} value={days.includes(item.day) ? item.day : ''}
             onChange={value => patch(item.id, { day: value || null, y: 50 })}
             options={[{ value: '', label: 'Whole trip' }, ...days.map((day, i) => ({ value: day, label: `Day ${i + 1}` }))]} />
           <button type="button" aria-label="Move to other side" onClick={() => patch(item.id, { side: item.side === 'left' ? 'right' : 'left' })}><ArrowLeftRight size={15} /></button>
+          <button type="button" aria-label={pictured ? 'Change picture' : 'Add a picture'} data-tip={pictured ? 'Change picture' : 'Add a picture'}
+            onClick={() => { attachTo.current = item.id; fileInput.current.click(); }}><ImagePlus size={15} /></button>
+          {pictured ? <button type="button" aria-label="Remove picture" data-tip="Remove picture"
+            onClick={() => patch(item.id, { blob: undefined })}><ImageMinus size={15} /></button> : null}
         </div>
         <div className={styles.toolRow} role="group" aria-label="Text size">
           <button type="button" aria-label="Decrease font size" data-tip="Smaller text" disabled={fontSize <= 12} onClick={() => patch(item.id, { fontSize: fontSize - 2 })}>A−</button>
@@ -304,14 +337,13 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
 
   const toolbar = <div className={styles.toolbar}>
     <button type="button" disabled={!ready} onClick={() => add()}><StickyNote size={15} /> Note</button>
-    <button type="button" disabled={!ready} onClick={() => { uploadTarget.current = null; fileInput.current.click(); }}><ImagePlus size={15} /> Picture</button>
     {deleted ? <button type="button" onClick={() => { change([...current.current, deleted]); setDeleted(null); }}><Undo2 size={15} /> Undo delete</button> : null}
     <span role="status">{preparing ? 'Preparing pictures' : message || 'Loading shared desk'}</span>
   </div>;
 
   return <>
     <button type="button" className="btn sm" onClick={() => setOpen(true)}><StickyNote size={15} /> Planning desk{items.length ? ` · ${items.length}` : ''}</button>
-    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden onChange={event => { images(event.target.files, uploadTarget.current); event.target.value = ''; }} />
+    <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { if (attachTo.current) attach(attachTo.current, event.target.files); event.target.value = ''; }} />
     {bounds.wide ? <div className={styles.canvas} style={{ left: bounds.left, width: bounds.width, height: bounds.height }}>
       {['left','right'].map(side => <div key={side} className={styles.lane} style={{ width: bounds.lane, [side]: 0 }}
         aria-label={`${side} planning margin`} onClick={() => setSelected(null)}
@@ -320,8 +352,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         onDrop={event => { event.preventDefault(); images(event.dataTransfer.files, targetAt(event, side)); }} />)}
       <div className={styles.marginTools} role="toolbar" aria-label="Add to planning desk" style={{ maxWidth: bounds.lane }}>
         <button type="button" disabled={!ready} onClick={() => add()}><StickyNote size={18} /> Add note</button>
-        <button type="button" disabled={!ready} onClick={() => { uploadTarget.current = null; fileInput.current.click(); }}><ImagePlus size={18} /> Add picture</button>
-        <span className={styles.marginTip}>Double-click empty space to add a note</span>
+        <span className={styles.marginTip}>Double-click empty space to add a note<br />Drop a picture on a note to add it</span>
         {preparing ? <span className={styles.marginTip} role="status">Preparing pictures</span> : null}
       </div>
       {ready && !items.length ? <button type="button" className={styles.starter} style={{ width: Math.min(244, bounds.lane - 12) }} onClick={() => add()}>
@@ -345,12 +376,12 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
           if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
         }
       }}>
-      <header><div><h2 id="planning-desk-title">Trip planning desk</h2><p>Notes and pictures everyone in this trip can view and edit.</p></div><button type="button" className="btn ghost" aria-label="Close planning desk" onClick={() => setOpen(false)}><X size={18} /></button></header>
+      <header><div><h2 id="planning-desk-title">Trip planning desk</h2><p>Notes, with pictures, everyone in this trip can view and edit.</p></div><button type="button" className="btn ghost" aria-label="Close planning desk" onClick={() => setOpen(false)}><X size={18} /></button></header>
       {toolbar}
       {error ? <p className="err" role="alert">{error} <button className="btn sm" onClick={retry}>Retry</button></p> : null}
       <div className={styles.board} onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); }} onDrop={event => { event.preventDefault(); images(event.dataTransfer.files); }}
         onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); images(event.clipboardData.files); } }}>
-        {items.length ? items.map(item => card(item, true)) : <div className={styles.empty}><StickyNote size={32} /><h3>Make room for the unplanned.</h3><p>Add a note or drop in a picture.<br />On wide screens, arrange them beside your itinerary.</p><button className="btn" disabled={!ready} onClick={() => add()}>Add your first note</button></div>}
+        {items.length ? items.map(item => card(item, true)) : <div className={styles.empty}><StickyNote size={32} /><h3>Make room for the unplanned.</h3><p>Add a note; a note can hold a picture too.<br />On wide screens, arrange them beside your itinerary.</p><button className="btn" disabled={!ready} onClick={() => add()}>Add your first note</button></div>}
       </div>
       {bounds.wide ? <footer><span>Drag the grip to move · Pull the corner to resize · Drag the top handle to tilt</span><button className="btn" onClick={() => setOpen(false)}>Arrange beside itinerary</button></footer> : null}
     </div></div>, document.body) : null}

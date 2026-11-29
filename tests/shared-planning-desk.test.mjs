@@ -50,3 +50,26 @@ test('retrying an uploaded picture uses the existing private object', async () =
   assert.equal(args.name, 'save_desk_item');
   assert.equal(args.values.p_patch.picture, 'trip/a');
 });
+
+test('a picture added to, swapped on or taken off an existing note is sent', () => {
+  const first = new Blob(['one'], { type: 'image/png' }), second = new Blob(['two'], { type: 'image/png' });
+  const note = { id: 'a', kind: 'note', text: 'Ginza' };
+  assert.deepEqual(deskChanges([note], [{ ...note, blob: first }]), [{ id: 'a', patch: {}, create: false, blob: first }]);
+  assert.equal(deskChanges([{ ...note, blob: first }], [{ ...note, blob: second }])[0].blob, second);
+  assert.deepEqual(deskChanges([{ ...note, blob: first }], [note]), [{ id: 'a', patch: { picture: null }, create: false, blob: null }]);
+  assert.deepEqual(deskChanges([{ ...note, blob: first }], [{ ...note, blob: first }]), []);
+});
+
+test('a later picture gets a path of its own, reused when the save is retried', async () => {
+  const paths = [], saved = [];
+  const remote = sharedDesk({
+    storage: { from: () => ({ upload: async path => { paths.push(path); return {}; } }) },
+    rpc: async (name, values) => { saved.push(values.p_patch.picture); return {}; },
+  }, 'trip');
+  const blob = new Blob(['photo'], { type: 'image/png' });
+  await remote.save({ id: 'a', create: false, patch: {}, blob });
+  await remote.save({ id: 'a', create: false, patch: {}, blob });
+  assert.match(paths[0], /^trip\/a-[0-9a-f]{8}$/);
+  assert.equal(paths[1], paths[0]);
+  assert.deepEqual(saved, [paths[0], paths[0]]);
+});
