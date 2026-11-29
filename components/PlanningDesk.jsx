@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeftRight, Grip, ImageMinus, ImagePlus, Maximize2, Plus, RotateCcw, StickyNote, Trash2, Undo2, X } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import Select from '@/components/Select';
+import Lightbox from '@/components/Lightbox';
 import { clamp, deskAnchor, deskPosition, readDesk, writeDesk } from '@/lib/planningDesk';
 import { deskChanges, sharedDesk } from '@/lib/sharedPlanningDesk';
 import { prepareDeskImage } from '@/lib/deskImages';
@@ -30,8 +31,33 @@ function PlaceShot({ photo }) {
   return <>
     <img src={`/api/places/photo?ref=${encodeURIComponent(photo.ref)}&w=640`} alt={photo.place || 'Place photo'} draggable={false} loading="lazy" />
     <a className={styles.credit} href={photo.authorUri || 'https://maps.google.com'} target="_blank" rel="noreferrer"
-      onPointerDown={event => event.stopPropagation()}>{photo.author ? `Photo: ${photo.author}` : 'Photo: Google'}</a>
+      onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>{photo.author ? `Photo: ${photo.author}` : 'Photo: Google'}</a>
   </>;
+}
+
+/*
+ * The desk's pictures in the app's photo viewer, opened on the one clicked and
+ * paging through the rest in the desk's order, each captioned with its note.
+ * Pictures someone added are Blobs in this tab, so each gets an object URL
+ * for as long as the viewer is open.
+ */
+function DeskViewer({ items, id, onClose }) {
+  const [photos, setPhotos] = useState([]);
+  const [at, setAt] = useState(-1);
+  useEffect(() => {
+    const urls = [];
+    const list = items.filter(item => item.blob || item.photo?.ref).map(item => {
+      const caption = String(item.text || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!item.blob) return { id: item.id, ref: item.photo.ref, author: item.photo.author || 'Google', authorUri: item.photo.authorUri || '', caption };
+      const url = URL.createObjectURL(item.blob); urls.push(url);
+      return { id: item.id, url, caption };
+    });
+    setPhotos(list); setAt(Math.max(0, list.findIndex(photo => photo.id === id)));
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+    // Opened once per click: pictures changing underneath keep this view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  return photos[at] ? <Lightbox photos={photos} index={at} alt="Planning desk picture" onIndex={setAt} onClose={onClose} /> : null;
 }
 
 export default function PlanningDesk(props) {
@@ -51,6 +77,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   const [preparing, setPreparing] = useState(0);
   const [error, setError] = useState('');
   const [deleted, setDeleted] = useState(null);
+  const [viewing, setViewing] = useState(null); // the note whose picture is open in the viewer
   const [bounds, setBounds] = useState({ wide: false, left: 0, width: 0, lane: 0, height: 600, anchors: {} });
   const fileInput = useRef(null);
   const attachTo = useRef(null);
@@ -305,7 +332,11 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         <span>{item.day && days.includes(item.day) ? `Day ${days.indexOf(item.day) + 1}` : 'Trip idea'}</span>
         <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={() => remove(item)}><Trash2 size={13} /></button>
       </div>
-      {pictured ? <div className={styles.picture}>{item.blob ? <DeskPhoto blob={item.blob} name={item.name} /> : <PlaceShot photo={item.photo} />}</div> : null}
+      {pictured ? <div className={styles.picture} role="button" tabIndex={0} aria-label="Open picture" data-tip="Open picture"
+        onClick={() => setViewing(item.id)}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setViewing(item.id); } }}>
+        {item.blob ? <DeskPhoto blob={item.blob} name={item.name} /> : <PlaceShot photo={item.photo} />}
+      </div> : null}
       <textarea aria-label="Note text" placeholder={pictured ? 'Add a note about this picture…' : 'A thought, a reminder, a place to try…'}
         style={{ fontSize }} value={item.text} onChange={event => patch(item.id, { text: event.target.value })}
         onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); event.stopPropagation(); attach(item.id, event.clipboardData.files); } }} />
@@ -355,6 +386,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   </div>;
 
   return <>
+    {viewing ? <DeskViewer items={items} id={viewing} onClose={() => setViewing(null)} /> : null}
     <button type="button" className="btn sm" onClick={() => setOpen(true)}><StickyNote size={15} /> Planning desk{items.length ? ` · ${items.length}` : ''}</button>
     <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { if (attachTo.current) attach(attachTo.current, event.target.files); event.target.value = ''; }} />
     {bounds.wide ? <div className={styles.canvas} style={{ left: bounds.left, width: bounds.width, height: bounds.height }}>
