@@ -125,11 +125,11 @@ export default function MapView({
   const [searchedAt, setSearchedAt] = useState(null); // where the results came from
   const [epoch, setEpoch] = useState(0); // bumped to ask again
   /*
-   * What "nearby" is near: a stop or a place, { lat, lng, name }, or the map's
-   * own view when null. Looking around one of your stops is the question a
-   * map of a trip gets asked most, and panning to it first was the long way.
+   * Where the map was sent to look around (a stop's or a place's Nearby):
+   * { lat, lng } until the map has arrived there, so the search is of the view
+   * it arrives at. Searches are always of what the map shows.
    */
-  const [near, setNear] = useState(null);
+  const goingTo = useRef(null);
   /*
    * A place opened in the panel — a result, a pin of one, or any of Google's
    * own places tapped on the map — described in full, as the Assistant's map
@@ -552,20 +552,16 @@ export default function MapView({
    */
   useEffect(() => {
     if (!kind || !mapsReady) { setPlaces([]); setSearchedAt(null); setPlacesBusy(false); return undefined; }
-    // Around a stop or place when one was asked about, a short walk from it.
-    const at = near ? { lat: near.lat, lng: near.lng, radius: 800, bounds: null } : viewRef.current;
+    // Still on its way to a stop: the search waits for the view it is going to.
+    if (goingTo.current) return undefined;
+    const at = viewRef.current;
     if (!at) return undefined; // the map has not settled yet; the kick below retries
     let alive = true;
     setPlacesBusy(true);
     setErr('');
     setPlaces([]);
     nearby(at.lat, at.lng, kind, at.radius, at.bounds)
-      .then((list) => {
-        if (!alive) return;
-        setPlaces(list);
-        // The view was not where these are, so it goes to them.
-        if (near && list.length) setFit({ key: `near:${near.lat},${near.lng}:${kind}`, points: [near, ...list] });
-      })
+      .then((list) => { if (alive) setPlaces(list); })
       .catch((e) => { if (alive) { setPlaces([]); setErr(e.message); } })
       .finally(() => {
         if (!alive) return;
@@ -575,7 +571,15 @@ export default function MapView({
       });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, mapsReady, epoch, near]);
+  }, [kind, mapsReady, epoch]);
+
+  // Arrived where Nearby sent the map: now search what it shows.
+  useEffect(() => {
+    const to = goingTo.current;
+    if (!to || !view || haversine(to.lat, to.lng, view.lat, view.lng) > 0.4) return;
+    goingTo.current = null;
+    setEpoch((n) => n + 1);
+  }, [view]);
 
   // A category picked before the map settled still deserves its search.
   useEffect(() => {
@@ -589,7 +593,7 @@ export default function MapView({
     const q = query.trim();
     if (!q || !mapsReady) return;
     setSearching(true); setErr(''); setKind(null); setPickedPlace(null); closePlace();
-    const around = near ? { lat: near.lat, lng: near.lng, radius: 1500 } : anchor;
+    const around = anchor;
     try {
       const found = await searchPlaces(q, around);
       const withDistance = found.map((h, i) => ({
@@ -606,7 +610,6 @@ export default function MapView({
       setHits(withDistance);
       setPlaces(withDistance);
       setSearchedAt(around);
-      if (near && withDistance.length) setFit({ key: `q:${q}:${Date.now()}`, points: [near, ...withDistance] });
     } catch (e2) {
       setHits([]); setPlaces([]);
       setErr('Something went wrong. Please try again later.');
@@ -615,7 +618,7 @@ export default function MapView({
   }
 
   function clearFinds() {
-    setKind(null); setHits(null); setPlaces([]); setQuery(''); setPickedPlace(null); setNear(null);
+    setKind(null); setHits(null); setPlaces([]); setQuery(''); setPickedPlace(null);
   }
 
   /* ------------------------------------------------------------- a place --- */
@@ -643,12 +646,19 @@ export default function MapView({
     openPlace(known || { id: `poi-${placeId}`, place_id: placeId, lat, lng });
   }
 
-  /** What is around a stop or a place: the chosen kind, or food to start with. */
+  /*
+   * What is around a stop or a place: the map goes there, close in, and what
+   * it then shows is searched, for the kind chosen or food to start with.
+   */
   function exploreNear(at) {
     closePlace();
     setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
-    setNear({ lat: Number(at.lat), lng: Number(at.lng), name: at.name, id: at.id });
+    const to = { lat: Number(at.lat), lng: Number(at.lng) };
+    goingTo.current = to;
+    setFit({ key: `go:${to.lat},${to.lng}:${Date.now()}`, points: [to] });
     setKind((k) => k || NEARBY_KINDS[0].id);
+    // A map that does not move (already there, or the 3D map) still gets its search.
+    setTimeout(() => { if (goingTo.current === to) { goingTo.current = null; setEpoch((n) => n + 1); } }, 2000);
     // What it finds is on the map and in the cards over it, which an open sheet would cover.
     setSheetOpen(false);
   }
@@ -808,8 +818,7 @@ export default function MapView({
   const findsBusy = placesBusy || searching;
 
   /** Far enough from where these results came from to be worth asking again. */
-  // Not while looking around a stop: the view was moved to those, not asked about.
-  const strayed = !!(showingFinds && !near && searchedAt && view && !findsBusy
+  const strayed = !!(showingFinds && searchedAt && view && !findsBusy
     && viewportChanged(searchedAt, view));
 
   /** Ask again for wherever the map is now, in whichever mode is running. */
@@ -818,65 +827,12 @@ export default function MapView({
     else if (kind) setEpoch((n) => n + 1);
   }
 
-  /* ----------------------------------------------------- around what --- */
-
-  /*
-   * Where you are, asked for once when it is wanted rather than watched: each
-   * new position redraws the dot, and nothing here needs to follow you.
-   */
-  const [me, setMe] = useState(null);
-  const [finding, setFinding] = useState(false);
-  function locate(then, quiet = false) {
-    if (!navigator.geolocation) { if (!quiet) setErr('This browser can’t share where you are.'); return; }
-    setFinding(true);
-    navigator.geolocation.getCurrentPosition((pos) => {
-      const at = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      setMe(at);
-      setFinding(false);
-      if (then) then(at);
-    }, () => {
-      setFinding(false);
-      if (!quiet) setErr('Your location isn’t available. Allow it for this site to search near you.');
-    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
-  }
-  const nearYou = (at) => {
-    closePlace(); setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
-    setNear({ ...at, name: 'you', you: true });
-  };
-  /*
-   * On the trip itself, searches start near you — but only where the browser
-   * has already been told it may say where you are. Asking on arrival would
-   * put a permission prompt in front of the map.
-   */
-  useEffect(() => {
-    if (!days.includes(today) || !navigator.permissions || !navigator.geolocation) return undefined;
-    let alive = true;
-    navigator.permissions.query({ name: 'geolocation' })
-      .then((p) => { if (alive && p.state === 'granted') locate((at) => { if (alive) nearYou(at); }, true); })
-      .catch(() => {});
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function around(choice) {
-    setSheetOpen(false);
-    if (choice.type === 'you') { locate(nearYou); return; }
-    closePlace(); setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
-    if (choice.type === 'view') { setNear(null); return; }
-    const a = choice.stop;
-    setNear({ lat: Number(a.lat), lng: Number(a.lng), name: a.title, id: a.id });
-  }
-  // The stops of the day being shown, to search around.
-  const aroundOf = useMemo(() => stops.filter(notJourney).slice(0, 14).map((a) => ({
-    id: a.id, title: a.title, lat: a.lat, lng: a.lng, colour: dayColor(days.indexOf(a.day), days.length),
-  })), [stops, days]);
-
   // A card under the pointer, picked out on the map.
   const [hovered, setHovered] = useState(null);
   const kindLabel = (NEARBY_KINDS.find((k) => k.id === kind) || {}).label || '';
   const findsTitle = hits !== null
     ? `${finds.length || 'No'} result${finds.length === 1 ? '' : 's'} for “${query.trim()}”`
-    : `${kindLabel}${near ? ` near ${near.you ? 'you' : near.name}` : ' in this area'}`;
+    : `${kindLabel} in this area`;
   // The stop still to come, on the day being lived.
   const nextId = day === today
     ? nextStop(stops, clockAt(trip && trip.timezone).minutes, clockMinutes) : null;
@@ -995,7 +951,7 @@ export default function MapView({
             onPoiClick={openPoi}
             fitTo={fit}
             path={shown && placeMode === 'route' && route ? route.path : null}
-            here={(shown && placeMode === 'route' && route ? route.here : null) || me}
+            here={shown && placeMode === 'route' && route ? route.here : null}
             hoverPlace={hovered}
             placeNames
             pathFrame={shown && placeMode === 'route' && route
@@ -1077,15 +1033,15 @@ export default function MapView({
           onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}
           kind={kind} onKind={(k) => { setHits(null); setQuery(''); setPickedPlace(null); setKind(k); if (k) setSheetOpen(false); }}
           showingFinds={showingFinds} onClear={clearFinds}
-          near={near} aroundOf={aroundOf} onAround={around} locating={finding} disabled={!mapsReady} />
+          disabled={!mapsReady} />
       ) : null}
 
       {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (
         <MapFindsStrip
           title={findsTitle}
-          finds={finds} busy={findsBusy} picked={pickedPlace} near={near}
+          finds={finds} busy={findsBusy} picked={pickedPlace}
           empty={err ? 'Search could not finish. Move the map or try again.'
-            : near ? `Nothing like that within a short walk of ${near.you ? 'you' : near.name}.` : 'Nothing like that in this view.'}
+            : 'Nothing like that in this view.'}
           addLabel={`Add to Day ${Math.max(1, days.indexOf(targetDay) + 1)}`}
           onOpen={openPlace} onHover={setHovered} onAdd={addPlace}
           /* Offered rather than done: results that rearrange themselves

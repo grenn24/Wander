@@ -18,7 +18,7 @@ import s from './MapFindsStrip.module.css';
  * the panel and what was found stays beside the pins it belongs to.
  */
 export default function MapFindsStrip({
-  title, finds, busy, empty, picked, near, addLabel, onOpen, onHover, onAdd, redo = null,
+  title, finds, busy, empty, picked, addLabel, onOpen, onHover, onAdd, redo = null,
 }) {
   const row = useRef(null);
 
@@ -68,7 +68,7 @@ export default function MapFindsStrip({
             const today = pl.utcOffset != null ? placeNow(pl.utcOffset).day : new Date().getDay();
             const facts = [
               pl.rating ? `★ ${Number(pl.rating).toFixed(1)}` : '',
-              pl.km != null ? (near ? `${fmtKm(pl.km)} away` : fmtKm(pl.km)) : '',
+              pl.km != null ? fmtKm(pl.km) : '',
             ].filter(Boolean).join(' · ');
             return (
               <article key={pl.id} data-id={pl.id} className={`card ${s.card}${picked === pl.id ? ` is-focus ${s.on}` : ''}`}

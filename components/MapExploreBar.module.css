@@ -9,14 +9,6 @@
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px;
 }
 .find { margin: 0; }
-.find :global(.mapfind-in) { padding-right: 150px; }
-.find :global(.mapfind-busy) { right: 148px; }
-.around {
-  position: absolute; top: 4px; right: 4px; bottom: 4px;
-  max-width: 140px; gap: 5px; padding: 0 8px;
-}
-.around > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.around > svg { flex: none; }
 /* One row that slides sideways (the wheel moves it too), with Clear held still at its end. */
 .kindsRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .kinds {
@@ -26,9 +18,6 @@
 .kinds::-webkit-scrollbar { display: none; }
 .kinds > :global(.btn) { flex: none; }
 .clear { flex: none; }
-.menu { grid-template-columns: minmax(0, 1fr); }
-.menu > button { min-width: 0; }
-.stopName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: inherit; }
 
 @media (max-width: 1000px) {
   .bar { right: 12px; width: auto; }
