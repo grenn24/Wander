@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { pinQueries, applyPins } from '../lib/geo.js';
+import { onlyNew } from '../lib/entryShape.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -78,6 +79,32 @@ test('the quick-add line can answer with one entry per place', () => {
   assert.match(quick, /end_time: a\.end_time, location: a\.location/);
   assert.doesNotMatch(quick, /onCreate\(\{/, 'every create is a list');
   assert.match(read('components/Itinerary.jsx'), /onCreate=\{\(drafts\) => onAddMany\(drafts\)\}/);
+});
+
+test('a quick add saves what was asked for, not a copy of the day it was shown', () => {
+  // Day 2 of a Frankfurt trip as the model saw it, and what it answered on 29
+  // November 2026 for "train Frankfurt to Munich 9am".
+  const day = [
+    { title: 'Kaffeehaus Goldene Waage', start_time: '09:30:00' },
+    { title: 'Römerberg', start_time: '10:30:00' },
+    { title: 'Train to Munich', start_time: '15:21:00' },
+    { title: 'Motel One Frankfurt-Römer', start_time: null },
+    { title: 'Schiller Bräu', start_time: '19:00:00' },
+  ];
+  const answer = [
+    { title: 'Train to Munich', start_time: '09:00' },
+    { title: 'Kaffeehaus Goldene Waage', start_time: '09:30' },
+    { title: 'Römerberg', start_time: '10:30' },
+    { title: 'Motel One Frankfurt-Römer', start_time: null },
+    { title: 'Schiller Bräu', start_time: '19:00' },
+  ];
+  assert.deepEqual(onlyNew(answer, day).map((e) => e.title), ['Train to Munich'], 'the 9am train is new; the rest are the day');
+  assert.equal(onlyNew([{ title: 'Kaffeehaus Goldene Waage', start_time: '16:00' }], day).length, 1, 'another visit later is new');
+  assert.equal(onlyNew([{ title: 'Römerberg', start_time: null }], day).length, 1, 'asked for again on its own, it stays');
+  assert.deepEqual(onlyNew(answer, []), answer);
+  const route = read('app/api/parse/route.js');
+  assert.match(route, /onlyNew\(\(Array\.isArray\(out\.activities\)/);
+  assert.match(route, /never the day's entries again/);
 });
 
 test('every planner keeps one place per activity, located to the venue', () => {

@@ -264,12 +264,12 @@ code. Nothing is removed — rows, covers and members all stay.
 | item | state |
 |---|---|
 | Rotate the leaked OpenAI key | done (29 November 2026) |
-| `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` + Vercel | placeholder |
+| `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` + Vercel | set in `.env.local` to the local stack's key (29 November 2026); Vercel not checked |
 | `GOOGLE_SITE_VERIFICATION` | placeholder |
 | Contact email in `app/privacy/page.js` and `app/terms/page.js` | `REPLACE_WITH_YOUR_CONTACT_EMAIL` |
 | Google OAuth verification | **rejected** — `vercel.app` cannot be verified as owned. Needs a custom domain, or stay in Testing mode (refresh tokens then expire every 7 days) |
 | Vector Map ID for compass rotation | optional |
-| `SERPAPI_API_KEY` in `.env.local` + Vercel (flights on planned trips) | not set |
+| `SERPAPI_API_KEY` in `.env.local` + Vercel (flights and hotels on planned trips) | set in `.env.local` (29 November 2026); Vercel not checked |
 
 ---
 
@@ -510,11 +510,55 @@ service, never into one page.**
   server. All take entries and give them back checked, and never throw: what
   cannot be checked is saved as written. Flights and hotels share one SerpApi
   client and one search budget (`lib/serpApi.js`).
-- Not verified against the live services: SerpApi's Google Hotels answer and
-  Google Routes' timed transit answer are read as their documentation shows
-  them; check `readHotels` and `readTimedRoute` against the first real
-  answers. How far ahead Google's Routes API gives timetabled transit is not
-  known here; a refused or empty answer keeps the journey's own times.
+- **Checked against the live services on 29 November 2026** (SerpApi free
+  plan, Google Routes and Places, OpenAI; the app on the local stack as the
+  E2E tester). Trimmed real answers are the "first live answer" tests in
+  `tests/flights.test.mjs`, `stays.test.mjs` and `journeys.test.mjs`.
+  - Google Flights (SIN to HND, SGD): `readOffers` read all 12 offers whole:
+    "TR 804" as TR804, times as "2026-12-20 17:35", numeric prices, best and
+    other flights. `often_delayed_by_over_30_min` never appeared. A change
+    overnight (Hangzhou, 21:10 to 07:20) came with no `overnight` flag; it is
+    now read from the legs' days.
+  - Google Hotels: a named hotel answers as its own page (address, every
+    seller in `prices[]`, check-in "2:00 PM"); a general search answers as
+    `properties[]` with no address and no sellers. Free cancellation belongs
+    to one seller, so the note now names the cheapest that has it. Google
+    also lists cancellation dates already past ("Jun 15" for a December stay);
+    `cancelDateHolds` drops those, from the answer's own check-in and search
+    dates. Name matching held the city against a hotel ("Hotel The Celestine
+    Kyoto Gion" is Google's "The Celestine Hotel Gion"): a word that is in
+    the hotel's address or the stay's city now counts, once the name carries
+    half; a branch word does not ("Toyoko Inn Kyoto Shijo" is not Gojo).
+  - Google Routes timed transit: stop times are UTC and come out right in
+    local time; `localizedValues.*.timeZone` is there; `tripShortText` never
+    is. Germany names the train only in `transitLine.nameShort` ("ICE 1173"),
+    Switzerland the line ("IC5"), Britain the route as `name` and the operator
+    as `nameShort`. The service is now `tripShortText` or `nameShort` unless
+    that is the operator, and the line is the operator where Google gives no
+    line name. A fare came back only 17 days out; from 37 days it is `{}`.
+  - **Timetabled transit reaches about 100 days ahead.** Frankfurt to
+    München, Zürich to Genève and London to Manchester all answered for
+    10 March 2027 (101 days) and from 11 March gave `200 {}`, not an error,
+    so the journey keeps its own times beyond that, as designed.
+  - The app: planner, quick add, command bar, Assistant, and a planner run
+    without `SERPAPI_API_KEY` (airports, days and zones, no times, nothing
+    searched). A planned trip spent 2 to 5 searches: one per way and per
+    hotel, plus any flight inside the trip; a repeat within the hour is free.
+    Fixed on the way: the fast model sometimes names a far airport for a city
+    (OKA for Tokyo, one run in three, and the trip flew to Okinawa; HND for
+    Kyoto), now checked against the city (`servingAirports`); it hands the
+    home back as the origin, which is now the home; quick add saved copies of
+    the day's entries with the new one (`onlyNew`); and moving a stay to
+    another hotel kept the last hotel's times, rate and rating.
+  - Still open: the command bar asks "Which Osaka airport?" though the
+    search takes all three at once. The rail model routes Kyoto to Kansai
+    Airport by Shinkansen, Midōsuji and Nankai (1h 39m) under the planner's
+    "Haruka" title. The planner preview labels fares "SGD" until the plan's
+    currency arrives. A named flight Google does not list that day (SQ638
+    SIN to HND on 27 December) is kept as written without telling anyone.
+    The planner's own note can contradict the real service ("a direct ICE"
+    above a train that changes at Stuttgart). Nothing was checked on
+    production, and whether Vercel has `SERPAPI_API_KEY` is not known here.
 - **They run at the same time.** The flight check pins every flight at its
   airport itself (`atAirport`, from the airport table) and the journey check
   every journey at its station, matched or not, so those skip the place
@@ -586,10 +630,8 @@ service, never into one page.**
   has no "look up this flight number" button; it would call `/api/flights`
   mode `legs` with the one row, like quick add does.
 - Verified: `tests/flights.test.mjs`, a production build, and the real route
-  handlers run in Node with OpenAI, SerpApi and Supabase mocked. **Not
-  verified against live SerpApi** (no key in the session that built it): the
-  response fields follow SerpApi's documentation, and the first real search
-  should be checked against `readOffers`.
+  handlers run in Node with OpenAI, SerpApi and Supabase mocked; then against
+  live SerpApi on 29 November 2026 (previous section).
 
 ### Assistant chats (22 November 2026)
 

@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  clock24, readHotels, nameMatch, pickHotel, stayWithHotel, nightsBetween, searchHotels,
+  clock24, readHotels, nameMatch, pickHotel, stayWithHotel, nightsBetween, searchHotels, cancelDateHolds, sameHotel,
 } from '../lib/hotels.js';
 import { staysToLookUp, findRealStays, findRealStaysForEdits } from '../lib/realStays.js';
 import { proposeEdits } from '../lib/tripEdits.js';
 import { applyChanges, expandAll } from '../lib/tripChanges.js';
+import { money } from '../lib/util.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -48,6 +49,7 @@ test('a Google Hotels answer reads as hotels, from a list or one hotel\'s page',
     name: 'Hotel Gracery Shinjuku', token: 'tok-Hotel Gracery Shinjuku', lat: 35.6951, lng: 139.7016,
     address: '', check_in_time: '15:00', check_out_time: '11:00', nightly: 18000, total: 54000,
     rating: 4.36, reviews: 5234, stars: 4, cheapest_at: 'Agoda', free_cancel_until: 'Dec 1',
+    free_cancel_at: 'Agoda', free_cancel_nightly: 18000,
   });
   assert.equal(readHotels(hotel('Park Hyatt Tokyo', { address: '3-7-1-2 Nishishinjuku' }))[0].address, '3-7-1-2 Nishishinjuku');
   assert.deepEqual(readHotels({ properties: [{ type: 'hotel' }] }), [], 'a hotel with no name is left out');
@@ -62,6 +64,16 @@ test('the hotel asked for, and never another in its place', () => {
   assert.equal(pickHotel(hotels, 'Gracery Shinjuku').name, 'Hotel Gracery Shinjuku');
   assert.equal(pickHotel(hotels, 'Park Hyatt Tokyo'), null, 'a better-rated hotel nearby is a different stay');
   assert.equal(pickHotel(hotels, 'Hotel'), null, 'a word that names no hotel matches none');
+  // The planner's name and Google's on the first live run: "kyoto" is where it is.
+  const celestine = { name: 'The Celestine Hotel Gion', address: 'Japan, 〒605-0811 Kyoto, Higashiyama Ward, Komatsucho, 572' };
+  assert.equal(pickHotel([celestine], 'Hotel The Celestine Kyoto Gion')?.name, 'The Celestine Hotel Gion', 'by its address');
+  assert.equal(pickHotel([{ name: celestine.name }], 'Hotel The Celestine Kyoto Gion', 'Kyoto')?.name, celestine.name, 'by the stay\'s city');
+  assert.equal(pickHotel([{ name: celestine.name }], 'Hotel The Celestine Kyoto Gion'), null, 'with neither, two words in three is not enough');
+  // Brand and city are not a branch.
+  assert.equal(pickHotel([{ name: 'Toyoko Inn Kyoto Gojo', address: 'Shimogyo Ward, Kyoto' }], 'Toyoko Inn Kyoto Shijo', 'Kyoto'), null);
+  assert.equal(pickHotel([{ name: 'Hilton Tokyo', address: '6 Chome-6-2 Nishishinjuku, Shinjuku City, Tokyo' }], 'Hilton Tokyo Odaiba', 'Tokyo'), null);
+  assert.equal(pickHotel([{ name: 'Hilton', address: 'Tokyo' }], 'Tokyo Hotel'), null, 'a city is not a hotel');
+  assert.equal(sameHotel('Toyoko Inn Kyoto Shijo', 'Toyoko Inn Kyoto Gojo'), false, 'moving branches is another hotel');
   assert.equal(nightsBetween('2026-12-03', '2026-12-06'), 3);
   assert.equal(nightsBetween('2026-12-06', '2026-12-03'), 0);
 });
@@ -172,7 +184,8 @@ test('the editor proposes the real hotel: a new stay priced, a moved one re-time
     { ...blank, kind: 'update_activity', describe: 'Stay a night longer', activity_id: 'h1', details: { check_out_date: '2026-12-06' } },
     { ...blank, kind: 'delete_activity', describe: 'Delete dinner', activity_id: 'd1' },
   ], { activities: [booked], trip, match });
-  assert.equal(ops[0].describe, 'Add Hotel Gracery Shinjuku, 3 nights, about ¥54,000');
+  // money() writes in the machine's own locale: "¥54,000" in the US, "JP¥54,000" in Singapore.
+  assert.equal(ops[0].describe, `Add Hotel Gracery Shinjuku, 3 nights, about ${money(54000, 'JPY')}`);
   assert.equal(ops[0].cost, 54000);
   assert.equal(ops[0].lat, 35.6951, 'pinned at the hotel');
   assert.equal(ops[0].details.check_in_time, '15:00');
@@ -189,6 +202,45 @@ test('the editor proposes the real hotel: a new stay priced, a moved one re-time
   });
   assert.equal(added[0].lat, 35.6951);
   assert.equal(added[0].details.check_in_time, '15:00');
+});
+
+test('moving a stay to another hotel prices it there and drops the last hotel\'s facts', async () => {
+  // "move the Tokyo hotel to the Park Hyatt Tokyo", on a planned trip, 29 November 2026.
+  const trip = { start_date: '2026-12-27', end_date: '2026-12-31', currency: 'JPY' };
+  const gracery = {
+    id: 'h1', day: '2026-12-27', title: 'Hotel Gracery Shinjuku', category: 'lodging', cost: 74904, booking_ref: '',
+    location: '1 Chome-19-1 Kabukicho, Shinjuku City, Tokyo 160-8466, Japan',
+    details: { check_in_date: '2026-12-27', check_out_date: '2026-12-29', check_in_time: '14:00', check_out_time: '11:00' },
+    notes: 'About ¥37,452 a night, ¥74,904 for 2 nights for one guest, cheapest on Priceline, when the trip was planned. '
+      + 'Rated 4.3 from 6,510 reviews. Not booked: check the rate before you book.\nA practical Shinjuku base.',
+  };
+  const hyatt = (entries, opts) => findRealStays(entries, {
+    ...opts,
+    search: async () => readHotels({
+      properties: [hotel('Park Hyatt Tokyo', {
+        check_in_time: '3:00 PM', check_out_time: '12:00 PM', address: '3-7-1-2 Nishishinjuku, Shinjuku City, Tokyo',
+        rate_per_night: { extracted_lowest: 135000 }, total_rate: { extracted_lowest: 270000 }, prices: [],
+      })],
+    }),
+  });
+  const [moved, renamed, echoed, theirs] = await findRealStaysForEdits([
+    { ...blank, kind: 'update_activity', describe: 'Change Hotel Gracery Shinjuku to Park Hyatt Tokyo', activity_id: 'h1', title: 'Park Hyatt Tokyo', category: 'lodging' },
+    { ...blank, kind: 'update_activity', describe: 'Rename', activity_id: 'h1', title: 'Gracery Shinjuku' },
+    // What the live editor sent: the stay's own times copied into the edit.
+    { ...blank, kind: 'update_activity', activity_id: 'h1', title: 'Park Hyatt Tokyo', category: 'lodging', details: { ...gracery.details } },
+    { ...blank, kind: 'update_activity', activity_id: 'h1', title: 'Park Hyatt Tokyo', category: 'lodging', details: { check_in_time: '18:00' } },
+  ], { activities: [gracery], trip, match: hyatt });
+  assert.equal(echoed.details.check_in_time, '15:00', 'the Gracery\'s 14:00, repeated by the model, is not theirs');
+  assert.equal(theirs.details.check_in_time, '18:00', 'an arrival time they gave is kept');
+  assert.equal(theirs.details.check_out_time, '12:00');
+  assert.equal(moved.describe, `Change Hotel Gracery Shinjuku to Park Hyatt Tokyo, 2 nights, about ${money(270000, 'JPY')}`,
+    'the rate is shown before Apply');
+  assert.equal(moved.cost, 270000);
+  assert.deepEqual([moved.details.check_in_time, moved.details.check_out_time], ['15:00', '12:00'], 'its own clock, not the Gracery\'s');
+  assert.match(moved.notes, /^About ¥135,000 a night, ¥270,000 for 2 nights/);
+  assert.match(moved.notes, /\nA practical Shinjuku base\.$/, 'the rest of the notes stay');
+  assert.doesNotMatch(moved.notes, /37,452|6,510/, 'none of the last hotel\'s facts');
+  assert.equal(renamed.cost, null, 'the same hotel by a shorter name is not another hotel');
 });
 
 test('the shared editor checks flights and hotels at the same time', async () => {
@@ -232,4 +284,85 @@ test('every way of making entries checks hotels through the same service', () =>
   assert.match(read('lib/flights.js'), /from '\.\/serpApi\.js'/, 'one SerpApi client');
   assert.match(read('lib/realFlights.js'), /spendSearches\(userId/, 'one search budget');
   assert.match(read('lib/realStays.js'), /spendSearches\(userId/);
+});
+
+/* ------------------------------------ the first live answer (29 November) --- */
+
+// "Hotel Gracery Shinjuku, Tokyo", 20-23 December, JPY: SerpApi answered with
+// the hotel's own page, trimmed (four of its eight sellers; no links, photos,
+// reviews or token). The cheapest seller has no free cancellation.
+const LIVE_PAGE = {
+  type: 'hotel',
+  name: 'Hotel Gracery Shinjuku',
+  address: '1 Chome-19-1 Kabukicho, Shinjuku City, Tokyo 160-8466, Japan',
+  gps_coordinates: { latitude: 35.695358299999995, longitude: 139.7020345 },
+  check_in_time: '2:00 PM',
+  check_out_time: '11:00 AM',
+  rate_per_night: { lowest: 'JP¥27,564', extracted_lowest: 27564 },
+  total_rate: { lowest: 'JP¥82,692', extracted_lowest: 82692 },
+  prices: [
+    {
+      source: 'Hotel Gracery Shinjuku', official: true, num_guests: 1, rate_per_night: { extracted_lowest: 35900 },
+      total_rate: { extracted_lowest: 107700 }, free_cancellation: true, free_cancellation_until_date: 'Dec 18',
+    },
+    { source: 'Catchit.com', num_guests: 2, rate_per_night: { extracted_lowest: 27564 }, total_rate: { extracted_lowest: 82692 } },
+    {
+      source: 'Booking.com', num_guests: 2, rate_per_night: { extracted_lowest: 35600 }, total_rate: { extracted_lowest: 106800 },
+      free_cancellation: true, free_cancellation_until_date: 'Dec 18', free_cancellation_until_time: '11:59 PM',
+    },
+    {
+      source: 'Wego.com', num_guests: 2, rate_per_night: { extracted_lowest: 30967 }, total_rate: { extracted_lowest: 92901 },
+      free_cancellation: true, free_cancellation_until_date: 'Dec 10', free_cancellation_until_time: '5:58 PM',
+    },
+  ],
+  hotel_class: '4-star hotel',
+  extracted_hotel_class: 4,
+  overall_rating: 4.3,
+  reviews: 6510,
+};
+
+test('a real hotel page: its clock, its rate, and free cancellation from the seller that has it', () => {
+  const [found] = readHotels(LIVE_PAGE);
+  assert.deepEqual([found.check_in_time, found.check_out_time, found.nightly, found.total, found.cheapest_at],
+    ['14:00', '11:00', 27564, 82692, 'Catchit.com']);
+  assert.deepEqual([found.free_cancel_until, found.free_cancel_at, found.free_cancel_nightly], ['Dec 10', 'Wego.com', 30967],
+    'the cheapest rate that can be cancelled, not the first seller listed');
+  const real = stayWithHotel(stay({ details: { check_in_date: '2026-12-20', check_out_date: '2026-12-23' } }),
+    found, { currency: 'JPY', nights: 3 });
+  assert.equal(real.location, LIVE_PAGE.address);
+  assert.match(real.notes, /cheapest on Catchit\.com, when the trip was planned\. Free cancellation until Dec 10 on Wego\.com, about ¥30,967 a night\./,
+    'the cheapest rate is not said to be free to cancel');
+  const listed = readHotels({ properties: [{ ...LIVE_PAGE, address: undefined, prices: undefined }] });
+  assert.equal(pickHotel(listed, 'Hotel Gracery Shinjuku').address, '', 'a list gives no address or sellers, and the hotel is still found');
+});
+
+// Motel One Frankfurt-Römer for the night of 16 December, searched on 29
+// November: the planner's note said "Free cancellation until Jun 15". Built
+// from its real offers across two searches: Google gave some sellers "Jun 15,
+// 2:00 AM" and one "Dec 16, 6:00 AM".
+const MOTEL_ONE = {
+  search_metadata: { created_at: '2026-11-29 06:21:40 UTC' },
+  search_parameters: { check_in_date: '2026-12-16', check_out_date: '2026-12-17' },
+  type: 'hotel',
+  name: 'Hotel Motel One Frankfurt-Römer',
+  gps_coordinates: { latitude: 50.110324000000006, longitude: 8.677999699999999 },
+  rate_per_night: { extracted_lowest: 136 },
+  total_rate: { extracted_lowest: 136 },
+  prices: [
+    { source: 'Hotels.com', rate_per_night: { extracted_lowest: 136 }, free_cancellation: true, free_cancellation_until_date: 'Jun 15', free_cancellation_until_time: '2:00 AM' },
+    { source: 'Booking.com', rate_per_night: { extracted_lowest: 144 }, free_cancellation: true, free_cancellation_until_date: 'Dec 16', free_cancellation_until_time: '6:00 AM' },
+  ],
+};
+
+test('a free-cancellation date that had passed when Google was asked is not believed', () => {
+  assert.equal(cancelDateHolds('Jun 15', '2026-12-16', '2026-11-29'), false, '15 June 2026 was gone by 29 November');
+  assert.equal(cancelDateHolds('Dec 16', '2026-12-16', '2026-11-29'), true, 'the day of check-in itself');
+  assert.equal(cancelDateHolds('Dec 30', '2027-01-05', '2026-11-29'), true, 'December before a January stay');
+  assert.equal(cancelDateHolds('Nov 2', '2026-12-16', '2026-11-29'), false);
+  assert.equal(cancelDateHolds('Dec 18', '', ''), true, 'with nothing to measure by, as Google gives it');
+  const [found] = readHotels(MOTEL_ONE);
+  assert.deepEqual([found.cheapest_at, found.free_cancel_until, found.free_cancel_at], ['Hotels.com', 'Dec 16', 'Booking.com']);
+  const real = stayWithHotel(stay({ details: { check_in_date: '2026-12-16', check_out_date: '2026-12-17' } }), found, { currency: 'EUR', nights: 1 });
+  assert.match(real.notes, /Free cancellation until Dec 16 on Booking\.com, about €144 a night\./);
+  assert.doesNotMatch(real.notes, /Jun 15/);
 });

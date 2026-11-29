@@ -220,3 +220,88 @@ test('every way of making entries checks journeys through the same service', () 
     assert.match(read(path), /A train, bus or ferry's details\.from and details\.to are the stations/);
   }
 });
+
+/* ----------------------------------- the first live answers (29 November) --- */
+
+// Frankfurt Hbf -> München Hbf, 16 December at 09:00, trimmed from Google's
+// real computeRoutes answer with transitAt's field mask: the train is named
+// only in nameShort, with no tripShortText and no line name.
+const at = (latitude, longitude) => ({ latLng: { latitude, longitude } });
+const ice = (nameShort, from, to, dep, arr, depText, arrText, headsign) => ({
+  transitDetails: {
+    stopDetails: { arrivalStop: to, arrivalTime: arr, departureStop: from, departureTime: dep },
+    localizedValues: {
+      arrivalTime: { time: { text: arrText }, timeZone: 'Europe/Berlin' },
+      departureTime: { time: { text: depText }, timeZone: 'Europe/Berlin' },
+    },
+    headsign,
+    transitLine: { agencies: [{ name: 'DB Fernverkehr AG' }], nameShort, vehicle: { type: 'HIGH_SPEED_TRAIN' } },
+  },
+});
+const HBF = { name: 'Frankfurt (Main) Hauptbahnhof', location: at(50.1066819, 8.6628282) };
+const STUTTGART = { name: 'Stuttgart Hauptbahnhof', location: at(48.78478, 9.182757) };
+const MUENCHEN = { name: 'München Hauptbahnhof', location: at(48.1401021, 11.5532824) };
+const LIVE_ROUTE = {
+  duration: '12805s',
+  travelAdvisory: { transitFare: { currencyCode: 'EUR', units: '49', nanos: 990000000 } },
+  legs: [{
+    steps: [
+      {},
+      ice('ICE 1173', HBF, STUTTGART, '2026-12-16T08:24:00Z', '2026-12-16T09:42:00Z', '09:24', '10:42', 'Stuttgart Hbf'),
+      ice('ICE 563', STUTTGART, MUENCHEN, '2026-12-16T09:52:00Z', '2026-12-16T11:49:00Z', '10:52', '12:49', 'München Hbf'),
+    ],
+  }],
+};
+// Answers elsewhere name things differently: Britain sends the route as the
+// line's name and the operator as its short name, Switzerland only the line,
+// in nameShort. Months out there is no fare at all.
+const only = (step) => ({ travelAdvisory: { transitFare: {} }, legs: [{ steps: [step] }] });
+const AVANTI = only({
+  transitDetails: {
+    stopDetails: {
+      departureStop: { name: 'Euston', location: at(51.5298109, -0.1345671) }, departureTime: '2027-03-10T09:13:00Z',
+      arrivalStop: { name: 'Manchester Piccadilly', location: at(53.4769657, -2.228448) }, arrivalTime: '2027-03-10T11:19:00Z',
+    },
+    localizedValues: {
+      departureTime: { time: { text: '9:13 AM' }, timeZone: 'Europe/London' },
+      arrivalTime: { time: { text: '11:19 AM' }, timeZone: 'Europe/London' },
+    },
+    headsign: 'Manchester Piccadilly',
+    transitLine: {
+      agencies: [{ name: 'Avanti West Coast' }], nameShort: 'Avanti West Coast',
+      name: 'Manchester Piccadilly - London Euston', vehicle: { type: 'HEAVY_RAIL' },
+    },
+  },
+});
+const SBB = only({
+  transitDetails: {
+    stopDetails: {
+      departureStop: { name: 'Zürich HB', location: at(47.378383, 8.5369374) }, departureTime: '2027-03-10T08:04:00Z',
+      arrivalStop: { name: 'Renens VD', location: at(46.5375956, 6.5786208) }, arrivalTime: '2027-03-10T10:18:00Z',
+    },
+    localizedValues: {
+      departureTime: { time: { text: '09:04' }, timeZone: 'Europe/Zurich' },
+      arrivalTime: { time: { text: '11:18' }, timeZone: 'Europe/Zurich' },
+    },
+    headsign: 'Lausanne',
+    transitLine: { agencies: [{ name: 'Schweizerische Bundesbahnen SBB' }], nameShort: 'IC5', vehicle: { type: 'LONG_DISTANCE_TRAIN' } },
+  },
+});
+
+test('a real Routes answer: local times, the train in nameShort, its operator as the line', () => {
+  const timed = readTimedRoute(LIVE_ROUTE, 'Europe/Berlin');
+  assert.deepEqual(timed.legs.map((l) => [l.short, l.departs.time, l.arrives.time]),
+    [['ICE 1173', '09:24', '10:42'], ['ICE 563', '10:52', '12:49']], 'UTC on the station clock, as localizedValues says');
+  assert.deepEqual(timed.fare, { currency: 'EUR', amount: 49.99 });
+  const real = journeyWithRoute(train({ day: '2026-12-16' }), timed, { currency: 'EUR' });
+  assert.deepEqual([real.details.carrier, real.details.code, real.start_time, real.end_time, real.cost],
+    ['DB Fernverkehr AG', 'ICE 1173', '09:24', '12:49', 49.99], 'not "ICE 1173" as both line and service');
+  assert.match(real.notes, /^ICE 1173 towards Stuttgart Hbf, then ICE 563 towards München Hbf from Stuttgart Hauptbahnhof\. 3h 25m with 1 change\. Fare about €49\.99\./);
+
+  const london = journeyWithRoute(train({ day: '2027-03-10' }), readTimedRoute(AVANTI, 'Europe/London'), { currency: 'GBP' });
+  assert.deepEqual([london.details.carrier, london.details.code, london.start_time, london.cost],
+    ['Avanti West Coast', undefined, '09:13', 0], 'an operator is not a service number, and no fare is no cost');
+  const zurich = journeyWithRoute(train({ day: '2027-03-10' }), readTimedRoute(SBB, 'Europe/Zurich'), { currency: 'CHF' });
+  assert.deepEqual([zurich.details.carrier, zurich.details.code, zurich.start_time],
+    ['Schweizerische Bundesbahnen SBB', 'IC5', '09:04']);
+});

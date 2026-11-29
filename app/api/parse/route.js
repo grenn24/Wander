@@ -3,7 +3,7 @@ import {
   askJson, aiConfigured, notConfigured, AI_CATEGORIES, cleanCategory, cleanTime,
 } from '@/lib/ai';
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
-import { TRANSPORT_IDS, detailsSchema, cleanDetails } from '@/lib/entryShape';
+import { TRANSPORT_IDS, detailsSchema, cleanDetails, onlyNew } from '@/lib/entryShape';
 
 export const runtime = 'nodejs';
 
@@ -122,6 +122,8 @@ When:
   lunch", "before the museum" — find it in the day's list by its name or place
   and put the new entries inside that stretch, one after another, each with a
   realistic length and in an order that makes sense on foot.
+- The day's list is there to place new entries among. Return only what they
+  asked to add, never the day's entries again.
 - "2h" or "for a couple of hours" sets an end time relative to the start.
 
 Journeys:
@@ -190,9 +192,10 @@ export async function POST(req) {
   const answer = String(body.answer || '').slice(0, 300);
   /* The day's stops with their whole stretch and their place, so "add these to
      my Ginza shopping" can find the Ginza stop and fit inside it. */
-  const existing = (Array.isArray(body.existing) ? body.existing : [])
+  const already = (Array.isArray(body.existing) ? body.existing : [])
     .filter((a) => a && typeof a === 'object')
-    .slice(0, 15)
+    .slice(0, 15);
+  const existing = already
     .map((a) => {
       const start = clock(a.start_time);
       const end = clock(a.end_time);
@@ -228,10 +231,11 @@ export async function POST(req) {
     }
 
     const fallback = text.slice(0, 80);
-    const activities = (Array.isArray(out.activities) ? out.activities : [])
+    // The rule above is not enough on its own: a copy of the day is dropped here.
+    const activities = onlyNew((Array.isArray(out.activities) ? out.activities : [])
       .filter((a) => a && typeof a === 'object')
       .slice(0, MAX_ENTRIES)
-      .map((a) => entry(a, fallback));
+      .map((a) => entry(a, fallback)), already);
     if (!activities.length) activities.push(entry({}, fallback));
 
     return Response.json({

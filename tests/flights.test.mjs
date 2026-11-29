@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  airportIndex, airportOf, knownCodes, nearestAirports, airportsNamed, airportsAround,
+  airportIndex, airportOf, knownCodes, nearestAirports, airportsNamed, airportsAround, servingAirports,
 } from '../lib/airports.js';
 import {
   readOffers, pickOffer, offerActivities, placeholderActivity, normaliseCode, searchOffers, duration,
@@ -52,6 +52,20 @@ test('airports are found by code or city when there is no map to ask', () => {
   assert.ok(codes(airportsNamed(index, 'Reykjavík')).includes('KEF'), 'accents do not matter');
   assert.deepEqual(airportsNamed(index, ''), []);
   assert.deepEqual(knownCodes(index, ['hnd', 'XXX', 'HND', 'nrt', 'Tokyo']), ['HND', 'NRT']);
+});
+
+test('a model\'s airports for a city are only the ones that serve it', () => {
+  // What the fast model answered one time in three on 29 November 2026.
+  assert.deepEqual(servingAirports(index, ['HND', 'NRT', 'OKA'], airportsNamed(index, 'Tokyo')), ['HND', 'NRT'],
+    'Okinawa is not Tokyo');
+  const kyoto = { lat: 35.0116, lng: 135.7681 };
+  assert.deepEqual(servingAirports(index, ['KIX', 'ITM', 'HND'], kyoto), ['KIX', 'ITM'], 'Haneda is not Kyoto');
+  assert.deepEqual(servingAirports(index, ['OKA'], airportsNamed(index, 'Tokyo')), []);
+  assert.deepEqual(servingAirports(index, ['HND'], []), [], 'nothing to measure from keeps nothing');
+  const route = read('app/api/flights/route.js');
+  assert.match(route, /servingAirports\(index, known, named\)/);
+  assert.match(route, /servingAirports\(index, known, place\)/);
+  assert.match(route, /home\.airports\.includes\(c\)/, 'the home the model hands back is the home');
 });
 
 /* --------------------------------------------------- reading the answer --- */
@@ -588,5 +602,56 @@ test('new entries have their flights and places checked at the same time', async
   } finally {
     globalThis.fetch = was;
   }
+});
+
+/* ------------------------------------ the first live answer (29 November) --- */
+
+// SIN -> HND on 20 December, SGD, trimmed from SerpApi's real Google Flights
+// answer (logos, booking tokens, legroom and emissions removed).
+const LIVE = {
+  best_flights: [{
+    flights: [{
+      departure_airport: { name: 'Singapore Changi Airport', id: 'SIN', time: '2026-12-20 17:35' },
+      arrival_airport: { name: 'Haneda Airport', id: 'HND', time: '2026-12-21 01:00' },
+      duration: 385, airplane: 'Boeing 787', airline: 'Scoot', travel_class: 'Economy', flight_number: 'TR 804',
+    }],
+    total_duration: 385, price: 509, type: 'One way',
+  }],
+  other_flights: [{
+    flights: [
+      {
+        departure_airport: { name: 'Singapore Changi Airport', id: 'SIN', time: '2026-12-20 15:45' },
+        arrival_airport: { name: 'Hangzhou International Airport', id: 'HGH', time: '2026-12-20 21:10' },
+        duration: 325, airplane: 'Airbus A320neo', airline: 'China Eastern', travel_class: 'Economy', flight_number: 'MU 898',
+      },
+      {
+        departure_airport: { name: 'Hangzhou International Airport', id: 'HGH', time: '2026-12-21 07:20' },
+        arrival_airport: { name: 'Beijing Daxing International Airport', id: 'PKX', time: '2026-12-21 09:35' },
+        duration: 135, airplane: 'Airbus A321', airline: 'China Eastern', travel_class: 'Economy', flight_number: 'MU 5131',
+      },
+      {
+        departure_airport: { name: 'Beijing Daxing International Airport', id: 'PKX', time: '2026-12-21 11:10' },
+        arrival_airport: { name: 'Haneda Airport', id: 'HND', time: '2026-12-21 15:00' },
+        duration: 170, airplane: 'Airbus A321', airline: 'China Eastern', travel_class: 'Economy', flight_number: 'MU 789',
+      },
+    ],
+    layovers: [
+      { duration: 610, name: 'Hangzhou International Airport', id: 'HGH' },
+      { duration: 95, name: 'Beijing Daxing International Airport', id: 'PKX' },
+    ],
+    total_duration: 1335, price: 356, type: 'One way',
+  }],
+};
+
+test('a real Google Flights answer reads whole, and an unflagged night change is overnight', () => {
+  const [scoot, eastern] = readOffers(LIVE, 'SGD');
+  assert.deepEqual([scoot.best, scoot.legs[0].code, scoot.legs[0].depart_time, scoot.legs[0].arrive_day, scoot.legs[0].arrive_time],
+    [true, 'TR804', '17:35', '2026-12-21', '01:00'], '"TR 804" and "2026-12-21 01:00" as Google writes them');
+  assert.equal(scoot.legs[0].delayed, false, 'often_delayed_by_over_30_min is simply absent');
+  assert.deepEqual(eastern.legs.map((l) => l.code), ['MU898', 'MU5131', 'MU789']);
+  assert.deepEqual(eastern.layovers.map((l) => [l.code, l.minutes, l.overnight]), [['HGH', 610, true], ['PKX', 95, false]],
+    'Google sent no overnight flag for 21:10 to 07:20 in Hangzhou; the days say it');
+  const [first] = offerActivities(eastern, index, { names: { HND: 'Tokyo' } });
+  assert.match(first.notes, /changing in Hangzhou \(10h 10m, overnight\) and Beijing \(1h 35m\)/);
 });
 

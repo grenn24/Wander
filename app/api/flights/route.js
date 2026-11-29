@@ -2,7 +2,7 @@ import { aiConfigured, notConfigured, askJson } from '@/lib/ai';
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { placesKey, searchPlaces } from '@/lib/places';
 import {
-  airports, airportOf, knownCodes, nearestAirports, airportsNamed,
+  airports, airportOf, knownCodes, nearestAirports, airportsNamed, servingAirports,
 } from '@/lib/airports';
 import { findRealFlights } from '@/lib/realFlights';
 import { flightsConfigured, placeholderActivity, cityName } from '@/lib/flights';
@@ -110,12 +110,21 @@ async function resolvePlace(index, text) {
   return { label: words, lat: named[0].lat, lng: named[0].lng, airports: named.map((a) => a.code) };
 }
 
-/** A city's airports: the planner's codes where they are real, else a lookup. */
+/**
+ * A city's airports: the model's codes where they are real and serve that
+ * city, else a lookup. The model's are checked against the city's own
+ * airports in the table (Tokyo: HND, NRT), or against Google's answer for
+ * the city when the table has none by that name (Kyoto); see servingAirports.
+ */
 async function cityAirports(index, codes, city) {
   const known = knownCodes(index, codes, 3);
-  if (known.length) return known;
+  const named = airportsNamed(index, city);
+  const near = named.length ? servingAirports(index, known, named) : [];
+  if (near.length) return near.slice(0, 3);
   const place = await resolvePlace(index, city);
-  return place ? place.airports : [];
+  if (!place) return known;
+  const served = servingAirports(index, known, place);
+  return served.length ? served.slice(0, 3) : place.airports;
 }
 
 // A name for an airport fit for a title: the city the traveller is going to.
@@ -173,7 +182,14 @@ async function tripFlights(user, body) {
   const currency = /^[A-Z]{3}$/.test(trip.currency || '') ? trip.currency : null;
 
   // Where they set off from: what this request says, or the home they keep.
-  const stated = trip.origin ? await resolvePlace(index, trip.origin) : null;
+  const said = trip.origin ? await resolvePlace(index, trip.origin) : null;
+  /*
+   * Told where the traveller lives, the model hands it back as if they had
+   * said it ("Singapore (SIN)"), and Google's answer for that is Changi's
+   * street address, which then named the flight home. An origin that flies
+   * from the home's own airports is the home.
+   */
+  const stated = said && !(home && said.airports.some((c) => home.airports.includes(c))) ? said : null;
   const origin = stated || home;
   // Kept for next time when there was none: the planner asked, or they said.
   const remember = !home && !!stated;
