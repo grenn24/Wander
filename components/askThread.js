@@ -20,7 +20,8 @@ import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAs
  * An answer can also carry a change to the trip: the edits the Assistant
  * proposed (`proposal`, with its `state` — pending, applied or discarded), a
  * question the editor needs answered first (`editQuestion`), or why the edits
- * could not be worked out (`proposalError`). They are kept with the chat, so
+ * could not be worked out (`proposalError`) — or notes for the planning desk
+ * (`deskProposal`, with a state of its own). They are kept with the chat, so
  * reopening it shows what was proposed and what became of it.
  */
 
@@ -138,7 +139,7 @@ const titleOf = (messages) => {
 // thumbnails stay, the photographs and PDFs do not (a database row is no
 // place for megabytes). What the search did is kept, so a chat reopened later
 // still shows it.
-const changed = (m) => !!(m.proposal || m.editQuestion || m.proposalError);
+const changed = (m) => !!(m.proposal || m.deskProposal || m.editQuestion || m.proposalError);
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
@@ -290,6 +291,12 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
         patchLast(tripId, (m) => ({
           ...m, proposing: false, proposal: { summary: String(ev.summary || ''), ops, state: 'pending' },
         }));
+      } else if (ev.type === 'desk') {
+        proposed = true;
+        const notes = Array.isArray(ev.notes) ? ev.notes : [];
+        patchLast(tripId, (m) => ({
+          ...m, proposing: false, deskProposal: { summary: String(ev.summary || ''), notes, state: 'pending' },
+        }));
       } else if (ev.type === 'question' && ev.question) {
         proposed = true;
         patchLast(tripId, (m) => ({ ...m, proposing: false, editQuestion: ev.question }));
@@ -407,13 +414,13 @@ async function renameChat(tripId, title) {
  * What became of a proposed change: applied (with how many edits) or
  * discarded. Kept with the chat, so the card never offers to apply twice.
  */
-function markProposal(tripId, messageId, patch) {
+function markProposal(tripId, messageId, patch, field = 'proposal') {
   const s = read(tripId);
   let hit = false;
   const messages = s.messages.map((m) => {
-    if (m.id !== messageId || !m.proposal) return m;
+    if (m.id !== messageId || !m[field]) return m;
     hit = true;
-    return { ...m, proposal: { ...m.proposal, ...patch } };
+    return { ...m, [field]: { ...m[field], ...patch } };
   });
   if (!hit) return;
   set(tripId, { ...s, messages }, true);
@@ -459,6 +466,6 @@ export function useAskThread(tripId) {
     open: useCallback((id) => openChat(tripId, id), [tripId]),
     remove: useCallback((id) => removeChat(tripId, id), [tripId]),
     rename: useCallback((title) => renameChat(tripId, title), [tripId]),
-    mark: useCallback((id, patch) => markProposal(tripId, id, patch), [tripId]),
+    mark: useCallback((id, patch, field) => markProposal(tripId, id, patch, field), [tripId]),
   };
 }

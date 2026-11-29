@@ -21,6 +21,19 @@ function DeskPhoto({ blob, name }) {
   return url ? <img src={url} alt={name || 'Planning picture'} draggable={false} /> : null;
 }
 
+/*
+ * A place's photograph that the Assistant put on a note: a reference shown
+ * through our own photo route, never a copy, credited to its photographer as
+ * Google requires.
+ */
+function PlaceShot({ photo }) {
+  return <>
+    <img src={`/api/places/photo?ref=${encodeURIComponent(photo.ref)}&w=640`} alt={photo.place || 'Place photo'} draggable={false} loading="lazy" />
+    <a className={styles.credit} href={photo.authorUri || 'https://maps.google.com'} target="_blank" rel="noreferrer"
+      onPointerDown={event => event.stopPropagation()}>{photo.author ? `Photo: ${photo.author}` : 'Photo: Google'}</a>
+  </>;
+}
+
 export default function PlanningDesk(props) {
   const { user } = useApp();
   return <Desk key={`${user?.id}:${props.tripId}`} {...props} storageKey={`${user?.id}:${props.tripId}`} />;
@@ -219,7 +232,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
       const prepared = await picture(file, current.current.find(item => item.id === id)?.blob);
       const item = current.current.find(entry => entry.id === id);
       if (!alive.current || !prepared || !item) return;
-      patch(id, { blob: prepared, name: prepared.name, height: Math.max(item.height, 300) });
+      patch(id, { blob: prepared, name: prepared.name, photo: null, height: Math.max(item.height, 300) });
     } finally { if (alive.current) setPreparing(value => value - 1); }
   }
   const hasFiles = event => event.dataTransfer.types.includes('Files');
@@ -275,7 +288,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
       left: (item.side === 'right' ? bounds.width - bounds.lane : 0) + position.left,
       top: position.top, transform: `rotate(${item.rotation}deg)` };
     const active = selected === item.id;
-    const pictured = !!item.blob;
+    const pictured = !!item.blob || !!item.photo?.ref;
     return <article key={item.id} className={`${styles.item} ${styles[item.colour]} ${pictured ? styles.pictured : ''} ${active ? styles.selected : ''}`}
       style={style} aria-label="Planning note"
       onFocusCapture={() => setSelected(item.id)} onPointerDown={() => setSelected(item.id)}
@@ -292,7 +305,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         <span>{item.day && days.includes(item.day) ? `Day ${days.indexOf(item.day) + 1}` : 'Trip idea'}</span>
         <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={() => remove(item)}><Trash2 size={13} /></button>
       </div>
-      {pictured ? <div className={styles.picture}><DeskPhoto blob={item.blob} name={item.name} /></div> : null}
+      {pictured ? <div className={styles.picture}>{item.blob ? <DeskPhoto blob={item.blob} name={item.name} /> : <PlaceShot photo={item.photo} />}</div> : null}
       <textarea aria-label="Note text" placeholder={pictured ? 'Add a note about this picture…' : 'A thought, a reminder, a place to try…'}
         style={{ fontSize }} value={item.text} onChange={event => patch(item.id, { text: event.target.value })}
         onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); event.stopPropagation(); attach(item.id, event.clipboardData.files); } }} />
@@ -305,7 +318,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
           <button type="button" aria-label={pictured ? 'Change picture' : 'Add a picture'} data-tip={pictured ? 'Change picture' : 'Add a picture'}
             onClick={() => { attachTo.current = item.id; fileInput.current.click(); }}><ImagePlus size={15} /></button>
           {pictured ? <button type="button" aria-label="Remove picture" data-tip="Remove picture"
-            onClick={() => patch(item.id, { blob: undefined })}><ImageMinus size={15} /></button> : null}
+            onClick={() => patch(item.id, { blob: undefined, photo: null })}><ImageMinus size={15} /></button> : null}
         </div>
         <div className={styles.toolRow} role="group" aria-label="Text size">
           <button type="button" aria-label="Decrease font size" data-tip="Smaller text" disabled={fontSize <= 12} onClick={() => patch(item.id, { fontSize: fontSize - 2 })}>A−</button>

@@ -7,6 +7,7 @@ import { Check, Copy, Globe, Loader2, RotateCw } from 'lucide-react';
 import { activityIcon } from '@/lib/icons';
 import { retryImport } from '@/lib/chunkRetry';
 import AskChanges from '@/components/AskChanges';
+import AskDesk from '@/components/AskDesk';
 import {
   STOP_HREF, cleanSourceUrl, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
 } from '@/lib/tripAsk';
@@ -206,6 +207,9 @@ function AskAnswer({
 
       {message.proposing || message.proposal || message.editQuestion || message.proposalError ? (
         <AskChanges message={message} writing={writing} last={last} onMark={onMark} onReply={onReply} />
+      ) : null}
+      {message.deskProposal ? (
+        <AskDesk message={message} days={days} onMark={(id, patch) => onMark(id, patch, 'deskProposal')} />
       ) : null}
 
       {/* Until the first search starts, or when there is none: what the steps
