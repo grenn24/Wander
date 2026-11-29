@@ -7,7 +7,7 @@ import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import PlacePhoto from '@/components/PlacePhoto';
 import { describeDeskNote, deskNotes, deskSaves } from '@/lib/deskAsk';
-import { sharedDesk } from '@/lib/sharedPlanningDesk';
+import { sharedDesk, warmDesk } from '@/lib/sharedPlanningDesk';
 import { fmtDayTiny } from '@/lib/util';
 
 const ICONS = { add: Plus, edit: Pencil, remove: Trash2 };
@@ -48,7 +48,10 @@ export default function DeskChanges({ proposal, onApplied, onDiscard }) {
       onApplied(changes.length, skipped);
     } catch {
       setError('Could not save to the planning desk. Check your connection and try again.');
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+      warmDesk(supabase, tripId, true); // so the itinerary opens on the desk as it is now
+    }
   }
 
   const missing = notes.filter((n) => n.photoMissing).map((n) => n.photoMissing);

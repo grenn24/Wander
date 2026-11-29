@@ -331,6 +331,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   }
   function finishDrag() { if (drag.current) { drag.current = null; persist(current.current); } }
   function remove(item) {
+    if (!ready) return;
     setDeleted(item); change(current.current.filter(entry => entry.id !== item.id)); setSelected(null);
   }
 
@@ -369,7 +370,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         {item.blob ? <DeskPhoto blob={item.blob} name={item.name} /> : <PlaceShot photo={item.photo} />}
       </div> : null}
       <textarea aria-label="Note text" placeholder={pictured ? 'Add a note about this picture…' : 'A thought, a reminder, a place to try…'}
-        style={{ fontSize }} value={item.text} onChange={event => patch(item.id, { text: event.target.value })}
+        style={{ fontSize }} value={item.text} readOnly={!ready} onChange={event => patch(item.id, { text: event.target.value })}
         onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); event.stopPropagation(); attach(item.id, event.clipboardData.files); } }} />
       {active ? <div className={styles.editTools} onPointerDown={event => event.stopPropagation()}>
         <div className={styles.toolRow}>
