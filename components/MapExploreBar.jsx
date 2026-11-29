@@ -1,16 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, Crosshair, Loader2, MapPin, Scan, Search, X,
 } from 'lucide-react';
 import Popover from '@/components/Popover';
+import useWheelScrollX from '@/components/useWheelScrollX';
 import { categoryIcon } from '@/lib/icons';
 import { NEARBY_KINDS } from '@/lib/geo';
 import s from './MapExploreBar.module.css';
 import m from './MapView.module.css';
-
-/* The kinds asked for most, as chips; the rest behind More. */
-const FIRST = 4;
 
 /**
  * Looking for things on the trip map: a search box, what the search is
@@ -30,16 +28,17 @@ export default function MapExploreBar({
 }) {
   const [nearEl, setNearEl] = useState(null);
   const [nearOpen, setNearOpen] = useState(false);
-  const [moreEl, setMoreEl] = useState(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Every kind in one row that slides sideways, under a fixed Clear.
+  const kindsRef = useRef(null);
+  useWheelScrollX(kindsRef);
+  // The chosen kind is brought into view, wherever it sits in the row.
+  useEffect(() => {
+    const el = kindsRef.current && kindsRef.current.querySelector('[aria-pressed="true"]');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+  }, [kind]);
 
   const where = near ? (near.you ? 'you' : near.name) : null;
   const AroundIcon = near ? (near.you ? Crosshair : MapPin) : Scan;
-  // A kind chosen from More joins the row while it is the one being shown.
-  const shown = NEARBY_KINDS.slice(0, FIRST);
-  const picked = NEARBY_KINDS.find((k) => k.id === kind);
-  if (picked && !shown.includes(picked)) shown.push(picked);
-  const rest = NEARBY_KINDS.filter((k) => !shown.includes(k));
 
   const pick = (choice) => { setNearOpen(false); onAround(choice); };
 
@@ -79,40 +78,24 @@ export default function MapExploreBar({
         </div>
       </Popover>
 
-      <div className={`chiprow mapkinds ${s.kinds}`} role="group" aria-label="Kinds of place">
-        {shown.map((k) => {
-          const Icon = categoryIcon(k.category);
-          return (
-            <button key={k.id} type="button" className="btn sm" aria-pressed={kind === k.id} disabled={disabled}
-              onClick={() => onKind(kind === k.id ? null : k.id)}>
-              <Icon size={14} aria-hidden="true" /> {k.label}
-            </button>
-          );
-        })}
-        {rest.length ? (
-          <button ref={setMoreEl} type="button" className="btn sm" aria-expanded={moreOpen} disabled={disabled}
-            onClick={() => setMoreOpen((o) => !o)}>
-            More <ChevronDown size={13} aria-hidden="true" />
-          </button>
-        ) : null}
-        {showingFinds ? (
-          <button type="button" className="btn sm ghost" onClick={onClear}>
-            <X size={14} aria-hidden="true" /> Clear
-          </button>
-        ) : null}
-      </div>
-      <Popover anchorEl={moreEl} open={moreOpen} align="start" width={200} onClose={() => setMoreOpen(false)}>
-        <div className={`act-menu ${m.dayMenu}`} role="group" aria-label="More kinds of place">
-          {rest.map((k) => {
+      <div className={s.kindsRow}>
+        <div ref={kindsRef} className={`chiprow mapkinds ${s.kinds}`} role="group" aria-label="Kinds of place">
+          {NEARBY_KINDS.map((k) => {
             const Icon = categoryIcon(k.category);
             return (
-              <button key={k.id} type="button" onClick={() => { setMoreOpen(false); onKind(k.id); }}>
-                <Icon size={15} aria-hidden="true" /> {k.label}
+              <button key={k.id} type="button" className="btn sm" aria-pressed={kind === k.id} disabled={disabled}
+                onClick={() => onKind(kind === k.id ? null : k.id)}>
+                <Icon size={14} aria-hidden="true" /> {k.label}
               </button>
             );
           })}
         </div>
-      </Popover>
+        {showingFinds ? (
+          <button type="button" className={`btn sm ghost ${s.clear}`} onClick={onClear}>
+            <X size={14} aria-hidden="true" /> Clear
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

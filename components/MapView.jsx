@@ -231,6 +231,27 @@ export default function MapView({
   const panelScrollRef = useRef(null);
 
   /*
+   * How far down the search over the map reaches, kept on the stage as
+   * --explore-bottom, so what sits under it (Map appearance, a problem being
+   * reported) stays just under it however tall it is — a long place name in
+   * the box, Clear appearing, the text made larger.
+   */
+  useEffect(() => {
+    const stage = stageRef.current;
+    const bar = stage && stage.querySelector('.mapexplore');
+    if (!bar || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      const top = stage.getBoundingClientRect().top;
+      stage.style.setProperty('--explore-bottom', `${Math.round(bar.getBoundingClientRect().bottom - top)}px`);
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(bar);
+    measure();
+    return () => watch.disconnect();
+    // Measured again when the search comes back after Street View.
+  }, [mapsReady, streetState]);
+
+  /*
    * On a phone, a press on the map puts the sheet away: the map is what the
    * press was for. Heard before the map hears it and not stopped, so the same
    * press still pans the map or taps a pin. Not a press on the controls laid
@@ -662,12 +683,15 @@ export default function MapView({
     const key = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, [role="dialog"]')) return;
-      if (street) leaveStreet();
+      // A dialog over the page (an activity being added) takes its own Escape, not the place behind it.
+      if (document.querySelector('[aria-modal="true"]')) return;
+      // Street View first, whichever of its states it is in, then the way there, then the place.
+      if (street || streetState === 'open' || streetState === 'asking') leaveStreet();
       else if (placeMode === 'route') { setPlaceMode('place'); setRoute(null); } else closePlace();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [place, placeMode, street]);
+  }, [place, placeMode, street, streetState]);
 
   // The map draws the opened place, even one that is in no list.
   const mapPlaces = useMemo(() => {
@@ -835,6 +859,7 @@ export default function MapView({
   }, []);
 
   function around(choice) {
+    setSheetOpen(false);
     if (choice.type === 'you') { locate(nearYou); return; }
     closePlace(); setHits(null); setQuery(''); setPickedPlace(null); setSearchedAt(null);
     if (choice.type === 'view') { setNear(null); return; }
@@ -1045,15 +1070,17 @@ export default function MapView({
         * the plan. Siblings of the canvas, not inside it: on a phone a press
         * inside the canvas puts the sheet away.
         */}
-      {mapsReady ? (
+      {/* Street View fills the map; searching over it, or cards across it, would hide what it shows. */}
+      {mapsReady && streetState !== 'open' ? (
         <MapExploreBar query={query} onQuery={setQuery} searching={searching}
-          onSubmit={(e) => runSearch(e)}
-          kind={kind} onKind={(k) => { setHits(null); setQuery(''); setPickedPlace(null); setKind(k); }}
+          /* What is found shows on the map and in the cards over it; on a phone the sheet would cover both. */
+          onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}
+          kind={kind} onKind={(k) => { setHits(null); setQuery(''); setPickedPlace(null); setKind(k); if (k) setSheetOpen(false); }}
           showingFinds={showingFinds} onClear={clearFinds}
           near={near} aroundOf={aroundOf} onAround={around} locating={finding} disabled={!mapsReady} />
       ) : null}
 
-      {mapsReady && showingFinds && !trainHop ? (
+      {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (
         <MapFindsStrip
           title={findsTitle}
           finds={finds} busy={findsBusy} picked={pickedPlace} near={near}

@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Plus, Search } from 'lucide-react';
 import PlacePhoto from '@/components/PlacePhoto';
+import useWheelScrollX from '@/components/useWheelScrollX';
 import { fmtKm } from '@/lib/geo';
 import { describeOpen, openState, placeNow } from '@/lib/openingHours';
 import x from './MapExplorer.module.css';
@@ -28,18 +29,8 @@ export default function MapFindsStrip({
     if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [picked]);
 
-  // A mouse wheel only turns up and down; on this row, that moves it along.
-  useEffect(() => {
-    const el = row.current;
-    if (!el) return undefined;
-    const wheel = (e) => {
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || el.scrollWidth <= el.clientWidth) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, []);
+  // The row is only there once something is found, so the wheel is wired then.
+  useWheelScrollX(row, !busy && finds.length > 0);
 
   const step = (dir) => {
     const el = row.current;

@@ -320,7 +320,7 @@
 
 /* The search sits where the day chips were; the map's look goes below it. */
 @media (min-width: 1001px) {
-  .stage :global(.mapcanvas .map-appearance) { top: 118px; }
+  .stage :global(.mapcanvas .map-appearance) { top: calc(var(--explore-bottom, 106px) + 8px); }
 }
 /* On a phone the sheet, open, is what is being read; the cards wait under it. */
 @media (max-width: 1000px) {
@@ -328,4 +328,4 @@
 }
 
 /* A problem is said under the search, not over it. */
-.stage :global(.mapalert) { top: 118px; }
+.stage :global(.mapalert) { top: calc(var(--explore-bottom, 106px) + 8px); }
