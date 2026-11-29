@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronLeft, Plus, Printer, Settings, Binoculars } from 'lucide-react';
 import TripProvider, { useTrip } from '@/components/TripProvider';
+import { useApp } from '@/components/AppProvider';
+import { warmDesk } from '@/lib/sharedPlanningDesk';
 import TopBar from '@/components/TopBar';
 import PrintView from '@/components/PrintView';
 import { CommandProvider, CommandTrigger } from '@/components/Command';
@@ -24,6 +26,10 @@ export default function TripLayout({ children, params }) {
 function TripChrome({ tripId, children }) {
   const { trip, online, ready, notFound, loadError, reload, request, days, activities, packing, members } = useTrip();
   const pathname = usePathname();
+  const { supabase, user } = useApp();
+  // The itinerary's planning desk notes, fetched alongside the trip so they
+  // are there the moment the itinerary opens rather than a moment after.
+  useEffect(() => { if (user) warmDesk(supabase, tripId); }, [supabase, user, tripId]);
   // Read the tab off the end of the path rather than by index — a leading or
   // trailing slash shifts the positions, which is what silently pinned this to
   // "itinerary" no matter which tab was open.

@@ -6,7 +6,7 @@ import { useApp } from '@/components/AppProvider';
 import Select from '@/components/Select';
 import Lightbox from '@/components/Lightbox';
 import { clamp, deskAnchor, deskPosition, readDesk, writeDesk } from '@/lib/planningDesk';
-import { deskChanges, sharedDesk } from '@/lib/sharedPlanningDesk';
+import { deskChanges, rememberDesk, seenDesk, sharedDesk } from '@/lib/sharedPlanningDesk';
 import { prepareDeskImage } from '@/lib/deskImages';
 import styles from './PlanningDesk.module.css';
 
@@ -68,8 +68,9 @@ export default function PlanningDesk(props) {
 function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   const { supabase, pushToast } = useApp();
   const remote = useMemo(() => sharedDesk(supabase, tripId), [supabase, tripId]);
-  const [items, setItems] = useState([]);
-  const current = useRef([]);
+  // The desk as last seen, until the shared copy arrives; read-only till then.
+  const [items, setItems] = useState(() => seenDesk(tripId) || []);
+  const current = useRef(items);
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState(null);
   const [open, setOpen] = useState(false);
@@ -94,31 +95,51 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   useEffect(() => {
     alive.current = true;
     let cancelled = false, loaded = false, loading = false, request = 0;
+    // Pictures arrive after their notes. Each goes into the note in both the
+    // saved and the edited copy, or the next save would read the difference as
+    // the picture being removed.
+    function fill(list) {
+      for (const path of new Set(list.filter(item => item.picture && !item.blob).map(item => item.picture))) {
+        remote.picture(path).then(blob => {
+          if (cancelled || !blob) return;
+          const add = items => {
+            let found = false;
+            const next = items.map(item => item.picture === path && !item.blob ? (found = true, { ...item, blob }) : item);
+            return found ? next : items;
+          };
+          const same = current.current === baseline.current;
+          baseline.current = add(baseline.current);
+          current.current = same ? baseline.current : add(current.current);
+          setItems(current.current);
+        });
+      }
+    }
     async function refresh() {
       if (!loaded || pending.current.length || current.current !== baseline.current) return;
       const version = revision.current, mine = ++request;
       try {
         const data = await remote.load();
         if (cancelled || mine !== request || version !== revision.current || pending.current.length) return;
-        current.current = data; baseline.current = data; setItems(data);
+        current.current = data; baseline.current = data; setItems(data); fill(data);
       } catch { if (!cancelled) setError('Could not sync the shared desk. Check your connection and retry.'); }
     }
     async function load() {
       if (loading || cancelled) return;
       loading = true;
       try {
-        // Check trip access before touching the local prototype data.
-        await remote.load();
-        const local = await readDesk(storageKey);
+        // Local prototype data is only touched once the trip's notes load,
+        // which proves access to the trip.
+        let [data, local] = await Promise.all([remote.load(), readDesk(storageKey)]);
         if (cancelled) return;
         if (local.length) {
           await remote.importLocal(local);
           await writeDesk(storageKey, []);
+          data = await remote.load();
+          if (cancelled) return;
         }
-        const data = await remote.load();
-        if (cancelled) return;
         current.current = data; baseline.current = data; setItems(data); setReady(true);
         setMessage('Shared with everyone in this trip'); setError(''); loaded = true;
+        fill(data);
       } catch { if (!cancelled) setError('Could not open the shared desk. Your local notes are kept until they are shared. Retry when connected.'); }
       finally { loading = false; }
     }
@@ -157,7 +178,10 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
     } finally { saving.current = false; }
   }
   function retry() { if (ready) persist(current.current); else reloadRef.current(); }
+  useEffect(() => { if (ready) rememberDesk(tripId, items); }, [ready, items, tripId]);
+
   function change(next, save = true) {
+    if (!ready) return;
     revision.current += 1;
     current.current = next; setItems(next);
     if (save) persist(next);
@@ -166,6 +190,8 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
     change(current.current.map(item => item.id === id ? { ...item, ...values } : item), save);
   }
 
+  // A passive effect: the itinerary's ref is only attached after this
+  // component's layout effects have run.
   useEffect(() => {
     const itinerary = containerRef.current;
     const main = itinerary?.closest('.main');
@@ -315,7 +341,11 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
       left: (item.side === 'right' ? bounds.width - bounds.lane : 0) + position.left,
       top: position.top, transform: `rotate(${item.rotation}deg)` };
     const active = selected === item.id;
-    const pictured = !!item.blob || !!item.photo?.ref;
+    const shown = !!item.blob || !!item.photo?.ref;
+    // A picture still downloading keeps its place but can't be opened, changed
+    // or removed until it arrives.
+    const waiting = !shown && !!item.picture;
+    const pictured = shown || waiting;
     return <article key={item.id} className={`${styles.item} ${styles[item.colour]} ${pictured ? styles.pictured : ''} ${active ? styles.selected : ''}`}
       style={style} aria-label="Planning note"
       onFocusCapture={() => setSelected(item.id)} onPointerDown={() => setSelected(item.id)}
@@ -332,7 +362,8 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
         <span>{item.day && days.includes(item.day) ? `Day ${days.indexOf(item.day) + 1}` : 'Trip idea'}</span>
         <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={() => remove(item)}><Trash2 size={13} /></button>
       </div>
-      {pictured ? <div className={styles.picture} role="button" tabIndex={0} aria-label="Open picture" data-tip="Open picture"
+      {waiting ? <div className={`${styles.picture} ${styles.loading}`} aria-label="Loading picture" /> : null}
+      {shown ? <div className={styles.picture} role="button" tabIndex={0} aria-label="Open picture" data-tip="Open picture"
         onClick={() => setViewing(item.id)}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setViewing(item.id); } }}>
         {item.blob ? <DeskPhoto blob={item.blob} name={item.name} /> : <PlaceShot photo={item.photo} />}
@@ -347,9 +378,9 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
             options={[{ value: '', label: 'Whole trip' }, ...days.map((day, i) => ({ value: day, label: `Day ${i + 1}` }))]} />
           <button type="button" aria-label="Move to other side" onClick={() => patch(item.id, { side: item.side === 'left' ? 'right' : 'left' })}><ArrowLeftRight size={15} /></button>
           <button type="button" aria-label={pictured ? 'Change picture' : 'Add a picture'} data-tip={pictured ? 'Change picture' : 'Add a picture'}
-            onClick={() => { attachTo.current = item.id; fileInput.current.click(); }}><ImagePlus size={15} /></button>
-          {pictured ? <button type="button" aria-label="Remove picture" data-tip="Remove picture"
-            onClick={() => patch(item.id, { blob: undefined, photo: null })}><ImageMinus size={15} /></button> : null}
+            disabled={waiting} onClick={() => { attachTo.current = item.id; fileInput.current.click(); }}><ImagePlus size={15} /></button>
+          {pictured ? <button type="button" aria-label="Remove picture" data-tip="Remove picture" disabled={waiting}
+            onClick={() => patch(item.id, { blob: undefined, picture: undefined, photo: null })}><ImageMinus size={15} /></button> : null}
         </div>
         <div className={styles.toolRow} role="group" aria-label="Text size">
           <button type="button" aria-label="Decrease font size" data-tip="Smaller text" disabled={fontSize <= 12} onClick={() => patch(item.id, { fontSize: fontSize - 2 })}>A−</button>
