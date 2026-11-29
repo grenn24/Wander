@@ -18,12 +18,13 @@ test('one booking projects two distinct entries sharing the original record; cos
   assert.equal(hotel.day, '2026-11-26');
 });
 
-test('only intervening days get icons, excluding both endpoints', () => {
+test('every day of the stay gets an icon, check-in and checkout days included', () => {
   assert.equal(stayOnDay(hotel, '2026-11-25'), false);
-  assert.equal(stayOnDay(hotel, '2026-11-26'), false);
+  assert.equal(stayOnDay(hotel, '2026-11-26'), true);
   assert.equal(stayOnDay(hotel, '2026-11-27'), true);
   assert.equal(stayOnDay(hotel, '2026-12-03'), true);
-  assert.equal(stayOnDay(hotel, '2026-12-04'), false);
+  assert.equal(stayOnDay(hotel, '2026-12-04'), true);
+  assert.equal(stayOnDay(hotel, '2026-12-05'), false);
 });
 
 test('one endpoint creates one entry and never guesses covered nights', () => {
@@ -38,11 +39,11 @@ test('one endpoint creates one entry and never guesses covered nights', () => {
   }
 });
 
-test('same-day check-in/out yields two entries, no night icon and one cost', () => {
+test('same-day check-in/out yields two entries, an icon that day and one cost', () => {
   const a = { ...hotel, details: { ...hotel.details, check_out_date: hotel.day, check_out_time: '18:00' } };
   assert.equal(lodgingError(a.details), '');
   assert.equal(itineraryEntries([a]).length, 2);
-  assert.equal(stayOnDay(a, hotel.day), false);
+  assert.equal(stayOnDay(a, hotel.day), true);
 });
 
 test('invalid ranges cannot imply hotel coverage', () => {
@@ -95,7 +96,7 @@ test('overlapping hotels remain separate editable bookings', () => {
 test('UI and AI paths retain shared booking metadata and accessible nonmoving hover feedback', () => {
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   assert.match(read('components/Itinerary.jsx'), /onEdit\(a\._source \|\| a\)/);
-  assert.match(read('components/Itinerary.jsx'), /aria-label=\{`Hotel for tonight:/);
+  assert.match(read('components/Itinerary.jsx'), /'Checking out of' : 'Hotel for tonight'\}: \$\{hotelName\}/);
   assert.match(read('components/ActivityModal.jsx'), /confirm === 'outside'/);
   assert.match(read('components/Command.jsx'), /details: a.details/);
   // Every writer keeps a stay's fields through the one shared sanitiser.

@@ -482,7 +482,7 @@ export default function Itinerary({
                 const dates = `${fmtDayTiny(a.details.check_in_date)} – ${fmtDayTiny(a.details.check_out_date)}`;
                 return <button key={a.id} type="button" className="stay-indicator"
                   data-tip={hotelName} data-tip-detail={dates} data-tip-kind="stay"
-                  aria-label={`Hotel for tonight: ${hotelName}, ${dates}. Open booking.`}
+                  aria-label={`${d === a.details.check_out_date ? 'Checking out of' : 'Hotel for tonight'}: ${hotelName}, ${dates}. Open booking.`}
                   onClick={() => onEdit(a)}>
                   <BedDouble size={17} aria-hidden="true" />
                 </button>;
