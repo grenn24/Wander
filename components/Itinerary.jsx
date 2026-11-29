@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
+  Map as MapIcon,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
 import QuickAdd from '@/components/QuickAdd';
@@ -495,6 +497,16 @@ export default function Itinerary({
                 {list.length ? <span>{list.length} stop{list.length === 1 ? '' : 's'}</span> : null}
                 {dayTotal > 0 ? <span className="mono">{money(dayTotal, trip.currency)}</span> : null}
               </span>
+              {/* Only where the map has something of this day's to show: a stop
+                  with a place (the map finds addresses itself), not a flight
+                  with nothing but a gate. */}
+              {activities.some((a) => a.day === d
+                && ((a.lat != null && a.lng != null) || (a.location || '').trim())) ? (
+                <Link className="btn ghost sm" href={`/trips/${trip.id}/map?day=${d}`}
+                  data-tip={`See Day ${i + 1}'s stops on the map`}>
+                  <MapIcon size={15} aria-hidden="true" /> Map
+                </Link>
+              ) : null}
             </div>
 
             <div className="acts">

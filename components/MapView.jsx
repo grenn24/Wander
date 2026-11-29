@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, Check, List, TrainFront,
@@ -37,7 +38,24 @@ export default function MapView({
 }) {
   const mapsReady = googleMapsAvailable();
   const [err, setErr] = useState('');
-  const [day, setDay] = useState('all');
+  // A day's "Map" button in the itinerary lands here with ?day=, so the map
+  // opens on that day alone.
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const [day, setDay] = useState(() => {
+    const asked = params.get('day');
+    return asked && days.includes(asked) ? asked : 'all';
+  });
+  // The address follows the chips, so a reload or a shared link shows the same
+  // day. replaceState rather than router.replace: a navigation would remount
+  // the map and throw away where it was looking.
+  useEffect(() => {
+    if (!window.history?.replaceState) return;
+    const next = day === 'all' ? pathname : `${pathname}?day=${day}`;
+    if (`${window.location.pathname}${window.location.search}` !== next) {
+      window.history.replaceState(null, '', next);
+    }
+  }, [day, pathname]);
   const [focused, setFocused] = useState(null);
   const [locating, setLocating] = useState(null); // {done, total}
   const [kind, setKind] = useState(null);
