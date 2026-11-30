@@ -395,6 +395,7 @@ function CommandBar({ onClose }) {
             notes: a.category === 'lodging' ? a.notes : undefined,
             // Which stop it is folded inside, so "move Ginza" knows its shops.
             parent_id: a.parent_id || null,
+            booking_ref: a.booking_ref || null,
           })),
         }),
       });
