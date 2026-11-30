@@ -144,6 +144,12 @@ alter table public.activities add column if not exists google_event_id text;
 -- leaves the choice alone. { "after": "<id>", "lines": ["Marunouchi Line"] }
 alter table public.activities add column if not exists transit_pick jsonb;
 
+-- The stop this one is inside: a shop in Ginza, a stall in a market, one
+-- level deep, on the same day. No foreign key on purpose: a stop whose parent
+-- is gone or on another day just stands on its own again, and undoing the
+-- parent's delete (which re-inserts it with the same id) brings the group back.
+alter table public.activities add column if not exists parent_id uuid;
+
 -- ------------------------------------------------------- google calendar ---
 -- A long-lived key to somebody's calendar, which is not the same kind of thing
 -- as a trip and is not stored like one.

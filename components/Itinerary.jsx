@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
-  Map as MapIcon,
+  Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
 import QuickAdd from '@/components/QuickAdd';
@@ -29,6 +29,7 @@ import LegLine from '@/components/LegLine';
 import TrainSheet from '@/components/TrainSheet';
 import useLegs, { useLegChoices } from '@/components/useLegs';
 import { savedLines } from '@/lib/travel';
+import { canGroup, groupDay, groupOf } from '@/lib/groups';
 import { useMapPreferences } from '@/components/MapAppearance';
 import PlanningDesk from '@/components/PlanningDesk';
 import TripHero from '@/components/TripHero';
@@ -67,6 +68,8 @@ export default function Itinerary({
   opening = '',
   // Saving the train route for the way to a stop (TripProvider setTransitPick).
   onTransitPick = null,
+  // Putting a stop inside another, or back on its own (TripProvider setActivityGroup).
+  onGroup = null,
 }) {
   const today = clockAt(trip.timezone).day;
   const todayIndex = days.indexOf(today);
@@ -90,8 +93,14 @@ export default function Itinerary({
     itineraryEntries(activities).forEach((a) => { (perDay[a.day] = perDay[a.day] || []).push(a); });
     const out = [];
     Object.values(perDay).forEach((list) => {
-      list.slice().sort(sortActs).forEach((a, k, all) => {
+      // Walked in the order the page shows: a group's inner stops straight
+      // after it. From a group to its own first stop is no journey (you are
+      // already in Ginza), so that one is not measured.
+      const { tops, flat } = groupDay(list);
+      const firstIn = new Set(tops.filter((t) => t.kids.length).map((t) => t.kids[0]));
+      flat.forEach((a, k, all) => {
         const prev = all[k - 1];
+        if (firstIn.has(a)) return;
         const km = activityDistance(prev, a);
         if (km == null) return;
         out.push({
@@ -168,6 +177,18 @@ export default function Itinerary({
   // reader scrolls for themselves.
   const pinned = useRef(false);
 
+  /*
+   * Which groups are open. Folded is the point of a group, so that is where
+   * one starts; what you open is remembered on this device, per trip.
+   */
+  const groupKey = `wander.groups.${trip.id}`;
+  const [openGroups, setOpenGroups] = useState(() => new Set());
+  // Closed by hand this visit, so a group opened for you stays shut once you shut it.
+  const [shutGroups, setShutGroups] = useState(() => new Set());
+  useEffect(() => {
+    try { setOpenGroups(new Set(JSON.parse(localStorage.getItem(groupKey) || '[]'))); } catch { /* private window */ }
+  }, [groupKey]);
+
   const hasStrip = days.length > 3;
 
   /*
@@ -187,6 +208,41 @@ export default function Itinerary({
   const wantKey = focus ? `r${focus.at}` : urlFocus ? `u${urlFocus}` : null;
   // A boolean, not the array: it flips once, when the wanted activity arrives.
   const focusHere = !!wantId && activities.some((a) => String(a.id) === String(wantId));
+
+  /*
+   * A group holding the stop you searched for, or the one happening now, is
+   * drawn open — on this very render, because both jumps look for the row in
+   * the page and a folded one is not there.
+   */
+  // A search always gets through; the live row only until you shut its group.
+  const liveGroup = liveId ? groupOf(activities, liveId) : null;
+  const wantGroup = wantId ? groupOf(activities, wantId) : null;
+  const isOpen = (id) => openGroups.has(String(id)) || String(id) === wantGroup
+    || (String(id) === liveGroup && !shutGroups.has(String(id)));
+  function keepOpen(key) {
+    setOpenGroups((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev).add(key);
+      try { localStorage.setItem(groupKey, JSON.stringify([...next])); } catch { /* private window */ }
+      return next;
+    });
+    setShutGroups((prev) => { const next = new Set(prev); next.delete(key); return next; });
+  }
+  function toggleGroup(id) {
+    const key = String(id);
+    const was = isOpen(key);
+    setOpenGroups((prev) => {
+      const next = new Set(prev);
+      if (was) next.delete(key); else next.add(key);
+      try { localStorage.setItem(groupKey, JSON.stringify([...next])); } catch { /* private window */ }
+      return next;
+    });
+    setShutGroups((prev) => {
+      const next = new Set(prev);
+      if (was) next.add(key); else next.delete(key);
+      return next;
+    });
+  }
 
   function stickyOffset() {
     const bar = document.querySelector('.topbar');
@@ -292,6 +348,10 @@ export default function Itinerary({
 
     took.current = wantKey;
     pinned.current = true;
+    // The request is cleared once the editor opens, and with it the reason
+    // its group was drawn open; keep it open so the row is still there after.
+    const holder = groupOf(actsRef.current, wantId);
+    if (holder) keepOpen(holder);
     // Claim the one-time jump to today as well, or it lands an instant scroll
     // on top of this one and the reader ends up somewhere they did not ask for.
     jumpedFor.current = trip.id;
@@ -398,6 +458,18 @@ export default function Itinerary({
   const openAct = activities.find((a) => String(a.id) === String(menuFor));
   if (openAct) lastMenuAct.current = openAct;
   const menuAct = openAct || lastMenuAct.current;
+  /*
+   * What the menu can do with groups: a stop holding others can let them go;
+   * any other stop can go inside one of its day's stops, or come back out.
+   */
+  const menuDay = menuAct ? groupDay(entries.filter((e) => e.day === menuAct.day)).tops : [];
+  const menuKids = (menuDay.find((g) => g.a.id === menuAct.id) || { kids: [] }).kids;
+  const menuHome = menuDay.find((g) => g.kids.some((k) => k.id === menuAct.id));
+  const homes = menuAct && onGroup && canGroup(menuAct) && !menuKids.length
+    ? menuDay.filter((g) => g.a.id !== menuAct.id && canGroup(g.a)).map((g) => g.a)
+      // Nearest first: the shop's Ginza is the stop a few hundred metres away.
+      .map((h, k) => ({ h, k, km: activityDistance(h, menuAct) ?? Infinity }))
+      .sort((x, y) => x.km - y.km || x.k - y.k).map((x) => x.h) : [];
 
   const stray = entries.filter((a) => !days.includes(a.day));
   const unscheduled = activities.filter((a) => hasStayDates(a)
@@ -473,6 +545,129 @@ export default function Itinerary({
           ? <span className="act-tz mono" {...clockTip(mark, trip.timezone, a.day)}>{mark.label}</span>
           : null);
 
+        const { tops } = groupDay(list);
+
+        /*
+         * One stop and the way to it from `prev`. A stop inside a group is
+         * drawn a size down and keeps its time column empty when it has no
+         * time of its own: the group's time is the one that matters.
+         */
+        const renderRow = (a, prev, { kids = [], open = false, inside = null, gapFrom = prev } = {}) => {
+                const cat = categoryOf(a.category);
+                // Three shops in Ginza don't each need to say "Shopping": the
+                // group already did. A stop of another kind still says so.
+                const showCat = !inside || a.category !== inside.category;
+                const gapMins = activityGap(gapFrom, a);
+                const distance = activityDistance(prev, a);
+                const place = shortPlace(a.location);
+                // A flight's gate is worth more on the row than the address of
+                // the airport it leaves from.
+                const leg = a.category === 'transport'
+                  ? transportLine(a.subtype, a.details) : '';
+                const offClock = offTripClock(a, trip.timezone);
+                const startTip = clockTip(offClock.start, trip.timezone, a.day);
+                const endTip = clockTip(offClock.end, trip.timezone, a.details?.arrival_date || a.day);
+
+                return (
+                  <div key={a._entryId || a.id}>
+                    {gapMins != null || distance != null ? (
+                      <div className="gap itinerary-between">
+                        {distance != null ? (
+                          <div className="itinerary-leg"
+                            data-tip={travel.on ? undefined : 'Straight-line distance. Actual routes may take longer.'}>
+                            <LegLine km={distance} gap={gapMins}
+                              leg={travel.byKey[`${prev._entryId || prev.id}>${a._entryId || a.id}`]}
+                              onChoose={(mode) => choose(`${(prev._source || prev).id}>${(a._source || a).id}`, mode)}
+                              onTrains={() => setTrainHop(`${prev._entryId || prev.id}>${a._entryId || a.id}`)} />
+                          </div>
+                        ) : null}
+                        {gapMins != null ? <span className="itinerary-gap-time">
+                          <Clock size={13} aria-hidden="true" />
+                          {fmtDuration(gapMins)} between activities
+                        </span> : null}
+                      </div>
+                    ) : null}
+
+                    <div id={`act-${a._entryId || a.id}`}
+                      className={`act${ANCHORS.has(cat.id) ? ' is-anchor' : ''}`
+                        + `${inside ? ' is-inside' : ''}`
+                        + `${open ? ' is-holding' : ''}`
+                        + `${flash === String(a.id) ? ' is-found' : ''}`
+                        + `${liveId === String(a._entryId || a.id) ? ' is-live' : ''}`
+                        + `${opening === String(a.id) ? ' is-opening' : ''}`}
+                      role="button" tabIndex={0}
+                      onClick={() => onEdit(a._source || a)}
+                      onKeyDown={(e) => {
+                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault(); onEdit(a._source || a);
+                        }
+                      }}>
+                      <div className="act-when">
+                        {a.start_time ? (
+                          <span className={`act-t mono${offClock.start ? ' off-clock' : ''}`} {...startTip}>
+                            {fmtTime(a.start_time)}
+                          </span>
+                        ) : inside ? null : <span className="act-t dim">—</span>}
+                        {offClock.start ? <span className="act-tz mono" {...startTip}>{offClock.start.label}</span> : null}
+                        {a.end_time ? (
+                          <span className={`act-t2 mono${offClock.end ? ' off-clock' : ''}`} {...endTip}>
+                            {fmtTime(a.end_time)}
+                          </span>
+                        ) : null}
+                        {offClock.end ? <span className="act-tz mono" {...endTip}>{offClock.end.label}</span> : null}
+                      </div>
+
+                      <PlacePhoto photoRef={a.photo_ref} category={cat.id} icon={activityIcon(a)} size={inside ? 32 : 44} alt="" />
+
+                      <div className="act-body">
+                        <div className="act-title">{a.title}</div>
+                        <div className="act-meta">
+                          {showCat ? <span className={`cattag cat-${cat.id}`}>{a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : cat.label}</span> : null}
+                          {leg ? <span className="act-leg mono">{leg}</span> : null}
+                          {!leg && place ? (
+                            <span className="act-place"><MapPin size={11} />{place}</span>
+                          ) : null}
+                          {a.booking_ref ? <span className="act-ref mono">{a.booking_ref}</span> : null}
+                        </div>
+                        {/* Folded, the line names what is inside; open, the
+                            stops themselves do, so it only counts them. */}
+                        {kids.length ? (
+                          <button type="button" className={`act-inside${open ? ' is-open' : ''}`}
+                            aria-expanded={open} aria-controls={`grp-${a.id}`}
+                            onClick={(e) => { e.stopPropagation(); toggleGroup(a.id); }}
+                            onKeyDown={(e) => e.stopPropagation()}>
+                            <span className="act-inside-n">
+                              <ChevronRight size={15} aria-hidden="true" />
+                              {open ? 'Hide' : 'Show'} {kids.length} stop{kids.length === 1 ? '' : 's'}
+                            </span>
+                            {open ? null : <span className="act-inside-names">{kids.map((c) => c.title).join(' · ')}</span>}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {Number(a.cost) > 0 ? (
+                        <div className="act-cost mono">{money(a.cost, trip.currency)}</div>
+                      ) : null}
+
+                      <div className="act-menu-wrap"
+                        onClick={(e) => e.stopPropagation()}
+                        onKeyDown={(e) => e.stopPropagation()}>
+                        <button className="btn ghost sm icon-btn" type="button"
+                          data-tip="Move, group, copy, delete"
+                          aria-label={`Actions for ${a.title}`} aria-expanded={menuFor === a.id}
+                          onClick={(e) => {
+                            const same = menuFor === a.id;
+                            setMenuEl(e.currentTarget);
+                            setMenuFor(same ? null : a.id);
+                          }}>
+                          <MoreHorizontal size={16} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+        };
+
         return (
           <section className="day" key={d} id={`day-${d}`}>
             <div className={`day-head${d === today ? ' is-today' : ''}`}>
@@ -514,100 +709,44 @@ export default function Itinerary({
             </div>
 
             <div className="acts">
-              {list.map((a, k) => {
-                const cat = categoryOf(a.category);
-                const prev = list[k - 1];
-                const gapMins = activityGap(prev, a);
-                const distance = activityDistance(prev, a);
-                const place = shortPlace(a.location);
-                // A flight's gate is worth more on the row than the address of
-                // the airport it leaves from.
-                const leg = a.category === 'transport'
-                  ? transportLine(a.subtype, a.details) : '';
-                const offClock = offTripClock(a, trip.timezone);
-                const startTip = clockTip(offClock.start, trip.timezone, a.day);
-                const endTip = clockTip(offClock.end, trip.timezone, a.details?.arrival_date || a.day);
-
+              {tops.map((g, t) => {
+                const before = tops[t - 1];
+                // The way here starts where the group before was left: its last
+                // stop. The time between is the group's own when that stop has none.
+                const lastIn = before && before.kids[before.kids.length - 1];
+                const prev = before ? lastIn || before.a : undefined;
+                const gapFrom = lastIn && (lastIn.end_time || lastIn.start_time) ? lastIn : before && before.a;
+                const open = g.kids.length > 0 && isOpen(g.a.id);
                 return (
-                  <div key={a._entryId || a.id}>
-                    {gapMins != null || distance != null ? (
-                      <div className="gap itinerary-between">
-                        {distance != null ? (
-                          <div className="itinerary-leg"
-                            data-tip={travel.on ? undefined : 'Straight-line distance. Actual routes may take longer.'}>
-                            <LegLine km={distance} gap={gapMins}
-                              leg={travel.byKey[`${prev._entryId || prev.id}>${a._entryId || a.id}`]}
-                              onChoose={(mode) => choose(`${(prev._source || prev).id}>${(a._source || a).id}`, mode)}
-                              onTrains={() => setTrainHop(`${prev._entryId || prev.id}>${a._entryId || a.id}`)} />
-                          </div>
-                        ) : null}
-                        {gapMins != null ? <span className="itinerary-gap-time">
-                          <Clock size={13} aria-hidden="true" />
-                          {fmtDuration(gapMins)} between activities
-                        </span> : null}
-                      </div>
-                    ) : null}
-
-                    <div id={`act-${a._entryId || a.id}`}
-                      className={`act${ANCHORS.has(cat.id) ? ' is-anchor' : ''}`
-                        + `${flash === String(a.id) ? ' is-found' : ''}`
-                        + `${liveId === String(a._entryId || a.id) ? ' is-live' : ''}`
-                        + `${opening === String(a.id) ? ' is-opening' : ''}`}
-                      role="button" tabIndex={0}
-                      onClick={() => onEdit(a._source || a)}
-                      onKeyDown={(e) => {
-                        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
-                          e.preventDefault(); onEdit(a._source || a);
-                        }
-                      }}>
-                      <div className="act-when">
-                        {a.start_time ? (
-                          <span className={`act-t mono${offClock.start ? ' off-clock' : ''}`} {...startTip}>
-                            {fmtTime(a.start_time)}
-                          </span>
-                        ) : <span className="act-t dim">—</span>}
-                        {offClock.start ? <span className="act-tz mono" {...startTip}>{offClock.start.label}</span> : null}
-                        {a.end_time ? (
-                          <span className={`act-t2 mono${offClock.end ? ' off-clock' : ''}`} {...endTip}>
-                            {fmtTime(a.end_time)}
-                          </span>
-                        ) : null}
-                        {offClock.end ? <span className="act-tz mono" {...endTip}>{offClock.end.label}</span> : null}
-                      </div>
-
-                      <PlacePhoto photoRef={a.photo_ref} category={cat.id} icon={activityIcon(a)} size={44} alt="" />
-
-                      <div className="act-body">
-                        <div className="act-title">{a.title}</div>
-                        <div className="act-meta">
-                          <span className={`cattag cat-${cat.id}`}>{a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : cat.label}</span>
-                          {leg ? <span className="act-leg mono">{leg}</span> : null}
-                          {!leg && place ? (
-                            <span className="act-place"><MapPin size={11} />{place}</span>
-                          ) : null}
-                          {a.booking_ref ? <span className="act-ref mono">{a.booking_ref}</span> : null}
+                  <div key={g.a._entryId || g.a.id}>
+                    {renderRow(g.a, prev, { kids: g.kids, open, gapFrom })}
+                    {open ? (
+                      <div className="act-group" id={`grp-${g.a.id}`}>
+                        {/* The rail itself folds the group, so a long one can be
+                            closed from wherever you are in it. The buttons at
+                            either end are the keyboard's way to do the same. */}
+                        <button type="button" className="act-group-rail" tabIndex={-1}
+                          aria-label={`Hide the stops in ${g.a.title}`}
+                          data-tip={`Hide the stops in ${g.a.title}`}
+                          onClick={() => toggleGroup(g.a.id)} />
+                        {g.kids.map((c, j) => renderRow(c, g.kids[j - 1], { inside: g.a }))}
+                        <div className="act-group-add">
+                          <button className="btn ghost sm" type="button" onClick={() => onAdd(d, '', { parent_id: g.a.id, category: g.a.category })}>
+                            <Plus size={14} aria-hidden="true" /> Add a stop in {g.a.title}
+                          </button>
+                          <button className="btn ghost sm" type="button" aria-controls={`grp-${g.a.id}`}
+                            onClick={() => {
+                              toggleGroup(g.a.id);
+                              // Folding from the bottom of a long group would leave
+                              // you below where it was; bring its row back to view.
+                              const row = document.getElementById(`act-${g.a._entryId || g.a.id}`);
+                              if (row && row.getBoundingClientRect().top < 160) row.scrollIntoView({ block: 'center' });
+                            }}>
+                            <ChevronUp size={14} aria-hidden="true" /> Hide stops
+                          </button>
                         </div>
                       </div>
-
-                      {Number(a.cost) > 0 ? (
-                        <div className="act-cost mono">{money(a.cost, trip.currency)}</div>
-                      ) : null}
-
-                      <div className="act-menu-wrap"
-                        onClick={(e) => e.stopPropagation()}
-                        onKeyDown={(e) => e.stopPropagation()}>
-                        <button className="btn ghost sm icon-btn" type="button"
-                          data-tip="Move, copy, delete"
-                          aria-label={`Actions for ${a.title}`} aria-expanded={menuFor === a.id}
-                          onClick={(e) => {
-                            const same = menuFor === a.id;
-                            setMenuEl(e.currentTarget);
-                            setMenuFor(same ? null : a.id);
-                          }}>
-                          <MoreHorizontal size={16} />
-                        </button>
-                      </div>
-                    </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -703,6 +842,26 @@ export default function Itinerary({
                 onChange={(dd) => { onMove(menuAct, dd); setMenuFor(null); }}
               />
             </div>}
+            {homes.length ? (
+              <div className="act-menu-row">
+                <span>Inside</span>
+                <Select
+                  value={menuHome ? String(menuHome.a.id) : ''}
+                  label={`Put ${menuAct.title} inside another stop`}
+                  options={[
+                    { value: '', label: 'On its own' },
+                    ...homes.map((h) => ({ value: String(h.id), label: h.title, hint: h.start_time ? fmtTime(h.start_time) : '' })),
+                  ]}
+                  onChange={(v) => { onGroup(menuAct.id, v || null); setMenuFor(null); }}
+                />
+              </div>
+            ) : null}
+            {menuKids.length && onGroup ? (
+              <button type="button"
+                onClick={() => { menuKids.forEach((k) => onGroup(k.id, null)); setMenuFor(null); }}>
+                <Ungroup size={15} /> Ungroup {menuKids.length} stop{menuKids.length === 1 ? '' : 's'}
+              </button>
+            ) : null}
             <button type="button"
               onClick={() => { onDuplicate(menuAct); setMenuFor(null); }}>
               <Copy size={15} /> Duplicate

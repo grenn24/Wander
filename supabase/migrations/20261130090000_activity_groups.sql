@@ -1,0 +1,11 @@
+-- The stop an activity sits inside: a shop in Ginza, a stall in a market.
+-- One level deep, on the same day; the itinerary folds the inner stops under
+-- their parent so an afternoon of shops is one row until it is opened.
+--
+-- No foreign key on purpose: a stop whose parent is gone or on another day
+-- just stands on its own again, and undoing the parent's delete (which
+-- re-inserts it with the same id) brings the group back.
+--
+-- It belongs to the trip like the rest of the activity, so everyone on the
+-- trip sees it and the existing policies cover it.
+alter table public.activities add column if not exists parent_id uuid;

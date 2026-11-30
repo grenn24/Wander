@@ -177,6 +177,9 @@ export default function TripProvider({ tripId, children }) {
       if (error) { fail(error); load(tripId); }
     } else {
       payload.sort_order = nextSortOrder(activities, payload.day);
+      // Added from inside a group. Only ever on insert: an edit leaves the
+      // grouping to setActivityGroup, so a stale editor cannot undo it.
+      if (draft.parent_id) payload.parent_id = draft.parent_id;
       const { data, error } = await supabase.from('activities').insert(payload).select().single();
       if (error) { fail(error); return; }
       if (data) setActivities((prev) => [...prev, data].sort(sortActs));
@@ -196,13 +199,32 @@ export default function TripProvider({ tripId, children }) {
     if (data) setActivities((prev) => [...prev, data].sort(sortActs));
   }, [supabase, tripId, activities, fail]);
 
+  /*
+   * A group moves as one: its inner stops go with it. A stop moved out on its
+   * own leaves its group, since a group is one day's.
+   */
   const moveActivity = useCallback(async (act, day) => {
     if (!supabase || !day || day === act.day) return;
-    const patch = { day, ...moveStay(act, day), sort_order: nextSortOrder(activities, day), updated_at: new Date().toISOString() };
-    setActivities((prev) => prev.map((a) => (a.id === act.id ? { ...a, ...patch } : a)).sort(sortActs));
-    const { error } = await supabase.from('activities').update(patch).eq('id', act.id);
+    const at = new Date().toISOString();
+    const kids = activities.filter((a) => a.parent_id && String(a.parent_id) === String(act.id) && a.day === act.day);
+    const patches = new Map();
+    let order = nextSortOrder(activities, day);
+    patches.set(act.id, { day, ...moveStay(act, day), sort_order: order, updated_at: at, ...(act.parent_id ? { parent_id: null } : {}) });
+    kids.forEach((k) => { order += 1; patches.set(k.id, { day, sort_order: order, updated_at: at }); });
+    setActivities((prev) => prev.map((a) => (patches.has(a.id) ? { ...a, ...patches.get(a.id) } : a)).sort(sortActs));
+    const results = await Promise.all([...patches].map(([id, patch]) => supabase.from('activities').update(patch).eq('id', id)));
+    const error = (results.find((r) => r.error) || {}).error;
     if (error) { fail(error); load(tripId); }
   }, [supabase, tripId, activities, fail, load]);
+
+  /** Puts a stop inside another (parentId), or back on its own (null). */
+  const setActivityGroup = useCallback(async (id, parentId) => {
+    if (!supabase || !id) return;
+    const patch = { parent_id: parentId || null, updated_at: new Date().toISOString() };
+    setActivities((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    const { error } = await supabase.from('activities').update(patch).eq('id', id);
+    if (error) { fail(error); load(tripId); }
+  }, [supabase, tripId, fail, load]);
 
   const duplicateActivity = useCallback(async (act) => {
     if (!supabase) return null;
@@ -469,14 +491,14 @@ export default function TripProvider({ tripId, children }) {
     intent, request, clearIntent,
     reload: () => load(tripId),
     setTrip,
-    saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick,
+    saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
   }), [
     tripId, trip, days, activities, packing, members, agentHistory, online, ready, notFound, loadError, isOwner, load,
     focusReq, requestFocus, clearFocus,
     intent, request, clearIntent,
-    saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick,
+    saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
   ]);

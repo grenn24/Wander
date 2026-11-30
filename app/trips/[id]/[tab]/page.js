@@ -45,7 +45,7 @@ export default function TripTabPage({ params }) {
     trip, days, activities, packing, members, online, isOwner,
     focusReq, clearFocus, intent, clearIntent,
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity,
-    setActivityCoords, addActivities, addPackingItems, setTransitPick,
+    setActivityCoords, addActivities, addPackingItems, setTransitPick, setActivityGroup,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember, updateTrip, setTrip,
   } = useTrip();
 
@@ -175,7 +175,8 @@ export default function TripTabPage({ params }) {
     <>
       {tab === 'itinerary' || tab === 'settings' ? (
         <Itinerary trip={trip} days={days} activities={activities}
-          onAdd={(day, title) => setEditing({ day, title: title || '', category: 'sightseeing', cost: 0 })}
+          onAdd={(day, title, inside) => setEditing({ day, title: title || '', category: 'sightseeing', cost: 0, ...(inside || {}) })}
+          onGroup={setActivityGroup}
           onEdit={openEditor}
           opening={opening}
           onQuickAdd={quickAddActivity}
