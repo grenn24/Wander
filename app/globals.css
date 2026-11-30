@@ -4181,6 +4181,8 @@ body::before {
 @media (max-width: 460px) {
   .act-group .act .photo { width: 32px !important; height: 32px !important; }
 }
+/* The planner's live list: a place inside an area hangs under it. */
+.planact.is-inside { margin-left: 28px; }
 /* Planning estimates and travel-day shortcuts use the same warm surfaces. */
 .budget-split { margin-top: 18px; }
 .split-members { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 12px 0; }

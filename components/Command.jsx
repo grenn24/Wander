@@ -393,6 +393,8 @@ function CommandBar({ onClose }) {
             cost: a.cost,
             details: a.details,
             notes: a.category === 'lodging' ? a.notes : undefined,
+            // Which stop it is folded inside, so "move Ginza" knows its shops.
+            parent_id: a.parent_id || null,
           })),
         }),
       });

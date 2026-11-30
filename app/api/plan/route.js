@@ -73,7 +73,7 @@ const SCHEMA = {
               required: [
                 'title', 'start_time', 'end_time', 'category', 'subtype',
                 'location', 'notes', 'cost', 'booking_ref', 'details', 'requested',
-                'named_place',
+                'named_place', 'inside',
               ],
               properties: {
                 title: {
@@ -132,6 +132,12 @@ const SCHEMA = {
                     + 'entry. False when you chose the venue, even for something they asked '
                     + 'for: "see the aurora" names no camp, "ramen in Tokyo" names no shop.',
                 },
+                inside: {
+                  type: ['string', 'null'],
+                  description: 'The exact title of an earlier activity on the same day that '
+                    + 'this one happens inside: "Ralph Lauren Ginza" inside "Shopping in '
+                    + 'Ginza". Null for nearly everything.',
+                },
                 details: DETAILS,
               },
             },
@@ -169,6 +175,15 @@ Rules:
   the point — a street to walk, a park — and then name where it starts. An
   area the traveller named themselves stays as they said it; places they named
   inside it are each an activity of their own.
+- Such an area holds its places. When the traveller named an area and places
+  in it ("shopping in Ginza: Itoya, Ginza Six, the Uniqlo flagship"), keep the
+  area as one activity spanning the whole stretch, and give each place in it
+  "inside" set to the area's exact title, timed one after another within it.
+  The itinerary folds them under the area so the day stays short. Only a
+  place within walking distance of the rest goes inside, never a hotel stay
+  or any transport, one level only (nothing inside a place that is itself
+  inside), and an area you would not otherwise plan is never added just to
+  hold places. Every other activity has "inside" null.
 - "location" is what you would type into Google Maps to land at that venue's
   door: its name, the building or store it is inside, the district and the city
   — "Senso-ji, Asakusa, Taito City, Tokyo", not "a nice temple" and not
@@ -301,6 +316,8 @@ function cleanActivity(a, fix) {
     named_place: it.named_place === true,
     cost: Number.isFinite(Number(it.cost)) ? Math.max(0, Number(it.cost)) : 0,
     notes: String(it.notes || '').trim().slice(0, 1000),
+    // The title of the area it is inside on its day; the page makes it a link.
+    inside: it.inside == null ? null : String(it.inside).trim().slice(0, 200) || null,
   };
 }
 

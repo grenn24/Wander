@@ -22,7 +22,7 @@ import {
 export default function useApplyChanges() {
   const {
     trip, activities, addActivities, saveActivity, moveActivity, deleteActivity, updateTrip,
-    appendAgentMessage,
+    setActivityGroup, appendAgentMessage,
   } = useTrip();
   const { pushToast, fail } = useApp();
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,9 @@ export default function useApplyChanges() {
    */
   const now = useRef(null);
   now.current = {
-    trip, activities, api: { addActivities, saveActivity, moveActivity, deleteActivity, updateTrip },
+    trip, activities, api: {
+      addActivities, saveActivity, moveActivity, deleteActivity, updateTrip, setActivityGroup,
+    },
   };
 
   /** Write a fully reviewed proposal. No trip mutation happens before this. */

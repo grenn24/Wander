@@ -95,7 +95,10 @@ test('the trip page and the planner save rows through it', () => {
   assert.match(provider, /const row = activityRow\(d\);/);
   assert.doesNotMatch(provider, /details: d\.category === 'transport'/, 'no second copy of the rules');
   const page = read('app/plan/page.js');
-  assert.match(page, /trip_id: trip\.id, \.\.\.activityRow\(row\), sort_order: row\.sort_order/);
+  assert.match(page, /trip_id: trip\.id,\s+id: row\.id \|\| crypto\.randomUUID\(\),\s+\.\.\.activityRow\(row\),/);
+  // Grouped rows still land on a database that lacks the column.
+  assert.match(page, /insert\(shaped\(false\)\)/);
+  assert.match(provider, /insert\(rows\.map\(\(\{ parent_id: _, \.\.\.r \}\) => r\)\)/);
 });
 
 /* ---------------------------------------------- one pause to choose --- */

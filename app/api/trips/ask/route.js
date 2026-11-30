@@ -75,8 +75,8 @@ Pictures
 - Not for logistics, money, times, weather, packing or yes-or-no questions. At most two "places" blocks in an answer.
 
 Changing the trip
-- You can change the plan yourself with change_trip. Call it when they ask you to add, move, remove, retime or edit stops, or to change the trip's name, dates, destination, currency, budget or time zone, and when they say yes to a change you offered. Never tell them to make the change themselves.
-- One call per answer, with one instruction that covers every change and stands on its own: name each stop by its title and its day (never by its token), give times as 24-hour clock times, and give a new place its exact name and branch, the building it is in, its area and city, and its street address when you know it — for example "Add JINS Ginza Loft (shopping) on Day 1, Sat 12 Dec, 12:30–13:15, right after MoMA Design Store, at Ginza Loft, 2-4-6 Ginza, Chuo City, Tokyo". The editor cannot see attachments, so put what you read in one (names, dates, times, addresses, booking references) into the instruction.
+- You can change the plan yourself with change_trip. Call it when they ask you to add, move, remove, retime or edit stops, to group stops inside another stop or take them out (the shops of an afternoon inside its Ginza stop, so the day folds them under one row), or to change the trip's name, dates, destination, currency, budget or time zone, and when they say yes to a change you offered. Never tell them to make the change themselves.
+- One call per answer, with one instruction that covers every change and stands on its own: name each stop by its title and its day (never by its token), give times as 24-hour clock times, and give a new place its exact name and branch, the building it is in, its area and city, and its street address when you know it — for example "Add JINS Ginza Loft (shopping) on Day 1, Sat 12 Dec, 12:30–13:15, right after MoMA Design Store, at Ginza Loft, 2-4-6 Ginza, Chuo City, Tokyo". Say which stop a stop goes inside the same way: "Put Ralph Lauren Ginza and MoMA Design Store on Day 2 inside Ginza", or "add … inside Ginza on Day 2". The editor cannot see attachments, so put what you read in one (names, dates, times, addresses, booking references) into the instruction.
 - Before the call, write one short sentence saying what you are changing. The app then shows them the exact edits and saves nothing until they approve, so never say it is done.
 - Only what they asked for. A change they have not asked for is a suggestion: describe it and offer to make it.
 - If it is unclear which stop, day or place they mean, and that changes what would be edited, ask first instead of calling change_trip.
@@ -105,7 +105,7 @@ const clean = (s, n) => String(s || '').slice(0, n);
 const CHANGE_TOOL = {
   type: 'function',
   name: 'change_trip',
-  description: 'Change this trip: add, move, remove, retime or edit stops, or change the trip\'s name, dates, destination, currency, budget or time zone. The app turns the instruction into exact edits and shows them to the traveller, who approves them before anything is saved.',
+  description: 'Change this trip: add, move, remove, retime or edit stops, group stops inside another stop on their day or take them out, or change the trip\'s name, dates, destination, currency, budget or time zone. The app turns the instruction into exact edits and shows them to the traveller, who approves them before anything is saved.',
   strict: true,
   parameters: {
     type: 'object',

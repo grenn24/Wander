@@ -1,6 +1,6 @@
 'use client';
 import {
-  CalendarDays, Clock, Pencil, Plus, Settings, Trash2,
+  CalendarDays, Clock, Group, Pencil, Plus, Settings, Trash2, Ungroup,
 } from 'lucide-react';
 import { expand } from '@/lib/tripChanges';
 import { fmtDayTiny } from '@/lib/util';
@@ -27,7 +27,8 @@ export default function ChangeList({ ops, activities }) {
   return (
     <ul className="cmd-ops">
       {ops.map((op, i) => {
-        const Icon = ICONS[op.kind] || Pencil;
+        const Icon = op.kind === 'group_activity' ? (op.inside ? Group : Ungroup)
+          : ICONS[op.kind] || Pencil;
         const touches = expand(op, activities).length;
         return (
           <li key={`${op.kind}-${i}`}

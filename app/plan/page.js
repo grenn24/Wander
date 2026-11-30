@@ -24,6 +24,7 @@ import {
 import { followDraft } from '@/lib/planDraft';
 import { activityIcon, tripHome } from '@/lib/icons';
 import { activityRow } from '@/lib/entryShape';
+import { canGroup } from '@/lib/groups';
 import { authHeader } from '@/lib/supabase';
 import { transportLine } from '@/lib/transport';
 import { cleanHome, homeName } from '@/lib/home';
@@ -438,13 +439,24 @@ function Planner() {
     // Beside the rows, not on them: they are inserted as they are. Whether the
     // traveller named each venue, or the planner picked it.
     let named = [];
+    const same = (s) => String(s || '').normalize('NFKC').trim().toLowerCase();
     plan.days.forEach((d) => {
       const day = addDays(start, d.day_index - 1);
       if (day > end) return;
+      const ofDay = [];
       d.activities.forEach((a) => {
         named.push(a.named_place === true);
         // The same row shape every way of making entries saves (lib/entryShape.js).
-        const row = activityRow({ ...a, day });
+        const row = { id: crypto.randomUUID(), ...activityRow({ ...a, day }) };
+        /*
+         * A place inside an area on its day (lib/groups.js): the planner names
+         * the area by title, and the row links to it by id. Only an earlier
+         * stop on the day that can hold others and is not inside one itself.
+         */
+        const home = a.inside && canGroup(row) ? ofDay.find((r) => same(r.title) === same(a.inside)
+          && !r.parent_id && canGroup(r)) : null;
+        if (home) row.parent_id = home.id;
+        ofDay.push(row);
         rows.push({ ...row, sort_order: nextSortOrder(rows, row.day) });
       });
     });
@@ -656,9 +668,22 @@ function Planner() {
     if (rows.length) {
       // Shaped once more on the way out, so nothing a check added that is not
       // a column (a hint, a review flag) can reach the table.
-      const { error: actErr } = await supabase.from('activities').insert(rows.map((row) => ({
-        trip_id: trip.id, ...activityRow(row), sort_order: row.sort_order,
-      })));
+      // One insert sends every row the same columns, a missing one as null:
+      // so every row has an id (a flight's real legs come without one), and
+      // parent_id goes only when the plan grouped something.
+      const grouped = rows.some((row) => row.parent_id);
+      const shaped = (withGroups) => rows.map((row) => ({
+        trip_id: trip.id,
+        id: row.id || crypto.randomUUID(),
+        ...activityRow(row),
+        ...(withGroups ? { parent_id: row.parent_id || null } : {}),
+        sort_order: row.sort_order,
+      }));
+      let { error: actErr } = await supabase.from('activities').insert(shaped(grouped));
+      // A database without the column yet: the plan still lands, ungrouped.
+      if (actErr && grouped && /parent_id/.test(actErr.message || '')) {
+        ({ error: actErr } = await supabase.from('activities').insert(shaped(false)));
+      }
       if (actErr && !cancelledRef.current) fail(actErr);
     }
 
@@ -953,7 +978,8 @@ function Planner() {
                       // A flight is its number and airports, not the terminal it is pinned at.
                       const line = a.category === 'transport' ? transportLine(a.subtype, a.details) : '';
                       return (
-                        <div className="planact" key={`${d.index}-${k}`}>
+                        // A place inside an area sits under it, as the itinerary will fold it.
+                        <div className={`planact${a.inside ? ' is-inside' : ''}`} key={`${d.index}-${k}`}>
                           <span className="planact-time mono">
                             {a.start_time ? fmtTime(a.start_time) : '—'}
                           </span>

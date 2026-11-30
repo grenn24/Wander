@@ -326,11 +326,30 @@ export default function TripProvider({ tripId, children }) {
   const addActivities = useCallback(async (drafts) => {
     if (!supabase || !tripId || !drafts.length) return [];
     const rows = [];
+    /*
+     * A draft may come with its id, so another in the same batch can sit
+     * inside it (lib/tripChanges.js). One insert sends every row the same
+     * columns, a missing one as null, so every row gets an id; parent_id is
+     * sent only when one of them is grouped.
+     */
+    const grouped = drafts.some((d) => d.parent_id);
     drafts.forEach((d) => {
       const row = activityRow(d);
-      rows.push({ trip_id: tripId, ...row, sort_order: nextSortOrder([...activities, ...rows], row.day) });
+      rows.push({
+        trip_id: tripId,
+        id: d.id || crypto.randomUUID(),
+        ...row,
+        ...(grouped ? { parent_id: d.parent_id || null } : {}),
+        sort_order: nextSortOrder([...activities, ...rows], row.day),
+      });
     });
-    const { data, error } = await supabase.from('activities').insert(rows).select();
+    let { data, error } = await supabase.from('activities').insert(rows).select();
+    // A database without the column yet (supabase/schema.sql): the stops
+    // still go in, on their own, rather than not at all.
+    if (error && grouped && /parent_id/.test(error.message || '')) {
+      ({ data, error } = await supabase.from('activities')
+        .insert(rows.map(({ parent_id: _, ...r }) => r)).select());
+    }
     if (error) { fail(error); return []; }
     if (data) setActivities((prev) => [...prev, ...data].sort(sortActs));
     return data || [];
