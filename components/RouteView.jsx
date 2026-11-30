@@ -70,6 +70,14 @@ export default function RouteView({
    */
   const trainsRef = useRef(null);
   const [trainsSize, setTrainsSize] = useState('some');
+  /*
+   * On a phone the trains share the screen's height with the map, so they
+   * open folded to a line each and the map stays the thing you look at; a
+   * tap opens one. On a wide screen they have a column of their own beside
+   * the map, with room for the shown route's steps from the start.
+   */
+  const [narrow] = useState(() => typeof window !== 'undefined'
+    && !!window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
   const trainsDrag = useSheetDrag({
     ref: trainsRef, sizes: TRAIN_SIZES, size: trainsSize, onSize: setTrainsSize,
   });
@@ -251,7 +259,7 @@ export default function RouteView({
   }, [start, onClose]);
 
   return createPortal((
-    <div className="rv">
+    <div className={`rv${trains ? ' has-trains' : ''}`}>
       <header className="rv-top">
         <span className="rv-title">{title}</span>
         <button className="btn ghost sm icon-btn" type="button"
@@ -332,6 +340,7 @@ export default function RouteView({
               note={plan ? (leg.source === 'model' ? 'Estimated from how often trains run' : 'Usual weekday trip around 10am')
                 : guessed ? `Leaving now from ${fallbackName || 'where you were'}` : 'Leaving now'}
               shownId={shown.id} onShow={setShownTrain} preferMissing={!!leg.preferMissing}
+              startClosed={narrow}
               savedId={plan ? (trains.find((o) => o.tags && o.tags.includes('saved')) || {}).id || null : null}
               onUse={plan ? onUse : null} />
           </div>

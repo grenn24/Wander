@@ -3397,7 +3397,7 @@ body:has(.lp)::before { display: none; }
  * all of the map but the strip it keeps (useSheetDrag).
  */
 .rv-trains {
-  flex: 0 1 auto; min-height: 0; max-height: 52vh; overflow: hidden;
+  flex: 0 1 auto; min-height: 0; max-height: 40vh; overflow: hidden;
   display: flex; flex-direction: column;
   border-top: 1px solid var(--border); background: var(--surface-1);
   transition: max-height .3s var(--ease), height .3s var(--ease);
@@ -3418,6 +3418,32 @@ body:has(.lp)::before { display: none; }
 }
 .rv-trains-list::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .rv-trains { transition: none; } }
+/*
+ * On a wide screen the trains were a band across the whole width under the
+ * map, half the height of the screen, with one route's steps stretched along
+ * it. There they are a column of their own on the left, the length of the
+ * screen, and the map has everything else.
+ */
+@media (min-width: 861px) {
+  .rv {
+    display: grid;
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    background: var(--surface-1);
+  }
+  .rv-top { grid-column: 1 / -1; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+  .rv-ways { grid-column: 1; grid-row: 2; padding-top: 12px; flex-wrap: wrap; overflow: visible; }
+  .rv-map { grid-column: 2; grid-row: 2 / -1; min-height: 0; border-left: 1px solid var(--border); }
+  .rv-trains,
+  .rv-trains[data-size="all"] {
+    grid-column: 1; grid-row: 3; max-height: none; border-top: 0; background: transparent;
+  }
+  .rv-grip { display: none; }
+  .rv-trains-list { padding-top: 4px; }
+  .rv-foot { grid-column: 1; grid-row: 4; }
+  /* Walking or driving: the time sits under the ways, not at the foot of an empty column. */
+  .rv:not(.has-trains) .rv-foot { grid-row: 3; align-self: start; border-top: 0; background: transparent; }
+}
 @media print { .rv { display: none !important; } }
 
 /*
