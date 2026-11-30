@@ -83,9 +83,15 @@ export default function Itinerary({
   const { supabase } = useApp();
   const commitments = useCommitments(supabase, trip);
   /*
-   * The way between each activity and the next, from Google, once Routes are
-   * on in the map's appearance — the same answers the trip map shows, kept on
-   * this device, so switching between the two costs nothing.
+   * The way between each activity and the next — walk, train and drive — from
+   * Google and the app's own timetables: the same answers the trip map shows,
+   * kept on this device and shared through the route cache, so switching
+   * between the two costs nothing.
+   *
+   * Always asked for here, whatever the map's Routes setting. That setting is
+   * about what the map draws; the itinerary draws no lines, and with Routes
+   * off it was left with the one way the app answers for free (a train in
+   * Japan), which read as walking and driving having gone missing.
    */
   const [mapPrefs] = useMapPreferences();
   const [choices, choose] = useLegChoices(trip && trip.id);
@@ -118,7 +124,7 @@ export default function Itinerary({
     });
     return out;
   }, [activities]);
-  const travel = useLegs(hops, mapPrefs.routes, choices);
+  const travel = useLegs(hops, mapPrefs.routes && mapPrefs.routes !== 'off' ? mapPrefs.routes : 'auto', choices);
   // The train options for one hop, opened from its train chip over the page.
   const [trainHop, setTrainHop] = useState(null);
   const trainSheet = (() => {
@@ -801,12 +807,6 @@ export default function Itinerary({
                 );
               })}
             </div>
-
-            {!travel.on && list.some((a, k) => activityDistance(list[k - 1], a) != null) ? (
-              <p className="itinerary-distance-note">
-                Walking times are estimates; actual routes may take longer.
-              </p>
-            ) : null}
 
             <QuickAdd
               day={d}
