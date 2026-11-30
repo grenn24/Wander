@@ -8,6 +8,7 @@ import {
 import GoogleMap, { googleMapsAvailable, catColor } from '@/components/GoogleMap';
 import { routeBetween, decodePath, fmtKm } from '@/lib/geo';
 import TrainPanel from '@/components/TrainPanel';
+import { trainDrawing } from '@/lib/trainMap';
 import useSheetDrag from '@/components/useSheetDrag';
 import { clockMinutes, fmtDuration, fmtTime, zonedNow } from '@/lib/util';
 
@@ -229,6 +230,26 @@ export default function RouteView({
     if (shown) return shown.legs.flatMap((l) => (l.polyline ? decodePath(l.polyline) : []));
     return leg && leg.polyline ? decodePath(leg.polyline) : null;
   }, [leg, shown]);
+  /*
+   * The train shown, drawn as the trip map draws it (lib/trainMap): each train
+   * in its line's colour, each walk dotted, a badge where a line is boarded,
+   * a dot where it is left, the exit and the minutes walked; the other
+   * options faint behind it, and shown when clicked. The plain line above is
+   * then only what the view is framed on.
+   *
+   * Between two stops of the plan, nothing else: without it the map joined
+   * them with a dashed straight line under whichever route was drawn.
+   */
+  const toName = to.title || title;
+  const trainDrawn = useMemo(() => {
+    if (!trains || !shown) return null;
+    const train = trainDrawing(trains, shown.id, { to: toName });
+    return train && train.segments.length ? train : null;
+  }, [trains, shown, toName]);
+  const hopLines = useMemo(() => {
+    if (trainDrawn) return [{ colour: '#8d8377', train: trainDrawn }];
+    return start ? [] : null;
+  }, [trainDrawn, start]);
 
   const maps = `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`
     + `${start ? `&origin=${start.lat},${start.lng}` : ''}`
@@ -301,6 +322,9 @@ export default function RouteView({
             focusedPlace={null}
             stopColour={(s) => catColor(s.category)}
             path={path}
+            pathDrawn={!trainDrawn}
+            routeLines={hopLines}
+            onTrainShow={setShownTrain}
             here={mine}
             follow={follow}
             heading={heading}

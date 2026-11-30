@@ -185,6 +185,9 @@ function GoogleMapCanvas({
   // A route to draw over everything else: the way from one place to another,
   // as opposed to the dashed line that merely joins a day's stops in order.
   path,
+  // Whether `path` is drawn, or only framed: off where the same route is
+  // drawn another way, a train line by line in routeLines.
+  pathDrawn = true,
   // What a drawn route is framed with besides its own line: [{ lat, lng }].
   // Without it, every stop on the map, which suits a map of a few.
   pathFrame = null,
@@ -329,7 +332,7 @@ function GoogleMapCanvas({
   // Latest props, so drawing never closes over a stale render.
   const latest = useRef(null);
   latest.current = {
-    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathFrame, here,
+    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathFrame, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces, frameStop,
@@ -511,7 +514,7 @@ function GoogleMapCanvas({
   useEffect(() => {
     if (ready) drawPath();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, path]);
+  }, [ready, path, pathDrawn]);
 
   useEffect(() => {
     if (ready) drawHere();
@@ -759,13 +762,15 @@ function GoogleMapCanvas({
     const pts = latest.current.path;
     if (!pts || pts.length < 2) return;
 
-    route.current = new L.Polyline({
-      path: pts,
-      strokeColor: catColor('transport'),
-      strokeOpacity: 0.95,
-      strokeWeight: 5,
-      map,
-    });
+    if (latest.current.pathDrawn !== false) {
+      route.current = new L.Polyline({
+        path: pts,
+        strokeColor: catColor('transport'),
+        strokeOpacity: 0.95,
+        strokeWeight: 5,
+        map,
+      });
+    }
 
     // Same rule as the stops: a redrawn line is not a reason to pull the view
     // off someone who has asked the map to follow them.
