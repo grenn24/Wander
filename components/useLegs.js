@@ -86,6 +86,40 @@ function ask(key, from, to, mode, google, prefer) {
   return asking.get(key);
 }
 
+/*
+ * Which country each stop is in, kept on this device beside the routes. Kept
+ * routes were the whole answer, but they could not be shown until the borders
+ * file had been fetched and searched to say which country each hop is in, so
+ * a trip opened with every leg "working it out" for a moment before the
+ * routes it already had appeared. With the country kept too, a hop seen
+ * before draws from the first paint, and the borders are fetched only for a
+ * stop the device has not placed yet. Borders do not move, so nothing here
+ * goes stale; null means no country, and a stop missing means not placed yet.
+ */
+const PLACES = 'wander-leg-countries-v1';
+const MOST_PLACES = 2000;
+let placed = null;
+function places() {
+  if (!placed) {
+    try { placed = JSON.parse(localStorage.getItem(PLACES)) || {}; } catch { placed = {}; }
+  }
+  return placed;
+}
+const pointKey = (point) => `${point.lat.toFixed(3)},${point.lng.toFixed(3)}`;
+let placing = null;
+function place(key, country) {
+  places()[key] = country;
+  if (placing) return;
+  placing = setTimeout(() => {
+    placing = null;
+    const all = places();
+    const keys = Object.keys(all);
+    // Oldest first, as they were placed.
+    keys.slice(0, Math.max(0, keys.length - MOST_PLACES)).forEach((k) => { delete all[k]; });
+    try { localStorage.setItem(PLACES, JSON.stringify(all)); } catch { /* the session still has it */ }
+  }, 800);
+}
+
 // Country borders, fetched the first time routes are wanted: the globe's own file.
 let borders = null;
 function loadBorders() {
@@ -157,36 +191,50 @@ export default function useLegs(hops, setting, choices = NONE) {
   const on = !!setting && setting !== 'off';
   const [countries, setCountries] = useState(null);
   const [answers, setAnswers] = useState({});
-  // Borders are wanted for the Routes setting, or for a hop where the app answers a way itself.
+  // Routes are wanted for the Routes setting, or for a hop where the app answers a way itself.
   const own = hops.some((h) => nearOwn(h.from) && nearOwn(h.to));
 
-  useEffect(() => {
-    if ((!on && !own) || countries) return undefined;
-    let live = true;
-    loadBorders().then((c) => { if (live) setCountries(c || []); });
-    return () => { live = false; };
-  }, [on, own, countries]);
-
+  /*
+   * A hop's country, or undefined while it is not known yet: from this
+   * device's kept places, else from the borders once they are in. A country
+   * worked out from the borders is kept; none is kept when the borders could
+   * not be fetched, so a failed fetch does not stick.
+   */
   const countryOf = useMemo(() => {
     const seen = new Map();
     return (point) => {
-      if (!countries) return null;
-      const key = `${point.lat.toFixed(3)},${point.lng.toFixed(3)}`;
-      if (!seen.has(key)) {
+      const key = pointKey(point);
+      if (seen.has(key)) return seen.get(key);
+      let country = places()[key];
+      if (country === undefined) {
+        if (!countries) return undefined;
         const hit = countries.length ? countryAt(point, countries, 5) : null;
-        seen.set(key, hit ? Number(hit.country.id) : null);
+        country = hit ? Number(hit.country.id) : null;
+        if (countries.length) place(key, country);
       }
-      return seen.get(key);
+      seen.set(key, country);
+      return country;
     };
   }, [countries]);
 
   const signature = hops.map((h) => legKey(h.from, h.to, 'TRANSIT', h.prefer)).join('|');
+  // The borders file is fetched only for a stop this device has not placed yet.
+  const unplaced = (on || own) && hops.some((h) => countryOf(h.from) === undefined);
+
   useEffect(() => {
-    if ((!on && !own) || !countries) return undefined;
+    if (!unplaced || countries) return undefined;
+    let live = true;
+    loadBorders().then((c) => { if (live) setCountries(c || []); });
+    return () => { live = false; };
+  }, [unplaced, countries]);
+
+  useEffect(() => {
+    if (!on && !own) return undefined;
     let live = true;
     const found = {};
     hops.forEach((h) => {
       const country = countryOf(h.from);
+      if (country === undefined) return;
       // With Routes off, only what the app answers itself.
       const modes = on ? TRAVEL_MODES : ownModes(country);
       modes.forEach((mode) => {
@@ -220,21 +268,25 @@ export default function useLegs(hops, setting, choices = NONE) {
     let modelled = false;
     hops.forEach((h) => {
       const country = countryOf(h.from);
+      const placedHop = country !== undefined;
       const got = {};
       TRAVEL_MODES.forEach((mode) => {
-        const answer = answers[legKey(h.from, h.to, mode, h.prefer)];
+        const key = legKey(h.from, h.to, mode, h.prefer);
+        // A route kept on this device is drawn at once, before the effect above has run.
+        let answer = answers[key];
+        if (answer === undefined && placedHop && (on || own)) answer = recall(key);
         const before = `${h.key}|${mode}`;
         if (answer !== undefined) { got[mode] = answer; last.current.set(before, answer); } else if (last.current.has(before)) got[mode] = last.current.get(before);
       });
       if (!on) {
         // Routes off: the trains the app found itself, and nothing else.
-        const trains = countries && ownModes(country).length
+        const trains = placedHop && ownModes(country).length
           ? travelOptions(h.km, country, got).filter((o) => o.mode === 'TRANSIT' && o.trains) : [];
         byKey[h.key] = { km: h.km, options: trains, drawn: null, country };
         return;
       }
       const name = gapCountry(country);
-      const options = countries ? travelOptions(h.km, country, got)
+      const options = placedHop ? travelOptions(h.km, country, got)
         : TRAVEL_MODES.map((mode) => ({ mode, minutes: null, waiting: true }));
       // A gap is an estimate nothing could route; the model's and the walk's say their own why.
       if (name && options.some((o) => o.estimate && !o.source)) gaps.add(name);
@@ -252,5 +304,5 @@ export default function useLegs(hops, setting, choices = NONE) {
     });
     return { on, byKey, gaps: [...gaps], timetable, modelled };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, setting, countries, answers, signature, choices]);
+  }, [on, own, setting, countries, answers, signature, choices]);
 }

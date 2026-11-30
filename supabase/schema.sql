@@ -169,6 +169,26 @@ create table if not exists public.google_tokens (
 );
 alter table public.google_tokens enable row level security;
 
+-- ------------------------------------------------------------ route cache ---
+-- Google's answer for one way between two points, shared by everyone: when a
+-- collaborator, or the same person on another device, opens a hop someone has
+-- already routed, the server answers from here instead of paying Google again.
+-- `key` is mode and both points (lib/routeCache.js); `answer` is what
+-- /api/routes returned. Rows are read only while fresh and are overwritten
+-- when asked again, and the server clears out old ones now and then.
+--
+-- Like google_tokens: RLS on and no policies, so no JWT can read or write it;
+-- only the service role does, from app/api/routes.
+create table if not exists public.route_cache (
+  key         text primary key,
+  answer      jsonb not null,
+  fetched_at  timestamptz not null default now()
+);
+create index if not exists route_cache_fetched_idx on public.route_cache (fetched_at);
+alter table public.route_cache enable row level security;
+-- Newer projects no longer grant new tables to the service role by default.
+grant select, insert, update, delete on public.route_cache to service_role;
+
 -- ---------------------------------------------------------- saved places ---
 -- The globe: places someone has been, from before Wander or outside it, and
 -- places they want to go. They belong to a person rather than a trip, so only

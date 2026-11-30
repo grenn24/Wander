@@ -1,5 +1,7 @@
-import { computeRoute, routesKey, routesNotConfigured, routesFailure } from '@/lib/routes';
+import { after } from 'next/server';
+import { MODES, computeRoute, routesKey, routesNotConfigured, routesFailure } from '@/lib/routes';
 import { railTransit } from '@/lib/railTransit';
+import { cachedRoute, keepRoute, routeCacheKey } from '@/lib/routeCache';
 
 export const runtime = 'nodejs';
 
@@ -54,9 +56,22 @@ export async function POST(req) {
   }
 
   if (!routesKey()) return routesNotConfigured();
+  /*
+   * Google's answer is shared: whoever asked for this hop first paid for it,
+   * and the next person is answered from lib/routeCache. Transit leaving now
+   * depends on the minute, so it is always asked fresh and never kept.
+   */
+  const shared = MODES.some((m) => m.id === mode) && !(mode === 'TRANSIT' && now);
+  const key = routeCacheKey(a, b, mode);
+  if (shared) {
+    const kept = await cachedRoute(key);
+    if (kept) return Response.json(kept, { headers: { ...FRESH, 'X-Route-Cache': 'hit' } });
+  }
   try {
     const out = await computeRoute({ from: a, to: b, mode });
-    return Response.json(out, { headers: FRESH });
+    // Kept once the answer has gone, so the person asking does not wait on the write.
+    if (shared) after(() => keepRoute(key, out));
+    return Response.json(out, { headers: shared ? { ...FRESH, 'X-Route-Cache': 'miss' } : FRESH });
   } catch (e) {
     return routesFailure(e, 'compute');
   }
