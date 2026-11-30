@@ -4,7 +4,6 @@ import TravelEstimate from '@/components/TravelEstimate';
 import { LineBadge } from '@/components/TrainBits';
 import { linesOf } from '@/lib/trainView';
 import { fareText } from '@/lib/fareText';
-import { fmtKm } from '@/lib/geo';
 import { fmtDuration } from '@/lib/util';
 import { TRAVEL_LABEL, whyEstimate } from '@/lib/travel';
 import s from './LegLine.module.css';
@@ -14,10 +13,10 @@ const ICON = { WALK: Footprints, TRANSIT: TrainFront, DRIVE: Car };
 /**
  * The way from one stop to the next, between them in a list.
  *
- * With the map's Routes off it is what it always was: the straight-line
- * distance and a rule of thumb. With them on, the straight-line distance
- * stays — it is the one number that is never a guess — and beside it each way
- * of getting there and how long it takes: 🚶 18m · 🚆 9m · 🚗 6m. A time with ~
+ * With the map's Routes off it is a rule of thumb from the straight-line
+ * distance. With them on, each way of getting there and how long it takes:
+ * 🚶 18m · 🚆 9m · 🚗 6m. The distance itself is not shown: as a crow flies it
+ * read like a promise the walk never kept. A time with ~
  * is an estimate: a train in Japan outside greater Tokyo, worked out over the
  * real lines from how often trains run, or a way nothing can route at all;
  * the way the map is drawing is picked out; and where the time between two
@@ -28,7 +27,7 @@ const ICON = { WALK: Footprints, TRANSIT: TrainFront, DRIVE: Car };
  * for the long hop across town when the setting says walk. Clicked again, the
  * hop goes back to following the setting.
  *
- *   km        the straight-line distance
+ *   km        the straight-line distance, for the rule of thumb
  *   leg       this hop from useLegs, or nothing while Routes are off
  *   gap       minutes between the two activities, where known
  *   onChoose  called with the way chosen for this hop, or null to follow the setting
@@ -45,7 +44,6 @@ export default function LegLine({ km, leg, gap = null, onChoose = null, onTrains
   return <>
     <Lead size={15} aria-hidden="true" />
     <div className={`map-leg-detail ${s.detail}`}>
-      <strong data-tip="Straight-line distance">≈ {fmtKm(km)}</strong>
       <span className={s.ways}>
         {leg.options.map((o) => {
           const Icon = ICON[o.mode];

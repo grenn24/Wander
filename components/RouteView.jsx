@@ -9,7 +9,7 @@ import GoogleMap, { googleMapsAvailable, catColor } from '@/components/GoogleMap
 import { routeBetween, decodePath, fmtKm } from '@/lib/geo';
 import TrainPanel from '@/components/TrainPanel';
 import useSheetDrag from '@/components/useSheetDrag';
-import { fmtDuration, fmtTime, zonedNow } from '@/lib/util';
+import { clockMinutes, fmtDuration, fmtTime, zonedNow } from '@/lib/util';
 
 /**
  * The way there, on this app's own map.
@@ -38,11 +38,26 @@ const TRAIN_SIZES = ['some', 'all'];
  * activity you are in the middle of. It is a worse answer than your actual
  * position and a far better one than nothing, because at the moment you ask
  * for directions you are usually still at the last place.
+ *
+ * A hop of the plan, opened from between two stops in the itinerary, is the
+ * same screen with its start fixed instead:
+ *
+ *   start      { lat, lng, title, category }: the stop before, both pins drawn
+ *   toCategory the colour of the stop being gone to
+ *   firstMode  the way shown first, the one the itinerary draws for this hop
+ *   plan       { day, fromEnd, toStart }: trains for the day of the trip, not now
+ *   prefer     the lines saved for this hop, asked for first
+ *   onUse      saves the train for this hop, as the itinerary's train sheet does
  */
-export default function RouteView({ to, title, fallback, fallbackName, onClose }) {
-  const [mode, setMode] = useState('WALK');
+export default function RouteView({
+  to, title, fallback, fallbackName, onClose,
+  start = null, toCategory = 'sightseeing', firstMode = 'WALK', plan = null, prefer = null,
+  onUse = null,
+}) {
+  const [mode, setMode] = useState(firstMode);
   const [mine, setMine] = useState(null); // the phone's answer, if it gives one
-  const [where, setWhere] = useState('asking'); // asking | got | refused | off
+  // With a fixed start there is nothing to ask the phone until its button is pressed.
+  const [where, setWhere] = useState(start ? 'idle' : 'asking'); // idle | asking | got | refused | off
   const [follow, setFollow] = useState(false); // map staying under you
   const [heading, setHeading] = useState(null); // which way you are facing
   const [turns, setTurns] = useState(false); // whether this map can face it
@@ -84,7 +99,7 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
     );
   }, []);
 
-  useEffect(() => { ask(); }, [ask]);
+  useEffect(() => { if (!start) ask(); }, [ask, start]);
 
   /*
    * The compass, which on iOS may only be asked for from inside the gesture
@@ -157,24 +172,29 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
 
   // Your position if the phone gave one, the place you are standing in
   // otherwise, and nothing at all if neither.
-  const from = mine || (where !== 'asking' && fallback ? fallback : null);
-  const guessed = !mine && !!from;
+  // A hop of the plan starts at its stop wherever you happen to be standing.
+  const from = start || mine || (where !== 'asking' && fallback ? fallback : null);
+  const guessed = !start && !mine && !!from;
 
   /*
    * Transit is asked for from now: in greater Tokyo the answer comes from the
    * timetable, and the train to catch is the next one, not a typical one.
-   * Google ignores it, answering from now anyway.
+   * Google ignores it, answering from now anyway. A hop of the plan is asked
+   * as the itinerary asks it — a usual day, the saved lines first — so the two
+   * agree on which train it is.
    */
   useEffect(() => {
     if (!from || legs[mode]) return undefined;
     let alive = true;
     setBusy(true); setErr('');
-    routeBetween(from, to, mode, { now: mode === 'TRANSIT' })
+    routeBetween(from, to, mode, plan
+      ? { prefer: mode === 'TRANSIT' ? prefer : null }
+      : { now: mode === 'TRANSIT' })
       .then((r) => { if (alive) setLegs((v) => ({ ...v, [mode]: r })); })
       .catch(() => { if (alive) setErr('Could not work out a route just now.'); })
       .finally(() => { if (alive) setBusy(false); });
     return () => { alive = false; };
-  }, [from, to, mode, legs]);
+  }, [from, to, mode, legs, plan, prefer]);
 
   const leg = legs[mode];
   const nowhere = where !== 'asking' && !from;
@@ -183,9 +203,19 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
     ? leg.options : null;
   const [shownTrain, setShownTrain] = useState(null);
   const shown = trains ? (trains.find((o) => o.id === shownTrain) || trains[0]) : null;
-  const dest = useMemo(() => [{
-    id: 'to', lat: to.lat, lng: to.lng, day: 'to', title, category: 'sightseeing',
-  }], [to.lat, to.lng, title]);
+  const startLat = start ? start.lat : null;
+  const startLng = start ? start.lng : null;
+  const startTitle = start ? start.title : '';
+  const startCategory = start ? start.category : '';
+  const dest = useMemo(() => {
+    const end = {
+      id: 'to', lat: to.lat, lng: to.lng, day: 'to', title: to.title || title, category: toCategory,
+    };
+    if (startLat == null) return [end];
+    return [{
+      id: 'from', lat: startLat, lng: startLng, day: 'to', title: startTitle, category: startCategory || 'sightseeing',
+    }, end];
+  }, [to.lat, to.lng, to.title, title, toCategory, startLat, startLng, startTitle, startCategory]);
   const path = useMemo(() => {
     // The train shown: each of its legs' lines, end to end.
     if (shown) return shown.legs.flatMap((l) => (l.polyline ? decodePath(l.polyline) : []));
@@ -193,7 +223,32 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
   }, [leg, shown]);
 
   const maps = `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`
+    + `${start ? `&origin=${start.lat},${start.lng}` : ''}`
     + `&travelmode=${mode.toLowerCase()}`;
+
+  /*
+   * The trains of a hop of the plan, for its day: leaving when the stop before
+   * ends, or in time for the one after — what the itinerary's train sheet does.
+   */
+  const trainTimes = (() => {
+    if (!trains) return null;
+    const today = zonedNow(leg.timeZone);
+    if (!plan) return { date: today.date, leaveAt: today.minute, live: true };
+    const live = plan.day === today.date;
+    const end = clockMinutes(plan.fromEnd);
+    const begin = clockMinutes(plan.toStart);
+    const leaveAt = live ? today.minute : end != null ? end
+      : begin != null ? Math.max(0, begin - Math.round(trains[0].seconds / 60)) : 600;
+    return { date: plan.day || today.date, leaveAt, live };
+  })();
+
+  // Esc closes it, as the close button says, unless whatever opened it already does.
+  useEffect(() => {
+    if (!start) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [start, onClose]);
 
   return createPortal((
     <div className="rv">
@@ -236,7 +291,7 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
             places={[]}
             focused={null}
             focusedPlace={null}
-            stopColour={() => catColor('sightseeing')}
+            stopColour={(s) => catColor(s.category)}
             path={path}
             here={mine}
             follow={follow}
@@ -272,10 +327,13 @@ export default function RouteView({ to, title, fallback, fallbackName, onClose }
             <span className="rv-grip-bar" aria-hidden="true" />
           </button>
           <div className="rv-trains-list">
-            <TrainPanel options={trains} mode="now" to={title}
-              ends={{ from, to }} date={zonedNow(leg.timeZone).date} leaveAt={zonedNow(leg.timeZone).minute} live timeZone={leg.timeZone}
-              note={guessed ? `Leaving now from ${fallbackName || 'where you were'}` : 'Leaving now'}
-              shownId={shown.id} onShow={setShownTrain} preferMissing={!!leg.preferMissing} />
+            <TrainPanel options={trains} mode={plan ? 'plan' : 'now'} to={to.title || title}
+              ends={{ from, to }} date={trainTimes.date} leaveAt={trainTimes.leaveAt} live={trainTimes.live} timeZone={leg.timeZone}
+              note={plan ? (leg.source === 'model' ? 'Estimated from how often trains run' : 'Usual weekday trip around 10am')
+                : guessed ? `Leaving now from ${fallbackName || 'where you were'}` : 'Leaving now'}
+              shownId={shown.id} onShow={setShownTrain} preferMissing={!!leg.preferMissing}
+              savedId={plan ? (trains.find((o) => o.tags && o.tags.includes('saved')) || {}).id || null : null}
+              onUse={plan ? onUse : null} />
           </div>
         </div>
       ) : null}
