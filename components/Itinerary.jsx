@@ -24,9 +24,10 @@ import useCommitments from '@/lib/useCommitments';
 import { useApp } from '@/components/AppProvider';
 import { activityIcon } from '@/lib/icons';
 import { hasStayDates, itineraryEntries, stayOnDay } from '@/lib/lodging';
-import { activityDistance, activityEnd, fmtKm } from '@/lib/geo';
+import { activityDistance, activityEnd } from '@/lib/geo';
 import LegLine from '@/components/LegLine';
 import TrainSheet from '@/components/TrainSheet';
+import RouteView from '@/components/RouteView';
 import useLegs, { useLegChoices } from '@/components/useLegs';
 import { savedLines } from '@/lib/travel';
 import { canGroup, groupDay, groupOf } from '@/lib/groups';
@@ -82,9 +83,15 @@ export default function Itinerary({
   const { supabase } = useApp();
   const commitments = useCommitments(supabase, trip);
   /*
-   * The way between each activity and the next, from Google, once Routes are
-   * on in the map's appearance — the same answers the trip map shows, kept on
-   * this device, so switching between the two costs nothing.
+   * The way between each activity and the next — walk, train and drive — from
+   * Google and the app's own timetables: the same answers the trip map shows,
+   * kept on this device and shared through the route cache, so switching
+   * between the two costs nothing.
+   *
+   * Always asked for here, whatever the map's Routes setting. That setting is
+   * about what the map draws; the itinerary draws no lines, and with Routes
+   * off it was left with the one way the app answers for free (a train in
+   * Japan), which read as walking and driving having gone missing.
    */
   const [mapPrefs] = useMapPreferences();
   const [choices, choose] = useLegChoices(trip && trip.id);
@@ -117,7 +124,7 @@ export default function Itinerary({
     });
     return out;
   }, [activities]);
-  const travel = useLegs(hops, mapPrefs.routes, choices);
+  const travel = useLegs(hops, mapPrefs.routes && mapPrefs.routes !== 'off' ? mapPrefs.routes : 'auto', choices);
   // The train options for one hop, opened from its train chip over the page.
   const [trainHop, setTrainHop] = useState(null);
   const trainSheet = (() => {
@@ -137,13 +144,46 @@ export default function Itinerary({
         ends={{ from: h.from, to: h.to }} date={h.day || today.date} live={live} leaveAt={leaveAt} timeZone={way.trainZone}
         options={way.trains} mode="plan"
         title={`${h.fromTitle} → ${h.toTitle}`}
-        sub={`${h.day ? `${fmtDay(h.day)} · ` : ''}≈ ${fmtKm(h.km)}`}
+        sub={h.day ? fmtDay(h.day) : ''}
         note={way.source === 'model' ? 'Estimated from how often trains run' : 'Usual weekday trip around 10am'}
         to={h.toTitle} preferMissing={!!way.preferMissing}
         savedId={(way.trains.find((o) => o.tags.includes('saved')) || {}).id || null}
         onUse={onTransitPick ? (id) => onTransitPick(h.toId, id ? { after: h.fromId, lines: id.split('>') } : null) : null} />
     );
   })();
+  /*
+   * The way between two stops, on a map: opened by tapping the travel between
+   * them. Kept as the hop it was opened for, so the map does not redraw while
+   * the itinerary updates behind it.
+   */
+  const [routeHop, setRouteHop] = useState(null);
+  const openRoute = (prev, a) => {
+    const start = activityEnd(prev);
+    if (!start || a.lat == null || a.lng == null) return;
+    const key = `${prev._entryId || prev.id}>${a._entryId || a.id}`;
+    const leg = travel.byKey[key];
+    const km = activityDistance(prev, a) || 0;
+    setRouteHop({
+      key,
+      start: { ...start, title: prev.title, category: categoryOf(prev.category).id },
+      to: { lat: Number(a.lat), lng: Number(a.lng), title: a.title },
+      toCategory: categoryOf(a.category).id,
+      title: `${prev.title} → ${a.title}`,
+      // The way the itinerary already draws for this hop, or a fair first guess.
+      firstMode: (leg && leg.drawn) || (km > 1.5 ? 'TRANSIT' : 'WALK'),
+      plan: { day: a.day, fromEnd: prev.end_time, toStart: a.start_time },
+      prefer: savedLines(prev._source || prev, a._source || a),
+      fromId: (prev._source || prev).id,
+      toId: (a._source || a).id,
+    });
+  };
+  const routeSheet = routeHop ? (
+    <RouteView key={routeHop.key} to={routeHop.to} title={routeHop.title}
+      start={routeHop.start} toCategory={routeHop.toCategory} firstMode={routeHop.firstMode}
+      plan={routeHop.plan} prefer={routeHop.prefer}
+      onUse={onTransitPick ? (id) => onTransitPick(routeHop.toId, id ? { after: routeHop.fromId, lines: id.split('>') } : null) : null}
+      onClose={() => setRouteHop(null)} />
+  ) : null;
   const params = useSearchParams();
   const pathname = usePathname();
   // Two ways in: the search bar asks through the trip, and a link from outside
@@ -495,6 +535,7 @@ export default function Itinerary({
   return (
     <div ref={itineraryRef} className={`itin${hasStrip ? ' has-strip' : ''}`} style={{ position: 'relative' }}>
       {trainSheet}
+      {routeSheet}
       {/* No usable cover: a slim bar to ask for one. With one, the pill on the hero does it. */}
       {!cover && onEditCover ? <TripCoverAdd changing={!!coverURL(trip)} onClick={onEditCover} /> : null}
       <div className={`page-head spread${cover ? ' has-cover' : ''}`}>
@@ -571,10 +612,20 @@ export default function Itinerary({
                 return (
                   <div key={a._entryId || a.id}>
                     {gapMins != null || distance != null ? (
-                      <div className="gap itinerary-between">
+                      <div className={`gap itinerary-between${distance != null ? ' is-routable' : ''}`}
+                        {...(distance != null ? {
+                          role: 'button',
+                          tabIndex: 0,
+                          'aria-label': `Show the way from ${prev.title} to ${a.title} on a map`,
+                          onClick: () => openRoute(prev, a),
+                          onKeyDown: (e) => {
+                            if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault(); openRoute(prev, a);
+                            }
+                          },
+                        } : {})}>
                         {distance != null ? (
-                          <div className="itinerary-leg"
-                            data-tip={travel.on ? undefined : 'Straight-line distance. Actual routes may take longer.'}>
+                          <div className="itinerary-leg">
                             <LegLine km={distance} gap={gapMins}
                               leg={travel.byKey[`${prev._entryId || prev.id}>${a._entryId || a.id}`]}
                               onChoose={(mode) => choose(`${(prev._source || prev).id}>${(a._source || a).id}`, mode)}
@@ -585,6 +636,11 @@ export default function Itinerary({
                           <Clock size={13} aria-hidden="true" />
                           {fmtDuration(gapMins)} between activities
                         </span> : null}
+                        {distance != null ? (
+                          <span className="itinerary-route-cue" aria-hidden="true">
+                            <MapIcon size={13} /> Route
+                          </span>
+                        ) : null}
                       </div>
                     ) : null}
 
@@ -751,12 +807,6 @@ export default function Itinerary({
                 );
               })}
             </div>
-
-            {!travel.on && list.some((a, k) => activityDistance(list[k - 1], a) != null) ? (
-              <p className="itinerary-distance-note">
-                Straight-line distances. Walking times are estimates; actual routes may take longer.
-              </p>
-            ) : null}
 
             <QuickAdd
               day={d}

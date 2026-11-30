@@ -11,7 +11,7 @@ import {
 } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import {
-  reverseGeocode, nearby, searchPlaces, haversine, fmtKm, activityDistance, activityEnd, placeDetails,
+  reverseGeocode, nearby, searchPlaces, haversine, activityDistance, activityEnd, placeDetails,
   NEARBY_KINDS,
 } from '@/lib/geo';
 import GoogleMap, {
@@ -370,7 +370,7 @@ export default function MapView({
         options={way.trains}
         mode="plan"
         title={`${h.fromTitle} → ${h.toTitle}`}
-        sub={[dayIndex >= 0 ? `Day ${dayIndex + 1}` : null, h.day ? fmtDay(h.day) : null, `≈ ${fmtKm(h.km)}`]
+        sub={[dayIndex >= 0 ? `Day ${dayIndex + 1}` : null, h.day ? fmtDay(h.day) : null]
           .filter(Boolean).join(' · ')}
         note={way.source === 'model' ? 'Estimated from how often trains run' : 'Usual weekday trip around 10am'}
         to={h.toTitle}
@@ -1301,7 +1301,7 @@ export default function MapView({
               {!travel.on && Object.keys(legs).length
                 && !stops.some((a) => (travel.byKey[a.id]?.options || []).some((o) => Number.isFinite(o.minutes))) ? (
                 <p className={m.note}>
-                  Straight-line distances. Walking times are estimates; actual routes may take longer. Turn on Routes in Map appearance for real travel times.
+                  Walking times are estimates; actual routes may take longer. Turn on Routes in Map appearance for real travel times.
                 </p>
               ) : null}
             </div>

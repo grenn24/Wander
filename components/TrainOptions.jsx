@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, MapPin } from 'lucide-react';
 import {
   LineBadge, OperatorMark, ICCard, ExitBadge, PlatformChip, WalkIcon, TagChip, RichTip,
@@ -26,17 +26,23 @@ import s from './TrainOptions.module.css';
  *   onLeg          (option, legIndex) when a train's step is tapped, for its departures
  *   onBack         back to what the panel replaced, labelled backLabel
  *   preferMissing  the saved route's lines do not run then
+ *   startClosed    open with every card folded to its summary, where the
+ *                  panel shares a phone's screen with a map
  */
 export default function TrainOptions({
   options = [], mode = 'plan', title, sub, note, to = '',
   shownId = null, onShow, savedId = null, onUse, onLeg, onBack, backLabel = 'Back',
-  preferMissing = false,
+  preferMissing = false, startClosed = false,
 }) {
-  const [open, setOpen] = useState(() => shownId || (options[0] && options[0].id) || null);
+  const [open, setOpen] = useState(() => (startClosed ? null : shownId || (options[0] && options[0].id) || null));
   const [hover, setHover] = useState(null); // { id, piece }
   const [stopsOpen, setStopsOpen] = useState(() => new Set());
-  // An option shown from elsewhere (clicked on the map) opens here too.
-  useEffect(() => { if (shownId) setOpen(shownId); }, [shownId]);
+  // An option shown from elsewhere (clicked on the map) opens here too, once it changes.
+  const shownBefore = useRef(shownId);
+  useEffect(() => {
+    if (shownId && shownId !== shownBefore.current) setOpen(shownId);
+    shownBefore.current = shownId;
+  }, [shownId]);
   /*
    * What Use or Remove just did, shown at once: the hop's options are asked
    * for again with the route saved, and say so themselves when they come.
