@@ -12,10 +12,9 @@ import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAs
  *
  * Every finished answer is saved to `trip_chats`, one row per conversation,
  * readable only by the person who had it (row level security does the
- * checking). The open conversation is also mirrored to sessionStorage, so a
- * reload lands back in it before the database has answered — and a
- * conversation that was never saved (one from before saving existed, or from
- * a database without the table yet) is saved as soon as it can be.
+ * checking). The open conversation lasts only as long as the page: coming
+ * back to the site — a reload, a new visit, or Back from somewhere else —
+ * starts a new chat, and the last one is in the list of saved ones to reopen.
  *
  * An answer can also carry a change to the trip: the edits the Assistant
  * proposed (`proposal`, with its `state` — pending, applied or discarded), a
@@ -33,7 +32,6 @@ const watchers = new Map();
 const running = new Map(); // tripId -> { ctrl, done: Promise }
 const ids = new Map(); // thread key -> saved chat id
 const chains = new Map(); // tripId -> Promise (saves, one at a time)
-const KEY = (tripId) => `wander:ask:${tripId}`;
 const NO_LIST = Object.freeze({ chats: EMPTY_LIST, ready: false, canSave: true });
 
 function uid() {
@@ -71,38 +69,25 @@ function notify(tripId) {
 }
 
 function read(tripId) {
-  if (threads.has(tripId)) return threads.get(tripId);
-  let state = fresh();
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(KEY(tripId)) || 'null');
-    if (saved && Array.isArray(saved.messages) && saved.messages.length) {
-      // An answer that was being written when the page went away is not
-      // coming back; say so rather than show it as still on its way.
-      const messages = saved.messages.map((m) => (m.role === 'assistant' && m.status === 'writing'
-        ? { ...m, status: m.content ? 'stopped' : 'error', error: m.content ? '' : 'This answer did not finish.' }
-        : m));
-      state = { key: saved.key || uid(), messages, busy: false, title: saved.title || '' };
-      if (saved.chatId) ids.set(state.key, saved.chatId);
-    }
-  } catch { /* storage blocked or corrupt: start empty */ }
-  threads.set(tripId, state);
-  return state;
+  if (!threads.has(tripId)) threads.set(tripId, fresh());
+  return threads.get(tripId);
 }
 
-function mirror(tripId) {
-  try {
-    const { key, messages, title } = read(tripId);
-    if (messages.length) {
-      // Without the attached files themselves: a few photos would fill the tab's storage.
-      sessionStorage.setItem(KEY(tripId), JSON.stringify({ key, title: title || '', chatId: ids.get(key) || null, messages: keepable(messages).slice(-40) }));
-    } else sessionStorage.removeItem(KEY(tripId));
-  } catch { /* full or blocked: the thread still lives in memory */ }
-}
-
-function set(tripId, next, persist = false) {
+function set(tripId, next) {
   threads.set(tripId, next);
   notify(tripId);
-  if (persist) mirror(tripId);
+}
+
+/*
+ * Back from another site can bring the page back whole, chat and all, from
+ * the browser's back-forward cache. That is coming back too: a new chat,
+ * unless an answer is still being written.
+ */
+if (typeof window !== 'undefined') {
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    threads.forEach((t, tripId) => { if (!t.busy && t.messages.length) set(tripId, fresh()); });
+  });
 }
 
 function setList(tripId, patch) {
@@ -110,11 +95,11 @@ function setList(tripId, patch) {
   notify(tripId);
 }
 
-function patchLast(tripId, fn, persist) {
+function patchLast(tripId, fn) {
   const s = read(tripId);
   const last = s.messages[s.messages.length - 1];
   if (!last || last.role !== 'assistant') return;
-  set(tripId, { ...s, messages: [...s.messages.slice(0, -1), fn(last)] }, persist);
+  set(tripId, { ...s, messages: [...s.messages.slice(0, -1), fn(last)] });
 }
 
 /* ------------------------------------------------------------- database --- */
@@ -196,7 +181,6 @@ function save(tripId) {
       return;
     }
     ids.set(key, data.id);
-    if (read(tripId).key === key) mirror(tripId);
     setList(tripId, { chats: [data, ...(lists.get(tripId) || NO_LIST).chats.filter((c) => c.id !== data.id)] });
   };
   const next = (chains.get(tripId) || Promise.resolve()).then(run, run);
@@ -246,7 +230,7 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
     ...s,
     busy: true,
     messages: [...messages, { id: uid(), role: 'assistant', content: '', sources: [], steps: [], status: 'writing', searching: false }],
-  }, true);
+  });
 
   const ctrl = new AbortController();
   let finish;
@@ -310,7 +294,7 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
       else if (ev.type === 'title' && ev.title) {
         const now = read(tripId);
         // Unless they have named it themselves in the meantime.
-        if (!now.title) set(tripId, { ...now, title: String(ev.title).slice(0, 80) }, true);
+        if (!now.title) set(tripId, { ...now, title: String(ev.title).slice(0, 80) });
       }
     };
     for (;;) {
@@ -337,7 +321,7 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
       status: failed || cut ? 'stopped' : 'done',
       error: failed,
       at: new Date().toISOString(),
-    }), true);
+    }));
   } catch (e) {
     const stopped = e && e.name === 'AbortError';
     patchLast(tripId, (m) => ({
@@ -348,14 +332,14 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
       steps: settledSteps(m.steps),
       status: stopped && got ? 'stopped' : stopped ? 'cancelled' : 'error',
       error: stopped ? '' : (e && e.message) || 'Something went wrong. Please try again.',
-    }), true);
+    }));
     // Stopped before a word arrived: nothing worth keeping on screen.
     if (stopped && !got) {
       const st = read(tripId);
-      set(tripId, { ...st, messages: st.messages.slice(0, -1) }, true);
+      set(tripId, { ...st, messages: st.messages.slice(0, -1) });
     }
   } finally {
-    set(tripId, { ...read(tripId), busy: false }, true);
+    set(tripId, { ...read(tripId), busy: false });
     running.delete(tripId);
     finish();
     save(tripId);
@@ -376,7 +360,7 @@ async function settle(tripId) {
 
 async function newChat(tripId) {
   await settle(tripId);
-  set(tripId, fresh(), true);
+  set(tripId, fresh());
 }
 
 /** Reopen a saved conversation. Resolves false when it could not be read. */
@@ -388,7 +372,7 @@ async function openChat(tripId, chatId) {
   if (error || !data) return false;
   const key = uid();
   ids.set(key, data.id);
-  set(tripId, { key, messages: Array.isArray(data.messages) ? data.messages : [], busy: false, title: data.title || '' }, true);
+  set(tripId, { key, messages: Array.isArray(data.messages) ? data.messages : [], busy: false, title: data.title || '' });
   return true;
 }
 
@@ -400,7 +384,7 @@ async function renameChat(tripId, title) {
   const name = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const s = read(tripId);
   if (!name || name === s.title) return true;
-  set(tripId, { ...s, title: name }, true);
+  set(tripId, { ...s, title: name });
   const id = ids.get(s.key);
   const client = getClient();
   if (!id || !client) return true;
@@ -423,7 +407,7 @@ function markProposal(tripId, messageId, patch, field = 'proposal') {
     return { ...m, [field]: { ...m[field], ...patch } };
   });
   if (!hit) return;
-  set(tripId, { ...s, messages }, true);
+  set(tripId, { ...s, messages });
   // An answer still being written is saved, with this, when it finishes.
   if (!s.busy) save(tripId);
 }
@@ -436,7 +420,7 @@ async function removeChat(tripId, chatId) {
   const { error } = await client.from('trip_chats').delete().eq('id', chatId);
   if (error) { console.warn('[assistant] could not delete the chat:', error.message); return false; }
   setList(tripId, { chats: (lists.get(tripId) || NO_LIST).chats.filter((c) => c.id !== chatId) });
-  if (ids.get(read(tripId).key) === chatId) set(tripId, fresh(), true);
+  if (ids.get(read(tripId).key) === chatId) set(tripId, fresh());
   return true;
 }
 
