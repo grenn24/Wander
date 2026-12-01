@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   Plus, CalendarDays, MapPin, Wallet, UserRound, LayoutGrid, Rows3,
-  MoreHorizontal, Pencil, Copy, Trash2, Users,
+  MoreHorizontal, Pencil, Copy, Trash2, Users, Archive, ArchiveRestore, ChevronDown,
 } from 'lucide-react';
 import Popover from '@/components/Popover';
 import { useApp } from '@/components/AppProvider';
@@ -72,6 +72,15 @@ export default function TripsHome() {
   // Hearted trips. Without the favourites table yet, the hearts are simply not offered.
   const [favs, setFavs] = useState(noFavourites);
   const [canFavourite, setCanFavourite] = useState(true);
+  /*
+   * Trips this reader has put away. Archiving is theirs alone — it is on their
+   * own trip_members row — so a trip someone shared stays on everyone else's
+   * list. A database that has not been given the column yet simply does not
+   * offer it.
+   */
+  const [archived, setArchived] = useState(() => new Set());
+  const [canArchive, setCanArchive] = useState(true);
+  const [shelfOpen, setShelfOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const failedLoad = useRef(false);
@@ -100,9 +109,15 @@ export default function TripsHome() {
        * favourites table, a policy that will not follow it — the plain read
        * and the separate calls are still there behind it.
        */
-      const together = await readWithSessionRecovery(supabase, () => supabase.from('trips')
-        .select('*, trip_members(display_name, email, role), favourites(id)')
+      const joinRead = (cols) => readWithSessionRecovery(supabase, () => supabase.from('trips')
+        .select(`*, trip_members(${cols}), favourites(id)`)
         .order('start_date', { ascending: false }));
+      let together = await joinRead('user_id, display_name, email, role, archived_at');
+      // Without archived_at yet, the same read as before archiving existed.
+      const archiving = !together.error;
+      if (!archiving) together = await joinRead('display_name, email, role');
+      if (mine !== loadToken.current) return;
+      setCanArchive(archiving);
       const joined = !together.error;
       const { data, error } = joined ? together : await readWithSessionRecovery(supabase, () =>
         supabase.from('trips').select('*').order('start_date', { ascending: false }));
@@ -114,11 +129,14 @@ export default function TripsHome() {
       const counts = {};
       const by = {};
       const kept = noFavourites();
+      const shelved = new Set();
       (data || []).forEach(({ trip_members: onIt, favourites: keptByMe, ...trip }) => {
         rows.push(trip);
         if (!joined) return;
         const members = onIt || [];
         if (members.length) counts[trip.id] = members.length;
+        const me = user && members.find((m) => m.user_id === user.id);
+        if (me && me.archived_at) shelved.add(trip.id);
         const owner = members.find((m) => m.role === 'owner');
         if (owner && trip.owner_id !== (user && user.id)) {
           by[trip.id] = owner.display_name || (owner.email || '').split('@')[0] || 'someone else';
@@ -127,9 +145,10 @@ export default function TripsHome() {
         if ((keptByMe || []).length) kept.trips.add(trip.id);
       });
       setTrips(rows);
+      setArchived(shelved);
       if (joined) { setMemberCounts(counts); setSharedBy(by); setFavs(kept); }
-      // For the next visit's first paint (see knownCount above).
-      keepTripCount(rows.length);
+      // For the next visit's first paint (see knownCount above): the trips on the list, not the shelf.
+      keepTripCount(rows.length - shelved.size);
       setLoading(false);
 
       if (!joined) {
@@ -211,19 +230,49 @@ export default function TripsHome() {
     }
   }
 
+  /*
+   * Put a trip away, or bring it back. On the spot, like the heart: the row
+   * moves at once and comes back if the database says no. Archiving offers an
+   * undo, because the row has just left the place the reader was looking.
+   */
+  async function archive(t, on) {
+    if (!supabase || !user) return;
+    setMenuFor(null);
+    const flip = (prev, yes) => {
+      const next = new Set(prev);
+      if (yes) next.add(t.id); else next.delete(t.id);
+      return next;
+    };
+    setArchived((prev) => flip(prev, on));
+    const { error } = await supabase.from('trip_members')
+      .update({ archived_at: on ? new Date().toISOString() : null })
+      .eq('trip_id', t.id).eq('user_id', user.id);
+    if (error) {
+      setArchived((prev) => flip(prev, !on));
+      fail(error);
+      return;
+    }
+    if (on) {
+      pushToast(`"${t.name}" archived.`, { action: { label: 'Undo', run: () => archive(t, false) } });
+    } else {
+      pushToast(`"${t.name}" is back on your list.`);
+    }
+  }
+
   function chooseView(v) {
     setView(v);
     try { localStorage.setItem(VIEW_KEY, v); } catch (e) { /* nothing to remember with */ }
   }
 
-  const groups = useMemo(() => {
+  const { groups, shelf } = useMemo(() => {
     const today = todayISO();
     const out = { current: [], upcoming: [], undated: [], past: [] };
-    trips.forEach((t) => out[tripStatus(t, today)].push(t));
+    const away = [];
+    trips.forEach((t) => (archived.has(t.id) ? away : out[tripStatus(t, today)]).push(t));
     out.upcoming.sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
     out.current.sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
-    return out;
-  }, [trips]);
+    return { groups: out, shelf: away };
+  }, [trips, archived]);
 
   /**
    * A copy of a trip, with its activities.
@@ -313,6 +362,97 @@ export default function TripsHome() {
 
   const ordered = [...groups.current, ...groups.upcoming, ...groups.undated, ...groups.past];
 
+  /* One trip, as a card or a row; the same for the list and the archived shelf. */
+  function tripItem(t) {
+    const status = tripStatus(t);
+    const from = sharedBy[t.id];
+    const people = memberCounts[t.id] || 1;
+    const cover = coverURL(t, 104);
+    const shared = from ? (
+      <span className="sharedpill" data-tip={`${from} owns this trip`}>
+        <UserRound size={11} aria-hidden="true" />
+        Shared by {from}
+      </span>
+    ) : null;
+
+    /* One row per trip: the same facts, in a line, with the name
+       holding the left edge so the eye has a column to follow. */
+    if (view === 'list') {
+      return (
+        <Link key={t.id} href={tripHome(t.id)} className="triprow">
+          <PlacePhoto src={cover} category="other" icon={MapPin}
+            size={52} rounded={16} alt="" />
+          <span className="triprow-main">
+            <span className="triprow-name">{t.name}</span>
+            <span className="triprow-meta">
+              {t.destination ? <span><MapPin size={13} /> {t.destination}</span> : null}
+              <span><CalendarDays size={13} /> {fmtRange(t.start_date, t.end_date)}</span>
+              <span><Users size={13} /> {people} traveller{people === 1 ? '' : 's'}</span>
+              {shared}
+              {t.budget != null ? (
+                <span><Wallet size={13} /> {money(t.budget, t.currency)}</span>
+              ) : null}
+            </span>
+          </span>
+          <span className="triprow-end">
+            <span className={`statuspill is-${status}`}>{STATUS_LABEL[status]}</span>
+            {canFavourite ? (
+              <FavouriteButton compact on={favs.trips.has(t.id)} name={t.name}
+                onToggle={(on) => favourite(t, on)} />
+            ) : null}
+            <button className="tripcard-more" type="button"
+              data-tip="Edit, copy, archive"
+              aria-label={`Actions for ${t.name}`}
+              aria-expanded={menuFor === t.id}
+              onClick={(e) => {
+                e.preventDefault(); e.stopPropagation();
+                const same = menuFor === t.id;
+                setMenuEl(e.currentTarget);
+                setConfirmKill(null);
+                setMenuFor(same ? null : t.id);
+              }}>
+              <MoreHorizontal size={16} />
+            </button>
+          </span>
+        </Link>
+      );
+    }
+
+    return (
+      <Link key={t.id} href={tripHome(t.id)} className="tripcard">
+        <div className="tripcard-top">
+          <span className={`statuspill is-${status}`}>{STATUS_LABEL[status]}</span>
+          {shared}
+          <button className="tripcard-more" type="button"
+            data-tip="Edit, copy, archive"
+            aria-label={`Actions for ${t.name}`}
+            aria-expanded={menuFor === t.id}
+            onClick={(e) => {
+              e.preventDefault(); e.stopPropagation();
+              const same = menuFor === t.id;
+              setMenuEl(e.currentTarget);
+              setConfirmKill(null);
+              setMenuFor(same ? null : t.id);
+            }}>
+            <MoreHorizontal size={16} />
+          </button>
+          {canFavourite ? (
+            <FavouriteButton compact on={favs.trips.has(t.id)} name={t.name}
+              onToggle={(on) => favourite(t, on)} />
+          ) : null}
+        </div>
+        <h3 className="tripcard-name">{t.name}</h3>
+        <div className="tripcard-meta">
+          <span><CalendarDays size={13} /> {fmtRange(t.start_date, t.end_date)}</span>
+          {t.destination ? <span><MapPin size={13} /> {t.destination}</span> : null}
+          {t.budget != null ? (
+            <span><Wallet size={13} /> {money(t.budget, t.currency)}</span>
+          ) : null}
+        </div>
+      </Link>
+    );
+  }
+
   return (
     <div className="shell">
       <TopBar><HomeNav active="trips" /></TopBar>
@@ -328,8 +468,8 @@ export default function TripsHome() {
                 {loading && knownCount === null ? (
                   <span className="skel" aria-hidden="true"
                     style={{ display: 'inline-block', width: 64, height: '0.85em', borderRadius: 6 }} />
-                ) : (loading ? knownCount : trips.length) === 0 ? 'Nothing planned yet'
-                  : `${loading ? knownCount : trips.length} trip${(loading ? knownCount : trips.length) === 1 ? '' : 's'}`}
+                ) : (loading ? knownCount : ordered.length) === 0 ? 'Nothing planned yet'
+                  : `${loading ? knownCount : ordered.length} trip${(loading ? knownCount : ordered.length) === 1 ? '' : 's'}`}
               </div>
             </div>
             <div className="page-head-acts">
@@ -390,97 +530,39 @@ export default function TripsHome() {
               </p>
             </div>
           ) : (
-            <div className={view === 'list' ? 'triplist' : 'tripgrid'}>
-              {ordered.map((t) => {
-                const status = tripStatus(t);
-                const from = sharedBy[t.id];
-                const people = memberCounts[t.id] || 1;
-                const cover = coverURL(t, 104);
-                const shared = from ? (
-                  <span className="sharedpill" data-tip={`${from} owns this trip`}>
-                    <UserRound size={11} aria-hidden="true" />
-                    Shared by {from}
-                  </span>
-                ) : null;
+            <>
+              {ordered.length ? (
+                <div className={view === 'list' ? 'triplist' : 'tripgrid'}>
+                  {ordered.map(tripItem)}
+                </div>
+              ) : (
+                <div className="empty">
+                  <p className="empty-title">Every trip is archived</p>
+                  <p className="small muted" style={{ marginTop: 0 }}>
+                    They are below. Start a new one, or bring one back from its menu.
+                  </p>
+                </div>
+              )}
 
-                /* One row per trip: the same facts, in a line, with the name
-                   holding the left edge so the eye has a column to follow. */
-                if (view === 'list') {
-                  return (
-                    <Link key={t.id} href={tripHome(t.id)} className="triprow">
-                      <PlacePhoto src={cover} category="other" icon={MapPin}
-                        size={52} rounded={16} alt="" />
-                      <span className="triprow-main">
-                        <span className="triprow-name">{t.name}</span>
-                        <span className="triprow-meta">
-                          {t.destination ? <span><MapPin size={13} /> {t.destination}</span> : null}
-                          <span><CalendarDays size={13} /> {fmtRange(t.start_date, t.end_date)}</span>
-                          <span><Users size={13} /> {people} traveller{people === 1 ? '' : 's'}</span>
-                          {shared}
-                          {t.budget != null ? (
-                            <span><Wallet size={13} /> {money(t.budget, t.currency)}</span>
-                          ) : null}
-                        </span>
-                      </span>
-                      <span className="triprow-end">
-                        <span className={`statuspill is-${status}`}>{STATUS_LABEL[status]}</span>
-                        {canFavourite ? (
-                          <FavouriteButton compact on={favs.trips.has(t.id)} name={t.name}
-                            onToggle={(on) => favourite(t, on)} />
-                        ) : null}
-                        <button className="tripcard-more" type="button"
-                          data-tip="Edit, copy, delete"
-                          aria-label={`Actions for ${t.name}`}
-                          aria-expanded={menuFor === t.id}
-                          onClick={(e) => {
-                            e.preventDefault(); e.stopPropagation();
-                            const same = menuFor === t.id;
-                            setMenuEl(e.currentTarget);
-                            setConfirmKill(null);
-                            setMenuFor(same ? null : t.id);
-                          }}>
-                          <MoreHorizontal size={16} />
-                        </button>
-                      </span>
-                    </Link>
-                  );
-                }
-
-                return (
-                  <Link key={t.id} href={tripHome(t.id)} className="tripcard">
-                    <div className="tripcard-top">
-                      <span className={`statuspill is-${status}`}>{STATUS_LABEL[status]}</span>
-                      {shared}
-                      <button className="tripcard-more" type="button"
-                        data-tip="Edit, copy, delete"
-                        aria-label={`Actions for ${t.name}`}
-                        aria-expanded={menuFor === t.id}
-                        onClick={(e) => {
-                          e.preventDefault(); e.stopPropagation();
-                          const same = menuFor === t.id;
-                          setMenuEl(e.currentTarget);
-                          setConfirmKill(null);
-                          setMenuFor(same ? null : t.id);
-                        }}>
-                        <MoreHorizontal size={16} />
-                      </button>
-                      {canFavourite ? (
-                        <FavouriteButton compact on={favs.trips.has(t.id)} name={t.name}
-                          onToggle={(on) => favourite(t, on)} />
-                      ) : null}
+              {/* Put away, not gone: folded under the list so it stays out of
+                  the way, and drawn the same as everything above it. */}
+              {shelf.length ? (
+                <section className="trips-shelf" aria-label="Archived trips">
+                  <button type="button" className="btn ghost trips-shelf-toggle"
+                    aria-expanded={shelfOpen || !ordered.length}
+                    onClick={() => setShelfOpen((o) => !o)} disabled={!ordered.length}>
+                    <ChevronDown size={16} className="trips-shelf-chev" aria-hidden="true" />
+                    Archived
+                    <span className="muted">{shelf.length}</span>
+                  </button>
+                  {shelfOpen || !ordered.length ? (
+                    <div className={view === 'list' ? 'triplist' : 'tripgrid'}>
+                      {shelf.map(tripItem)}
                     </div>
-                    <h3 className="tripcard-name">{t.name}</h3>
-                    <div className="tripcard-meta">
-                      <span><CalendarDays size={13} /> {fmtRange(t.start_date, t.end_date)}</span>
-                      {t.destination ? <span><MapPin size={13} /> {t.destination}</span> : null}
-                      {t.budget != null ? (
-                        <span><Wallet size={13} /> {money(t.budget, t.currency)}</span>
-                      ) : null}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+                  ) : null}
+                </section>
+              ) : null}
+            </>
           )}
         </div>
       </main>
@@ -506,6 +588,15 @@ export default function TripsHome() {
                   onClick={() => setMenuFor(null)}>
                   <UserRound size={15} /> Sharing &amp; people
                 </Link>
+                {/* Anyone on the trip: it only moves it on their own list. */}
+                {canArchive ? (
+                  <button type="button" role="menuitem"
+                    onClick={() => archive(t, !archived.has(t.id))}>
+                    {archived.has(t.id)
+                      ? <><ArchiveRestore size={15} /> Unarchive</>
+                      : <><Archive size={15} /> Archive</>}
+                  </button>
+                ) : null}
                 {/* Only the owner can, and the database agrees — but offering
                     it and then failing is worse than not offering it. */}
                 {mine ? (

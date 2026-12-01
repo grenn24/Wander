@@ -135,6 +135,13 @@ alter table public.trips add column if not exists budget_member_ids uuid[];
 -- hard delete: see the privileges section.
 alter table public.trips add column if not exists deleted_at timestamptz;
 
+-- When this person put the trip away. It is on their membership, not on the
+-- trip, because a shared trip is finished for one traveller before it is for
+-- another: archiving moves it off your own list and leaves everyone else's
+-- alone. Nothing else reads it. members_update already lets a person change
+-- their own row, so archiving is a plain UPDATE.
+alter table public.trip_members add column if not exists archived_at timestamptz;
+
 -- The event this activity became in someone's Google Calendar, so a second
 -- sync updates what it wrote the first time instead of adding it all again.
 alter table public.activities add column if not exists google_event_id text;

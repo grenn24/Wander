@@ -917,6 +917,14 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
   .triprow-meta { margin-left: 0; gap: 10px; flex-wrap: wrap; white-space: normal; }
 }
 
+/* Archived trips, folded under the list. Layout only: the toggle is a ghost
+   button and the trips inside are the same rows and cards as above. */
+.trips-shelf { margin-top: 22px; }
+.trips-shelf-toggle { margin: 0 0 10px -10px; }
+.trips-shelf-toggle:disabled { cursor: default; opacity: 1; }
+.trips-shelf-chev { transform: rotate(-90deg); transition: transform .16s var(--ease); }
+.trips-shelf-toggle[aria-expanded="true"] .trips-shelf-chev { transform: none; }
+
 .sharedpill {
   display: inline-flex; align-items: center; gap: 4px; min-width: 0;
   font-size: 11px; font-weight: 650; padding: 2px 9px; border-radius: 999px;
