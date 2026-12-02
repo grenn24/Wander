@@ -6,6 +6,7 @@ import AppProvider, { useApp } from '@/components/AppProvider';
 import TopBar from '@/components/TopBar';
 import CalendarLink from '@/components/CalendarLink';
 import HomeAirports from '@/components/HomeAirports';
+import AccountPassword from '@/components/AccountPassword';
 
 /**
  * The account, as opposed to any of the trips on it.
@@ -40,6 +41,8 @@ function Account() {
           <HomeAirports />
 
           <CalendarLink mode="account" />
+
+          <AccountPassword />
 
           {/* This card only repeated the email from the heading above it. An
               account page is where people look for the way out, so it has one,

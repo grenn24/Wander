@@ -15,6 +15,7 @@ import AuthScreen from '@/components/AuthScreen';
 import { observeSession, sameSession } from '@/lib/sessionRecovery';
 import { markSigningOut } from '@/lib/accountHint';
 import { returnPath } from '@/lib/authReturn';
+import { RESET_PATH, readAuthArrival } from '@/lib/passwordReset';
 
 const Ctx = createContext(null);
 
@@ -75,6 +76,16 @@ export default function AppProvider({ children }) {
    * correctly, at that instant, and wrongly by the time anyone read it.
    */
   const [calendar, setCalendar] = useState({ at: 0, saving: false, error: '' });
+  /*
+   * A password reset link, followed. It signs the person in and nothing more,
+   * so the Account page's Password card opens for the new one while this is
+   * set (components/AccountPassword.jsx). `linkError` is a link that did not
+   * work, said on the sign-in screen rather than dropped.
+   */
+  const [resetting, setResetting] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const routerRef = useRef(router);
+  routerRef.current = router;
 
   /* ----------------------------------------------------------- toasts --- */
   const dismissToast = useCallback((id) => {
@@ -93,10 +104,28 @@ export default function AppProvider({ children }) {
   /* -------------------------------------------------------- the session -- */
   useEffect(() => {
     if (!readConfig()) { setFatalKind('config'); setPhase('error'); return undefined; }
+    // Read before the client exists: it takes the fragment out of the address.
+    const arrival = readAuthArrival(window.location.hash);
+    if (arrival.recovery) setResetting(true);
+    if (arrival.error) setLinkError(arrival.error);
     const client = getClient();
     setSupabase(client);
 
     let alive = true;
+    /*
+     * The SDK names a reset link's sign-in PASSWORD_RECOVERY. Wherever it
+     * landed (links sent before this went to the trips page), it goes on to
+     * the Account page to choose the password. After the callback, as below:
+     * auth callbacks run inside the SDK's lock.
+     */
+    const { data: recoveryWatch } = client.auth.onAuthStateChange((event) => {
+      if (event !== 'PASSWORD_RECOVERY') return;
+      setTimeout(() => {
+        if (!alive) return;
+        setResetting(true);
+        if (window.location.pathname !== '/account') routerRef.current.replace(RESET_PATH);
+      }, 0);
+    });
     // Once per arrival, not once per token refresh.
     const kept = { current: false };
 
@@ -159,7 +188,10 @@ export default function AppProvider({ children }) {
       documentTarget: document,
     });
     sessionRecovery.current = recovery;
-    return () => { alive = false; recovery.dispose(); sessionRecovery.current = null; };
+    return () => {
+      alive = false; recovery.dispose(); sessionRecovery.current = null;
+      recoveryWatch.subscription.unsubscribe();
+    };
   }, []);
 
   /*
@@ -277,10 +309,22 @@ export default function AppProvider({ children }) {
 
   const sendReset = useCallback(async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/trips`,
+      // Back to where the new password is chosen. This used to be /trips,
+      // which signed the person in and never asked for one.
+      redirectTo: `${window.location.origin}${RESET_PATH}`,
     });
     if (error) throw error;
   }, [supabase]);
+
+  /** A new password for the account signed in: after a reset link, or just a change. */
+  const changePassword = useCallback(async (password) => {
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    setResetting(false);
+  }, [supabase]);
+
+  const endReset = useCallback(() => setResetting(false), []);
+  const clearLinkError = useCallback(() => setLinkError(''), []);
 
   const signOut = useCallback(async () => {
     /*
@@ -301,10 +345,12 @@ export default function AppProvider({ children }) {
   const value = useMemo(() => ({
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
     signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
+    resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail,
   }), [
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
     signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
+    resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail,
   ]);
 

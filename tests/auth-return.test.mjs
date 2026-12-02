@@ -44,6 +44,14 @@ test('an ordinary visit, an in-page link, or a failed link stays on the landing 
   assert.deepEqual(arrive('/', { hash: '#not_access_token=1' }), []);
 });
 
+test('a password reset link that lands on the landing page goes on to set the new password', () => {
+  const hash = '#access_token=a.b.c&expires_in=3600&refresh_token=r&token_type=bearer&type=recovery';
+  assert.deepEqual(arrive('/', { hash }), [`/account?password=reset${hash}`]);
+  // Only the type itself: a value that merely starts with it is not one.
+  const other = '#access_token=a.b.c&type=recoveryx';
+  assert.deepEqual(arrive('/', { hash: other }), [`/trips${other}`]);
+});
+
 test('only the landing page forwards', () => {
   const hash = '#access_token=a.b.c&refresh_token=r';
   assert.deepEqual(arrive('/trips', { hash }), []);

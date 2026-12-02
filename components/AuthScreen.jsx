@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Loader2, Mail, ArrowLeft } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import BrandMark from '@/components/BrandMark';
+import { MIN_PASSWORD, isResetReturn } from '@/lib/passwordReset';
 
 /**
  * The way in. Shown by AppProvider in place of the app whenever there is no
@@ -13,8 +14,6 @@ import BrandMark from '@/components/BrandMark';
  * Google first because it is one tap and no password to invent; email below
  * for anyone who would rather not, or does not have one.
  */
-
-const MIN_PASSWORD = 8;
 
 /*
  * Why this person is being asked to sign in.
@@ -44,14 +43,22 @@ const ERRANDS = [
 ];
 
 export default function AuthScreen() {
-  const { signIn, signUp, signInWithGoogle, sendReset } = useApp();
+  const { signIn, signUp, signInWithGoogle, sendReset, linkError, clearLinkError } = useApp();
 
-  const [mode, setMode] = useState('in'); // in | up | reset
+  /*
+   * A link from an email that did not work (expired, used twice) lands here
+   * signed out. Say so; and if it was a reset link, offer to send another
+   * rather than a sign-in form for the password they no longer have.
+   */
+  const [mode, setMode] = useState(() => (linkError && typeof window !== 'undefined'
+    && isResetReturn(window.location.search) ? 'reset' : 'in')); // in | up | reset
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(linkError || '');
+  // Said once: going back to sign in and returning should not say it again.
+  useEffect(() => { if (linkError) clearLinkError(); }, [linkError, clearLinkError]);
   const [said, setSaid] = useState('');
 
   /*
