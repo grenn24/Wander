@@ -28,6 +28,7 @@ import { addDays, fmtRange, money, todayISO, tripStatus, humanError } from '@/li
 import { tripHome, tripOpen } from '@/lib/icons';
 import { readWithSessionRecovery } from '@/lib/sessionRecovery';
 import { keepTripCount, readTripCount } from '@/lib/tripMemory';
+import { COPIED_ACTIVITY_COLUMNS, copyActivities, tripPayload } from '@/lib/tripCopy';
 
 const STATUS_LABEL = { current: 'Under way', upcoming: 'Upcoming', past: 'Past', undated: 'No dates' };
 
@@ -309,13 +310,24 @@ export default function TripsHome() {
       if (!copyError) await supabase.from('trips').update({ cover_path: path }).eq('id', copy.id);
     }
 
-    const { data: acts } = await supabase.from('activities')
-      .select('day, start_time, end_time, title, category, location, cost, notes,'
-        + ' place_id, photo_ref, sort_order, subtype, details')
-      .eq('trip_id', t.id);
+    // Pins, booking references and groups come too (lib/tripCopy.js).
+    let { data: acts, error: readErr } = await supabase.from('activities')
+      .select(COPIED_ACTIVITY_COLUMNS).eq('trip_id', t.id);
+    // A database without parent_id yet: the stops still come, ungrouped.
+    if (readErr && /parent_id/.test(readErr.message || '')) {
+      ({ data: acts, error: readErr } = await supabase.from('activities')
+        .select(COPIED_ACTIVITY_COLUMNS.replace(', parent_id', '')).eq('trip_id', t.id));
+    }
+    if (readErr) fail(readErr);
     if (acts && acts.length) {
-      const { error: actErr } = await supabase.from('activities')
-        .insert(acts.map((a) => ({ ...a, trip_id: copy.id })));
+      const rows = copyActivities(acts, copy.id);
+      const grouped = rows.some((r) => r.parent_id);
+      let { error: actErr } = await supabase.from('activities')
+        .insert(grouped ? rows : rows.map(({ parent_id: _, ...r }) => r));
+      if (actErr && grouped && /parent_id/.test(actErr.message || '')) {
+        ({ error: actErr } = await supabase.from('activities')
+          .insert(rows.map(({ parent_id: _, ...r }) => r)));
+      }
       if (actErr) fail(actErr);
     }
     pushToast(`Copied to "${copy.name}".`);
@@ -336,18 +348,20 @@ export default function TripsHome() {
 
   async function saveTrip(d) {
     if (!supabase || !user) return;
-    const start = d.start_date || todayISO();
-    const end = d.end_date && d.end_date >= start ? d.end_date : start;
-    const payload = {
-      name: (d.name || '').trim() || 'Untitled trip',
-      destination: d.destination || '',
-      start_date: start,
-      end_date: end,
-      currency: d.currency || 'SGD',
-      timezone: d.timezone || null,
-      budget: d.budget === '' || d.budget == null ? null : Number(d.budget),
-      updated_at: new Date().toISOString(),
-    };
+    const payload = tripPayload(d);
+    /*
+     * The same dialog edits a trip from its row menu. This used to insert
+     * whatever it was given, so saving an edit made a second trip and went to it.
+     */
+    if (d.id) {
+      const { data, error } = await supabase.from('trips')
+        .update(payload).eq('id', d.id).select().single();
+      if (error) { fail(error); return; }
+      setDraft(null);
+      if (data) setTrips((prev) => prev.map((t) => (t.id === data.id ? { ...t, ...data } : t)));
+      pushToast('Trip updated.');
+      return;
+    }
     const { data, error } = await supabase.from('trips')
       .insert({ ...payload, owner_id: user.id }).select().single();
     if (error) { fail(error); return; }
@@ -355,6 +369,11 @@ export default function TripsHome() {
     pushToast('Trip created.');
     if (data) router.push(tripHome(data.id));
   }
+
+  // The dialog saves a cover as it goes; the row behind it shows it at once.
+  const onCover = useCallback((patch) => {
+    setTrips((prev) => prev.map((t) => (draft && t.id === draft.id ? { ...t, ...patch } : t)));
+  }, [draft]);
 
   const openNew = () => setDraft({
     currency: 'SGD', start_date: todayISO(), end_date: addDays(todayISO(), 4),
@@ -584,7 +603,8 @@ export default function TripsHome() {
                 <button type="button" role="menuitem" onClick={() => duplicate(t)}>
                   <Copy size={15} /> Duplicate
                 </button>
-                <Link href={`/trips/${t.id}/settings`} role="menuitem"
+                {/* /people opens the trip dialog on Travellers; /settings opens it on Details. */}
+                <Link href={`/trips/${t.id}/people`} role="menuitem"
                   onClick={() => setMenuFor(null)}>
                   <UserRound size={15} /> Sharing &amp; people
                 </Link>
@@ -616,7 +636,7 @@ export default function TripsHome() {
 
       {tripShown.value ? (
         <TripModal draft={tripShown.value} leaving={tripShown.leaving}
-          onChange={setDraft} onSave={saveTrip} onClose={() => setDraft(null)} />
+          onChange={setDraft} onSave={saveTrip} onCover={onCover} onClose={() => setDraft(null)} />
       ) : null}
 
       {killShown.value ? (

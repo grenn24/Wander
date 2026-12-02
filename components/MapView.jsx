@@ -445,7 +445,7 @@ export default function MapView({
     setPicked(new Set());
   }
 
-  const dayLabel = day === 'all' ? `All · ${days.length} days`
+  const dayLabel = day === 'all' ? `All · ${days.length} day${days.length === 1 ? '' : 's'}`
     : `Day ${days.indexOf(day) + 1} · ${fmtDayTiny(day)}`;
   // On the button itself, the shortest thing that still says which day.
   const dayShort = day === 'all' ? 'All days' : `Day ${days.indexOf(day) + 1}`;
@@ -1164,7 +1164,7 @@ export default function MapView({
                   : `${day === today ? 'Today · ' : ''}Day ${days.indexOf(day) + 1}`}
               </strong>
               <span className="small muted">
-                {day === 'all' ? `${days.length} days` : fmtDay(day)}
+                {day === 'all' ? `${days.length} day${days.length === 1 ? '' : 's'}` : fmtDay(day)}
               </span>
             </div>
             <button type="button" className="btn ghost sm icon-btn" aria-label="Next day"

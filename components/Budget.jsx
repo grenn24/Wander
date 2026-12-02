@@ -37,6 +37,14 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
     sub: fmtDay(d),
     value: activities.filter((a) => a.day === d).reduce((s, a) => s + Number(a.cost || 0), 0),
   }));
+  /*
+   * Stops left outside the trip when its dates changed still count in the
+   * total, so they get a bar of their own; without it the days did not add up
+   * to the figure above them. The itinerary lists them the same way.
+   */
+  const strayCost = activities.filter((a) => !days.includes(a.day))
+    .reduce((s, a) => s + Number(a.cost || 0), 0);
+  if (strayCost > 0) byDay.push({ id: 'outside', label: 'Outside the trip dates', sub: '', value: strayCost });
 
   const maxCat = Math.max(1, ...byCat.map((r) => r.value));
   const maxDay = Math.max(1, ...byDay.map((r) => r.value));
@@ -48,7 +56,8 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
         <div>
           <h2>Budget</h2>
           <div className="small muted">
-            {priced} of {activities.length} activities have a cost
+            {priced} of {activities.length} {activities.length === 1 ? 'activity' : 'activities'}
+            {' '}{priced === 1 ? 'has' : 'have'} a cost
             {budget == null ? ' · no budget set' : ''}
           </div>
         </div>

@@ -41,7 +41,7 @@ function Joiner({ code }) {
           <p className="err" style={{ marginTop: 0 }}>{error}</p>
           <p className="small muted">
             Share links can stop working if the trip was deleted. Ask whoever sent it for a fresh
-            one from the trip&apos;s People tab.
+            one from the Share button on their trip.
           </p>
           <Link className="btn primary" href="/trips">Go to your trips</Link>
         </div>

@@ -71,6 +71,8 @@ export default function Packing({
   const packed = items.filter((i) => i.packed).length;
   const pct = items.length ? Math.round((packed / items.length) * 100) : 0;
 
+  // In the order the Group picker lists them, rather than whichever was added
+  // first, so the sections do not reshuffle from one trip to the next.
   const grouped = useMemo(() => {
     const map = {};
     items.forEach((i) => {
@@ -78,14 +80,17 @@ export default function Packing({
       if (!map[k]) map[k] = [];
       map[k].push(i);
     });
-    return map;
+    const rank = (k) => (GROUPS.includes(k) ? GROUPS.indexOf(k) : GROUPS.length);
+    return Object.fromEntries(Object.entries(map).sort(([a], [b]) => rank(a) - rank(b)));
   }, [items]);
 
   function submit(e) {
     e.preventDefault();
     const t = label.trim();
     if (!t) return;
-    onAdd({ label: t, category, qty: Number(qty) || 1 });
+    // A whole number of at least one: the column is an integer, so "2.5" was
+    // refused by the database and "-3" was saved as written.
+    onAdd({ label: t, category, qty: Math.max(1, Math.round(Number(qty)) || 1) });
     setLabel(''); setQty(1);
   }
 

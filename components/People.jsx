@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { Copy, Check, Trash2, LogOut, Share2, Link2, Users } from 'lucide-react';
-import { colorFor, initials } from '@/lib/util';
+import { cap, colorFor, initials } from '@/lib/util';
 import ConfirmModal from '@/components/ConfirmModal';
 import useKept from '@/components/useKept';
 
@@ -110,7 +110,7 @@ export default function People({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="person-name">{label}{isMe ? ' (you)' : ''}</div>
                   <div className="tiny dim">
-                    {m.role}
+                    {cap(m.role)}
                     {m.email && m.email !== label ? ` · ${m.email}` : ''}
                     {here ? ' · online now' : ''}
                   </div>
@@ -166,12 +166,14 @@ export default function People({
             else if (action.kind === 'leave') onLeaveTrip();
             else onRemove(action.uid);
           }}>
+          {/* From the kept value, as the title is: `pending` is already null
+              while the dialog plays its way out, and reading it threw. */}
           <p>
-            {pending.kind === 'trip'
+            {pendingShown.value.kind === 'trip'
               ? "This removes the itinerary, packing list, conversation history, and everyone's access. It cannot be undone."
-              : pending.kind === 'leave'
+              : pendingShown.value.kind === 'leave'
                 ? 'The trip disappears from your account. Everyone else keeps access.'
-                : `Remove ${pending.label} from this trip? They can rejoin with the share link.`}
+                : `Remove ${pendingShown.value.label} from this trip? They can rejoin with the share link.`}
           </p>
         </ConfirmModal>
       ) : null}

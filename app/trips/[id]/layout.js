@@ -3,7 +3,7 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Plus, Printer, Settings, Binoculars } from 'lucide-react';
+import { LayoutGrid, Printer, Settings, Binoculars } from 'lucide-react';
 import TripProvider, { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
 import { warmDesk } from '@/lib/sharedPlanningDesk';
@@ -182,7 +182,8 @@ function TripChrome({ tripId, children }) {
               <span className="ico" aria-hidden="true"><Printer size={17} /></span>Print / PDF
             </button>
             <Link href="/trips">
-              <span className="ico" aria-hidden="true"><Plus size={17} /></span>All trips
+              {/* The same mark as Trips in the home nav; a plus read as "new trip". */}
+              <span className="ico" aria-hidden="true"><LayoutGrid size={17} /></span>All trips
             </Link>
           </nav>
 

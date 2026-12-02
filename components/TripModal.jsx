@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useId, useRef, useState } from 'react';
 import { X, SlidersHorizontal, Users, Download, CalendarDays } from 'lucide-react';
-import { CURRENCIES, dayRange } from '@/lib/util';
+import { CURRENCIES, amountError, dayRange } from '@/lib/util';
 import TimezoneField from '@/components/TimezoneField';
 import Select from '@/components/Select';
 import DateField from '@/components/DateField';
@@ -42,6 +42,9 @@ export default function TripModal({
   const end = draft.end_date || '';
   const badRange = !!(start && end && end < start);
   const length = badRange ? 0 : dayRange(start, end).length;
+  // "3,000" used to save as no budget at all.
+  const budgetError = amountError(draft.budget);
+  const cannotSave = badRange || !!budgetError;
 
   // Pushing the start past the end used to silently collapse the trip to one
   // day, so carry the end along instead.
@@ -51,7 +54,7 @@ export default function TripModal({
     onChange({ ...draft, ...patch });
   }
 
-  const save = useCallback(() => { if (!badRange) onSave(draft); }, [badRange, onSave, draft]);
+  const save = useCallback(() => { if (!cannotSave) onSave(draft); }, [cannotSave, onSave, draft]);
   const attemptClose = useCallback(() => {
     if (dirty) setConfirmDiscard(true); else onClose();
   }, [dirty, onClose]);
@@ -143,7 +146,10 @@ export default function TripModal({
               <label className="label" htmlFor="tb">Budget (optional)</label>
               <input id="tb" className="input mono" inputMode="decimal" value={draft.budget ?? ''}
                 placeholder="3000" onKeyDown={onEnter}
+                aria-invalid={budgetError ? 'true' : undefined}
+                aria-describedby={budgetError ? 'tb-err' : undefined}
                 onChange={(e) => set({ budget: e.target.value })} />
+              {budgetError ? <div className="err" id="tb-err">{budgetError}</div> : null}
             </div>
           </div>
         </div>
@@ -164,7 +170,7 @@ export default function TripModal({
               {active === 'details' || dirty ? <>
               <span className="kbd-hint">{saveKey} to save · Esc to close</span>
               <button className="btn" onClick={attemptClose}>Cancel</button>
-              <button className="btn primary" onClick={save} disabled={badRange}>
+              <button className="btn primary" onClick={save} disabled={cannotSave}>
                 {draft.id ? 'Save' : 'Create trip'}
               </button>
               </> : <button className="btn primary" onClick={attemptClose}>Done</button>}

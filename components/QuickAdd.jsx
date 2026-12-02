@@ -35,11 +35,26 @@ export default function QuickAdd({
   }, [suggestOpen]);
   const answerRef = useRef(null);
   const pending = useRef('');
+  /*
+   * Back in the box once it is usable again. After an add the box is still
+   * disabled while busy, and focusing a disabled input does nothing, so the
+   * cursor used to be lost after every entry.
+   */
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    if (inputRef.current) inputRef.current.focus();
+  }, [busy]);
 
   function reset() {
     setText(''); setQuestion(''); setAnswer(''); setError('');
     pending.current = '';
-    if (inputRef.current) inputRef.current.focus();
+    // The box itself says whether it is usable yet: `busy` here is the value
+    // from when submit began, not now.
+    const box = inputRef.current;
+    if (box && !box.disabled) box.focus();
+    else refocus.current = true;
   }
 
   async function submit(e, clarification) {

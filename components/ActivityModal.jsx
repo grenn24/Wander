@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Loader2, MapPin } from 'lucide-react';
-import { CATEGORIES, fmtDay } from '@/lib/util';
+import { CATEGORIES, amountError, fmtDay } from '@/lib/util';
 import { TRANSPORT, transportOf } from '@/lib/transport';
 import { searchPlaces } from '@/lib/geo';
 import TimezoneField from '@/components/TimezoneField';
@@ -82,7 +82,9 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
    * for no change at all. A new one needs a name before it is anything.
    */
   const stayError = draft.category === 'lodging' ? lodgingError(draft.details) : '';
-  const canSave = !stayError && (draft.id ? dirty : !!(draft.title || '').trim());
+  // "1,200" used to save as a cost of nothing.
+  const costError = amountError(draft.cost);
+  const canSave = !stayError && !costError && (draft.id ? dirty : !!(draft.title || '').trim());
   const outsideStay = hasStayDates(draft) && ['check_in_date', 'check_out_date']
     .some((key) => draft.details[key] && !days.includes(draft.details[key]));
   function save() {
@@ -369,7 +371,10 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
               <div className="field">
                 <label className="label" htmlFor="ax">Cost ({currency})</label>
                 <input id="ax" className="input mono" inputMode="decimal" value={draft.cost ?? ''}
+                  aria-invalid={costError ? 'true' : undefined}
+                  aria-describedby={costError ? 'ax-err' : undefined}
                   placeholder="0" onChange={(e) => set({ cost: e.target.value })} />
+                {costError ? <div className="err" id="ax-err">{costError}</div> : null}
               </div>
             </div>
 
@@ -504,7 +509,7 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
                 {dirty ? 'Cancel' : 'Close'}
               </button>
               <button className="btn primary" disabled={!canSave}
-                data-tip={stayError || (canSave ? undefined
+                data-tip={stayError || costError || (canSave ? undefined
                   : draft.id ? 'Nothing has changed yet' : 'Give it a name first')}
                 onClick={save}>
                 {draft.id ? 'Save' : 'Add activity'}
