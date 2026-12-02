@@ -25,7 +25,7 @@ import {
   readFavourites, setFavourite, withFavourite, noFavourites, favouritesMissing,
 } from '@/lib/favourites';
 import { addDays, fmtRange, money, todayISO, tripStatus, humanError } from '@/lib/util';
-import { tripHome } from '@/lib/icons';
+import { tripHome, tripOpen } from '@/lib/icons';
 import { readWithSessionRecovery } from '@/lib/sessionRecovery';
 import { keepTripCount, readTripCount } from '@/lib/tripMemory';
 
@@ -379,7 +379,7 @@ export default function TripsHome() {
        holding the left edge so the eye has a column to follow. */
     if (view === 'list') {
       return (
-        <Link key={t.id} href={tripHome(t.id)} className="triprow">
+        <Link key={t.id} href={tripOpen(t.id)} className="triprow">
           <PlacePhoto src={cover} category="other" icon={MapPin}
             size={52} rounded={16} alt="" />
           <span className="triprow-main">
@@ -419,7 +419,7 @@ export default function TripsHome() {
     }
 
     return (
-      <Link key={t.id} href={tripHome(t.id)} className="tripcard">
+      <Link key={t.id} href={tripOpen(t.id)} className="tripcard">
         <div className="tripcard-top">
           <span className={`statuspill is-${status}`}>{STATUS_LABEL[status]}</span>
           {shared}

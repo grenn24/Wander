@@ -2,7 +2,7 @@
 
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Plus, Printer, Settings, Binoculars } from 'lucide-react';
 import TripProvider, { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
@@ -13,6 +13,15 @@ import { CommandProvider, CommandTrigger } from '@/components/Command';
 import TodayButton from '@/components/TodayButton';
 import Tourist from '@/components/Tourist';
 import { TAB_ICONS, TRIP_HOME, TRIP_NAV, isTripTab, resolveTab } from '@/lib/icons';
+import { readTripTab, writeTripTab } from '@/lib/tripTab';
+
+// The tabs worth returning to. Settings is a dialog over the itinerary, not a
+// place to land.
+const REMEMBERED = TRIP_NAV.map((t) => t.id);
+
+function browserStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
 
 export default function TripLayout({ children, params }) {
   const { id } = use(params);
@@ -77,7 +86,22 @@ function TripChrome({ tripId, children }) {
 
   const segments = pathname.split('/').filter(Boolean);
   const last = segments[segments.length - 1];
-  const active = isTripTab(last) ? resolveTab(last) : TRIP_HOME;
+  // The bare /trips/<id> is only ever passed through on the way to a tab.
+  const atIndex = last === tripId;
+  const active = isTripTab(last) ? resolveTab(last) : atIndex ? null : TRIP_HOME;
+
+  // Opened without a tab: go back to the one this trip was last left on.
+  const router = useRouter();
+  useEffect(() => {
+    if (!atIndex) return;
+    const tab = readTripTab(browserStorage(), tripId, REMEMBERED) || TRIP_HOME;
+    router.replace(`/trips/${tripId}/${tab}`);
+  }, [atIndex, tripId, router]);
+
+  // And remember the tab now open for next time.
+  useEffect(() => {
+    if (active && REMEMBERED.includes(active)) writeTripTab(browserStorage(), tripId, active);
+  }, [active, tripId]);
 
   if (ready && notFound) {
     return (
@@ -102,7 +126,7 @@ function TripChrome({ tripId, children }) {
   // The Assistant has a prompt box of its own along the bottom, right where
   // the floating command pill would sit on top of it.
   return (
-    <CommandProvider floating={active !== 'map' && active !== 'assistant'}>
+    <CommandProvider floating={!!active && active !== 'map' && active !== 'assistant'}>
       {/*
         * The map is one tap away from every tab of a trip, and its script and
         * tiles come from Google. Opening those connections while the trip
