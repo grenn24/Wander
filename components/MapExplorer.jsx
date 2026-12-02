@@ -319,6 +319,7 @@ export default function MapExplorer({
               onPlaceFocus={(id) => { const t = byId.get(id); if (t) open(t); }}
               onPoiClick={poi}
               path={view.type === 'route' && route ? route.path : null}
+              pathStyle={route && route.way === 'WALK' ? 'walk' : null}
               here={view.type === 'route' && route ? route.here : null}
               streetView={street}
               onStreetView={(st) => {

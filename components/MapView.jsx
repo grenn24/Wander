@@ -344,6 +344,11 @@ export default function MapView({
    */
   const [trainHop, setTrainHop] = useState(null);
   const [shownTrain, setShownTrain] = useState({});
+  // A step of the open hop's train tapped in its list, lit on the map: { hop, id, leg }.
+  const [trainFocus, setTrainFocus] = useState(null);
+  // Closed and opened again, a hop's options start with nothing lit.
+  useEffect(() => { setTrainFocus(null); }, [trainHop]);
+  const focusNow = trainFocus && trainFocus.hop === trainHop ? trainFocus : null;
   const trainsOf = (key, legsFound) => {
     const leg = legsFound && legsFound.byKey[key];
     const way = leg && leg.options.find((o) => o.mode === 'TRANSIT' && o.trains);
@@ -376,6 +381,7 @@ export default function MapView({
         to={h.toTitle}
         shownId={shownTrain[trainHop] || way.trains[0].id}
         onShow={(id) => setShownTrain((v) => ({ ...v, [trainHop]: id }))}
+        focus={focusNow} onFocus={(id, at) => setTrainFocus(id ? { hop: trainHop, id, leg: at } : null)}
         savedId={(way.trains.find((o) => o.tags.includes('saved')) || {}).id || null}
         onUse={onTransitPick ? (id) => onTransitPick(h.toId || h.key, id ? { after: h.fromId, lines: id.split('>') } : null) : null}
         preferMissing={!!way.preferMissing}
@@ -451,7 +457,7 @@ export default function MapView({
   const dayShort = day === 'all' ? 'All days' : `Day ${days.indexOf(day) + 1}`;
 
   const linesFor = (list, legsFound, { trains = false } = {}) => hopLines(list, legsFound, {
-    open: trainHop, shown: shownTrain, trains, colourOf: (h) => dayColor(days.indexOf(h.day), days.length),
+    open: trainHop, shown: shownTrain, focus: focusNow, trains, colourOf: (h) => dayColor(days.indexOf(h.day), days.length),
   });
   const routeLines = useMemo(() => {
     if (showingPicks) return linesFor(pickHops, pickTravel, { trains: true });
@@ -462,7 +468,7 @@ export default function MapView({
     }
     return linesFor(hops, travel, { trains: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();
@@ -917,6 +923,7 @@ export default function MapView({
             routeLines={routeLines}
             onTrainShow={(id) => { if (trainHop) setShownTrain((v) => ({ ...v, [trainHop]: id })); }}
             onTrainOpen={(key) => setTrainHop(key)}
+            onTrainFocus={(id, at) => { if (trainHop) setTrainFocus(id ? { hop: trainHop, id, leg: at } : null); }}
             covered={covered}
             /* Framed on what you do there, not the flights there and back,
                whose pins sit at home. Picked stops and a hop's two ends are
@@ -951,6 +958,7 @@ export default function MapView({
             onPoiClick={openPoi}
             fitTo={fit}
             path={shown && placeMode === 'route' && route ? route.path : null}
+            pathStyle={route && route.way === 'WALK' ? 'walk' : null}
             here={shown && placeMode === 'route' && route ? route.here : null}
             hoverPlace={hovered}
             placeNames

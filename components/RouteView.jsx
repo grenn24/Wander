@@ -212,6 +212,10 @@ export default function RouteView({
     ? leg.options : null;
   const [shownTrain, setShownTrain] = useState(null);
   const shown = trains ? (trains.find((o) => o.id === shownTrain) || trains[0]) : null;
+  // A step of the shown train tapped in the list, lit on the map: { id, leg }.
+  const [trainFocus, setTrainFocus] = useState(null);
+  useEffect(() => { setTrainFocus(null); }, [mode]);
+  const focus = trainFocus && shown && trainFocus.id === shown.id ? trainFocus : null;
   const startLat = start ? start.lat : null;
   const startLng = start ? start.lng : null;
   const startTitle = start ? start.title : '';
@@ -243,9 +247,9 @@ export default function RouteView({
   const toName = to.title || title;
   const trainDrawn = useMemo(() => {
     if (!trains || !shown) return null;
-    const train = trainDrawing(trains, shown.id, { to: toName });
+    const train = trainDrawing(trains, shown.id, { to: toName, focus });
     return train && train.segments.length ? train : null;
-  }, [trains, shown, toName]);
+  }, [trains, shown, toName, focus]);
   const hopLines = useMemo(() => {
     if (trainDrawn) return [{ colour: '#8d8377', train: trainDrawn }];
     return start ? [] : null;
@@ -323,8 +327,10 @@ export default function RouteView({
             stopColour={(s) => catColor(s.category)}
             path={path}
             pathDrawn={!trainDrawn}
+            pathStyle={mode === 'WALK' ? 'walk' : null}
             routeLines={hopLines}
             onTrainShow={setShownTrain}
+            onTrainFocus={(id, at) => setTrainFocus(id ? { id, leg: at } : null)}
             here={mine}
             follow={follow}
             heading={heading}
@@ -364,6 +370,11 @@ export default function RouteView({
               note={plan ? (leg.source === 'model' ? 'Estimated from how often trains run' : 'Usual weekday trip around 10am')
                 : guessed ? `Leaving now from ${fallbackName || 'where you were'}` : 'Leaving now'}
               shownId={shown.id} onShow={setShownTrain} preferMissing={!!leg.preferMissing}
+              focus={focus} onFocus={(id, at) => {
+                setTrainFocus(id ? { id, leg: at } : null);
+                // On a phone, the list pulled up over the map is folded down so the lit leg can be seen.
+                if (id) setTrainsSize('some');
+              }}
               startClosed={narrow}
               savedId={plan ? (trains.find((o) => o.tags && o.tags.includes('saved')) || {}).id || null : null}
               onUse={plan ? onUse : null} />

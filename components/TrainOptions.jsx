@@ -24,6 +24,9 @@ import s from './TrainOptions.module.css';
  *   shownId        the option the map draws; onShow(id) when another is opened
  *   savedId        the option saved for this hop; onUse(id) saves one, onUse(null) removes it
  *   onLeg          (option, legIndex) when a train's step is tapped, for its departures
+ *   focus          { id, leg }: the step lit on the map, an option's id and the
+ *                  leg's index in its legs; onFocus(id, leg) when a train or a
+ *                  walk is tapped, onFocus(null) to light none
  *   onBack         back to what the panel replaced, labelled backLabel
  *   preferMissing  the saved route's lines do not run then
  *   startClosed    open with every card folded to its summary, where the
@@ -32,9 +35,10 @@ import s from './TrainOptions.module.css';
 export default function TrainOptions({
   options = [], mode = 'plan', title, sub, note, to = '',
   shownId = null, onShow, savedId = null, onUse, onLeg, onBack, backLabel = 'Back',
-  preferMissing = false, startClosed = false,
+  preferMissing = false, startClosed = false, focus = null, onFocus,
 }) {
-  const [open, setOpen] = useState(() => (startClosed ? null : shownId || (options[0] && options[0].id) || null));
+  // Folded on a phone, unless a step of it is lit: back from departures, that step is where you were.
+  const [open, setOpen] = useState(() => (startClosed && !focus ? null : shownId || (options[0] && options[0].id) || null));
   const [hover, setHover] = useState(null); // { id, piece }
   const [stopsOpen, setStopsOpen] = useState(() => new Set());
   // An option shown from elsewhere (clicked on the map) opens here too, once it changes.
@@ -55,11 +59,38 @@ export default function TrainOptions({
     onUse(id);
   }
   const longest = Math.max(1, ...options.map((o) => o.seconds));
+  // A leg lit from the map: its card opened, and its step brought into view in the list.
+  const listRef = useRef(null);
+  useEffect(() => {
+    if (focus && open !== focus.id) setOpen(focus.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+  useEffect(() => {
+    if (!focus || !listRef.current) return;
+    const step = listRef.current.querySelector('[data-lit]');
+    if (step) step.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [focus, open]);
 
   function toggle(o) {
     const next = open === o.id ? null : o.id;
     setOpen(next);
     if (next && onShow) onShow(next);
+    // Folded or swapped, its steps are gone from the list, so off the map too.
+    if (onFocus && focus) onFocus(null);
+  }
+  const litIn = (o, index) => !!focus && focus.id === o.id && focus.leg === index;
+  /*
+   * A step tapped: lit on the map, as Google Maps lights the step you tap,
+   * and tapped again, unlit. A train with a timetable also opens its
+   * departures, and stays lit while they are shown.
+   */
+  function tapStep(o, index, departures) {
+    if (departures) {
+      if (onFocus) onFocus(o.id, index);
+      departures();
+      return;
+    }
+    if (onFocus) onFocus(litIn(o, index) ? null : o.id, litIn(o, index) ? null : index);
   }
   function toggleStops(key) {
     setStopsOpen((was) => {
@@ -85,7 +116,7 @@ export default function TrainOptions({
         ) : null}
       </div>
 
-      <div className={s.list}>
+      <div className={s.list} ref={listRef}>
         {options.map((o) => {
           const isOpen = open === o.id;
           const estimate = o.source === 'model';
@@ -145,7 +176,9 @@ export default function TrainOptions({
                     {stepsOf(o, { to }).map((st, k) => {
                       if (st.kind === 'walk') {
                         return (
-                          <li key={k} className={s.step} data-kind="walk">
+                          <li key={k} className={s.step} data-kind="walk"
+                            data-lit={litIn(o, st.index) ? '' : undefined}
+                            {...(onFocus ? tappable(() => tapStep(o, st.index), litIn(o, st.index) ? 'Stop showing this walk on the map' : `Show this walk on the map: ${st.text}`, litIn(o, st.index)) : {})}>
                             <span className={s.rail}><WalkIcon /></span>
                             <span className={s.walkText}>
                               {st.exit ? <ExitBadge label={st.exit} /> : null}
@@ -166,7 +199,11 @@ export default function TrainOptions({
                         <RideStep key={k} option={o} index={st.index} leg={st.leg} mode={mode}
                           stopsShown={stopsOpen.has(`${o.id}:${st.index}`)}
                           onStops={() => toggleStops(`${o.id}:${st.index}`)}
-                          onLeg={onLeg && o.source === 'timetable' ? () => onLeg(o, st.index) : null} />
+                          lit={litIn(o, st.index)}
+                          departures={!!onLeg && o.source === 'timetable'}
+                          onTap={onFocus || (onLeg && o.source === 'timetable')
+                            ? () => tapStep(o, st.index, onLeg && o.source === 'timetable' ? () => onLeg(o, st.index) : null)
+                            : null} />
                       );
                     })}
                   </ol>
@@ -200,22 +237,33 @@ function minutesBefore(option) {
   return n;
 }
 
+// A step that acts when tapped, by keyboard as well; `pressed` where it toggles.
+function tappable(onTap, label, pressed) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'data-taps': '',
+    onClick: onTap,
+    onKeyDown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onTap(); } },
+    'aria-label': label,
+    ...(pressed !== undefined ? { 'aria-pressed': pressed } : {}),
+  };
+}
+
 /*
  * A train's step: where it is boarded, the line and who runs it, which way it
  * goes and how many stops (which open to name them), how often, and where to
- * get off. Tapped, it shows the line's departures, where there is a timetable.
+ * get off. Tapped, it is lit on the map, and shows the line's departures
+ * where there is a timetable.
  */
-function RideStep({ option, index, leg, mode, stopsShown, onStops, onLeg }) {
+function RideStep({ option, index, leg, mode, stopsShown, onStops, lit, departures, onTap }) {
   const count = leg.stops.length + 1;
-  const tap = onLeg ? {
-    role: 'button',
-    tabIndex: 0,
-    onClick: onLeg,
-    onKeyDown: (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onLeg(); } },
-    'aria-label': `${leg.line.name} from ${leg.from}: departures`,
-  } : {};
+  const tap = onTap
+    ? tappable(onTap, departures ? `${leg.line.name} from ${leg.from}: departures` : `Show the ${leg.line.name} on the map`,
+      departures ? undefined : lit)
+    : {};
   return (
-    <li className={s.step} data-kind="ride" data-taps={onLeg ? '' : undefined}
+    <li className={s.step} data-kind="ride" data-lit={lit ? '' : undefined}
       style={{ '--line': leg.line.colour || (leg.line.operator && leg.line.operator.colour) || 'var(--text-3)' }} {...tap}>
       <span className={s.rail}>
         <LineBadge line={leg.line} compact />

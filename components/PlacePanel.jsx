@@ -333,6 +333,8 @@ export function PlaceRoute({
   useEffect(() => {
     onRoute(start ? {
       path: path && path.length > 1 ? path : null,
+      // How it is drawn: a walk dotted, as Google Maps draws one.
+      way: mode,
       from: start,
       fromName: startName,
       here: from === 'here' ? mine : null,

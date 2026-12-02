@@ -83,8 +83,11 @@
 .walkText { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-size: var(--fs-sm); color: var(--text-2); }
 
 .step[data-kind="ride"] { padding: 4px 0; border-radius: 10px; }
-.step[data-taps] { cursor: pointer; }
+.step[data-taps] { cursor: pointer; border-radius: 10px; }
 .step[data-taps]:hover { background: var(--surface-2); }
+/* The step lit on the map: held as if pointed at, its track as heavy as its line there. */
+.step[data-lit] { background: var(--surface-2); }
+.step[data-lit] .track { width: 6px; }
 .step[data-taps]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ride { display: flex; flex-direction: column; gap: 2px; padding: 2px 6px 6px 0; min-width: 0; }
 .stationRow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

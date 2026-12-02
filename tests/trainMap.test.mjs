@@ -51,6 +51,25 @@ test('a walk out of an exit marks the exit, and its minutes beyond it', () => {
   assert.ok(near(walkMark.at, p((exit.lat + gyoen.lat) / 2, (exit.lng + gyoen.lng) / 2)), 'the minutes halfway from the exit');
 });
 
+test('a leg picked in the list is lit, the rest of the option faint', () => {
+  const d = trainDrawing([one, two], 'Marunouchi Line', { focus: { id: 'Marunouchi Line', leg: 2 } });
+  assert.deepEqual(d.segments.map((s) => [s.leg, !!s.lit, !!s.dim]), [[0, false, true], [2, true, false], [3, false, true]]);
+  assert.deepEqual(d.marks.filter((m) => !m.dim).map((m) => m.kind), ['board', 'station'], 'its badge and the station it ends at');
+  assert.equal(d.focus.leg, 2);
+  assert.equal(d.focus.path.length, 3, 'framed on its own line');
+  const walk = trainDrawing([one], one.id, { focus: { id: one.id, leg: 3 } });
+  assert.deepEqual(walk.marks.filter((m) => !m.dim).map((m) => m.kind), ['walk', 'exit'], 'a walk lights its minutes and exit');
+});
+
+test('a leg of another option, or one with nothing to draw, lights nothing', () => {
+  for (const focus of [{ id: 'Chuo Rapid Line', leg: 1 }, { id: 'Marunouchi Line', leg: 1 }, null]) {
+    const d = trainDrawing([one, two], 'Marunouchi Line', { focus });
+    assert.equal(d.focus, null);
+    assert.ok(d.segments.every((s) => !s.lit && !s.dim));
+    assert.ok(d.marks.every((m) => !m.dim));
+  }
+});
+
 test('an option not among them shows the first; no options, nothing', () => {
   assert.equal(trainDrawing([one, two], 'gone').shownId, 'Marunouchi Line');
   assert.equal(trainDrawing([], 'x'), null);
@@ -79,6 +98,8 @@ test('the trip map: a train hop says what it rides and opens; an open hop is dra
   assert.equal(focused.length, 1, 'the open hop alone');
   assert.equal(focused[0].train.shownId, 'Chuo Rapid Line');
   assert.deepEqual(focused[0].train.faint, [], 'and no other options under it');
+  const lit = hopLines(hops, legs, { trains: true, open: 'a', shown: { a: 'Marunouchi Line' }, focus: { id: 'Marunouchi Line', leg: 2 }, colourOf });
+  assert.equal(lit[0].train.focus.leg, 2, 'a leg picked in its list is lit');
 
   const picked = hopLines(hops, legs, { open: 'a', colourOf });
   assert.equal(picked.length, 2, 'picked stops: every hop, as drawn');

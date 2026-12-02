@@ -188,6 +188,9 @@ function GoogleMapCanvas({
   // Whether `path` is drawn, or only framed: off where the same route is
   // drawn another way, a train line by line in routeLines.
   pathDrawn = true,
+  // How a drawn route looks: 'walk' a line of dots, as Google Maps draws a
+  // walk; anything else a solid line, outlined so it holds on any map.
+  pathStyle = null,
   // What a drawn route is framed with besides its own line: [{ lat, lng }].
   // Without it, every stop on the map, which suits a map of a few.
   pathFrame = null,
@@ -230,6 +233,9 @@ function GoogleMapCanvas({
   onTrainShow,
   // A hop's train clicked on the map: open its train options (the hop's key).
   onTrainOpen,
+  // A leg of the train shown clicked on the map: (optionId, legIndex) to light
+  // it, (null) to let the lit one go, as tapping its step in the list does.
+  onTrainFocus,
   /*
    * How far the controls laid over the map reach in from each edge, asked at
    * the moment of a fit: () => ({ top, right, bottom, left }) in pixels. The
@@ -299,7 +305,9 @@ function GoogleMapCanvas({
   // A hop's train options: the marks along the shown one, and the tooltip under the pointer.
   const trainMarks = useRef([]);
   const [trainTip, setTrainTip] = useState(null); // { x, y, tip }
-  const route = useRef(null);
+  // The train's leg last lit from its list ('option:leg'), to frame it once when it changes.
+  const litLeg = useRef(null);
+  const route = useRef([]);
   const mine = useRef(null);
   const info = useRef(null);
   // Which marker the open callout belongs to, so a click can tell "dismiss
@@ -332,10 +340,10 @@ function GoogleMapCanvas({
   // Latest props, so drawing never closes over a stale render.
   const latest = useRef(null);
   latest.current = {
-    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathFrame, here,
+    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, fitPlaces, frameStop,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop,
     cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel,
   };
 
@@ -462,7 +470,7 @@ function GoogleMapCanvas({
       clusterMarks.current.forEach((mark) => { mark.map = null; });
       placeMarks.current.forEach((mark) => { mark.map = null; });
       lines.current.forEach((line) => line.setMap(null));
-      if (route.current) route.current.setMap(null);
+      route.current.forEach((line) => line.setMap(null));
       if (mine.current) mine.current.map = null;
       if (mapRef.current) window.google.maps.event.clearInstanceListeners(mapRef.current);
       mapRef.current = null;
@@ -514,7 +522,7 @@ function GoogleMapCanvas({
   useEffect(() => {
     if (ready) drawPath();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, path, pathDrawn]);
+  }, [ready, path, pathDrawn, pathStyle]);
 
   useEffect(() => {
     if (ready) drawHere();
@@ -754,22 +762,39 @@ function GoogleMapCanvas({
     });
   }
 
-  /** The route itself: solid, heavy, and fitted to on arrival. */
+  /*
+   * The route itself, fitted to on arrival. One route alone on the map, so it
+   * is drawn in a blue nothing else on the map wears — not the green of the
+   * transport pins — and outlined in white, which holds on the dark map and
+   * the satellite alike: a walk as a line of dots, a drive as a solid line.
+   */
   function drawPath() {
     const L = libs.current;
     const map = mapRef.current;
-    if (route.current) { route.current.setMap(null); route.current = null; }
+    route.current.forEach((line) => line.setMap(null));
+    route.current = [];
     const pts = latest.current.path;
     if (!pts || pts.length < 2) return;
 
     if (latest.current.pathDrawn !== false) {
-      route.current = new L.Polyline({
-        path: pts,
-        strokeColor: catColor('transport'),
-        strokeOpacity: 0.95,
-        strokeWeight: 5,
-        map,
-      });
+      const g = window.google && window.google.maps;
+      if (latest.current.pathStyle === 'walk' && g) {
+        route.current.push(new L.Polyline({
+          path: pts, map, strokeOpacity: 0, strokeWeight: 8,
+          icons: [{
+            icon: {
+              path: g.SymbolPath.CIRCLE, fillColor: ROUTE_BLUE, fillOpacity: 1,
+              strokeColor: '#ffffff', strokeOpacity: 0.95, strokeWeight: 1.5, scale: 3.4,
+            },
+            offset: '0', repeat: '12px',
+          }],
+        }));
+      } else {
+        route.current.push(
+          new L.Polyline({ path: pts, map, strokeColor: '#ffffff', strokeOpacity: 0.95, strokeWeight: 9, clickable: false }),
+          new L.Polyline({ path: pts, map, strokeColor: ROUTE_BLUE, strokeOpacity: 1, strokeWeight: 5, clickable: false }),
+        );
+      }
     }
 
     // Same rule as the stops: a redrawn line is not a reason to pull the view
@@ -983,6 +1008,7 @@ function GoogleMapCanvas({
       map,
     });
     const hops = latest.current.routeLines;
+    if (!(hops && hops.some((h) => h.train))) litLeg.current = null;
     if (hops) {
       hops.forEach((h) => {
         if (h.train) { drawTrain(h.train); return; }
@@ -1018,30 +1044,36 @@ function GoogleMapCanvas({
    * its line's colour and each walk dotted; the others faint underneath,
    * brightening under the pointer and shown when clicked; and the marks along
    * the way. Every piece says what it is when pointed at.
+   *
+   * A leg tapped in the list (train.focus) is lit as Google Maps lights a
+   * step: heavier, outlined in white, over everything else, which goes faint;
+   * and the view goes to it, and back to the whole way when it is let go.
    */
-  // A line's tooltip follows the pointer along it, and the line can change while pointed at.
-  function hoverTip(line, tip, on, off) {
+  // A line's tooltip follows the pointer along it, and the line can change while pointed at;
+  // `hit` is what the pointer is on, where that is wider than the line drawn.
+  function hoverTip(line, tip, on, off, hit = line) {
     const tipAt = (event) => {
       const box = elRef.current && elRef.current.getBoundingClientRect();
       const dom = event && event.domEvent;
       if (!box || !dom || dom.clientX == null) return;
       setTrainTip({ x: dom.clientX - box.left, y: dom.clientY - box.top, tip });
     };
-    line.addListener('mouseover', (e) => { if (on) line.setOptions(on); tipAt(e); });
-    line.addListener('mousemove', tipAt);
-    line.addListener('mouseout', () => { if (off) line.setOptions(off); setTrainTip(null); });
+    hit.addListener('mouseover', (e) => { if (on) line.setOptions(on); tipAt(e); });
+    hit.addListener('mousemove', tipAt);
+    hit.addListener('mouseout', () => { if (off) line.setOptions(off); setTrainTip(null); });
   }
 
   function drawTrain(train) {
     const L = libs.current;
     const map = mapRef.current;
     const g = window.google && window.google.maps;
+    const faintOpacity = train.focus ? 0.2 : 0.45;
     train.faint.forEach((f) => {
       const line = new L.Polyline({
         path: f.path, map, zIndex: 1, clickable: true,
-        strokeColor: '#8d8377', strokeOpacity: 0.45, strokeWeight: 5,
+        strokeColor: '#8d8377', strokeOpacity: faintOpacity, strokeWeight: 5,
       });
-      hoverTip(line, f.tip, { strokeOpacity: 0.9 }, { strokeOpacity: 0.45 });
+      hoverTip(line, f.tip, { strokeOpacity: 0.9 }, { strokeOpacity: faintOpacity });
       line.addListener('click', () => {
         setTrainTip(null);
         if (latest.current.onTrainShow) latest.current.onTrainShow(f.id);
@@ -1049,26 +1081,69 @@ function GoogleMapCanvas({
       lines.current.push(line);
     });
     train.segments.forEach((sg) => {
+      const opacity = sg.dim ? 0.35 : 1;
+      if (sg.lit && sg.kind === 'ride') {
+        lines.current.push(new L.Polyline({
+          path: sg.path, map, zIndex: 6, clickable: false, strokeColor: '#ffffff', strokeOpacity: 0.95, strokeWeight: 12,
+        }));
+      }
       const line = sg.kind === 'ride'
-        ? new L.Polyline({ path: sg.path, map, zIndex: 3, strokeColor: sg.colour, strokeOpacity: 1, strokeWeight: 6 })
+        ? new L.Polyline({
+          path: sg.path, map, zIndex: sg.lit ? 7 : 3, strokeColor: sg.colour, strokeOpacity: opacity, strokeWeight: sg.lit ? 8 : 6,
+        })
         : new L.Polyline({
-          path: sg.path, map, zIndex: 2, strokeColor: sg.colour, strokeOpacity: 0, strokeWeight: 6,
+          path: sg.path, map, zIndex: sg.lit ? 7 : 2, strokeColor: sg.colour, strokeOpacity: 0, strokeWeight: 6,
           icons: [{
-            icon: { path: g ? g.SymbolPath.CIRCLE : 'M 0,-1 0,1', fillColor: sg.colour, fillOpacity: 1, strokeOpacity: 0, scale: 2.4 },
-            offset: '0', repeat: '9px',
+            icon: {
+              path: g ? g.SymbolPath.CIRCLE : 'M 0,-1 0,1', fillColor: sg.colour, fillOpacity: opacity,
+              strokeColor: '#ffffff', strokeOpacity: sg.lit ? 0.95 : 0, strokeWeight: 1.5, scale: sg.lit ? 3.2 : 2.4,
+            },
+            offset: '0', repeat: sg.lit ? '11px' : '9px',
           }],
         });
-      hoverTip(line, sg.tip);
+      /*
+       * A dimmed leg brightens under the pointer, and any leg clicked is lit
+       * (the lit one let go), so the map changes legs as well as the list.
+       * Pointed at and clicked through a wider, unseen line over it: a line a
+       * few pixels wide is a hard thing to hit, faint, or with a finger.
+       */
+      const hit = new L.Polyline({ path: sg.path, map, zIndex: 8, strokeColor: '#000000', strokeOpacity: 0.01, strokeWeight: 22 });
+      lines.current.push(hit);
+      if (sg.dim && sg.kind === 'ride') hoverTip(line, sg.tip, { strokeOpacity: 0.8 }, { strokeOpacity: opacity }, hit);
+      else hoverTip(line, sg.tip, null, null, hit);
+      hit.addListener('click', () => {
+        setTrainTip(null);
+        const pick = latest.current.onTrainFocus;
+        if (pick) pick(sg.lit ? null : train.shownId, sg.lit ? null : sg.leg);
+      });
       lines.current.push(line);
     });
     train.marks.forEach((mk) => {
+      const content = trainMark(mk);
+      if (mk.dim) content.style.opacity = '0.4';
       const mark = new L.AdvancedMarkerElement({
-        map, position: mk.at, content: trainMark(mk), zIndex: mk.kind === 'station' ? 4 : 5,
+        map, position: mk.at, content, zIndex: (mk.kind === 'station' ? 4 : 5) + (train.focus && !mk.dim ? 2 : 0),
       });
       mark.__kind = mk.kind;
       trainMarks.current.push(mark);
     });
+    frameLit(train);
     soon(untangle);
+  }
+
+  // The view to a leg when it is lit, and back to the whole way when it is let go; not on any other redraw.
+  function frameLit(train) {
+    const key = train.focus ? `${train.shownId}:${train.focus.leg}` : null;
+    const was = litLeg.current;
+    litLeg.current = key;
+    if (key === was || latest.current.follow) return;
+    const L = libs.current;
+    const bounds = new L.LatLngBounds();
+    if (key) train.focus.path.forEach((p) => bounds.extend(p));
+    else if (was) train.segments.forEach((sg) => sg.path.forEach((p) => bounds.extend(p)));
+    else return;
+    // A stop or two along a line is a few hundred metres: framed with the streets around it.
+    frame(bounds, 16);
   }
 
   /*
@@ -1315,6 +1390,9 @@ const FOOTPRINTS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" 
   + '<path d="M20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0Z"/></svg>';
 
 // After the next layout, when markers just added have their places on screen.
+// A route alone on the map: Google Maps' own blue, which no pin here wears.
+const ROUTE_BLUE = '#3b82f6';
+
 const soon = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
 
 /** The compass bearing from one point to another, for Street View to face it. */
