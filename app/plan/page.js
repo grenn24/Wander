@@ -807,7 +807,7 @@ function Planner() {
                 : <Sparkles size={18} />}
             </span>
             <div className="planhead-copy">
-              <h2 style={{ fontSize: 18 }}>
+              <h2 style={{ fontSize: 'var(--fs-lg)' }}>
                 {phase === 'error'
                   ? (unreadable
                     ? `I could not read ${shots.length === 1 ? 'that picture' : 'those pictures'}`

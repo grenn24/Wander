@@ -11,6 +11,7 @@ import { mergeAgentHistory } from '@/lib/agentHistory';
 import { removeDownload } from '@/public/offline-store';
 import { moveStay } from '@/lib/lodging';
 import { activityRow } from '@/lib/entryShape';
+import { activityCopy } from '@/lib/tripCopy';
 import { arrivalQueries, arrivalPins } from '@/lib/geo';
 import { authHeader } from '@/lib/supabase';
 
@@ -228,9 +229,9 @@ export default function TripProvider({ tripId, children }) {
 
   const duplicateActivity = useCallback(async (act) => {
     if (!supabase) return null;
-    const { id, created_at: _c, updated_at: _u, ...rest } = act;
+    // Not its calendar event: two rows on one Google event write over each other on the next push.
     const { data, error } = await supabase.from('activities')
-      .insert({ ...rest, sort_order: nextSortOrder(activities, act.day) }).select().single();
+      .insert({ ...activityCopy(act), sort_order: nextSortOrder(activities, act.day) }).select().single();
     if (error) { fail(error); return null; }
     if (data) setActivities((prev) => [...prev, data].sort(sortActs));
     return data;

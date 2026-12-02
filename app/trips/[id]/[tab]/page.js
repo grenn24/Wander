@@ -30,7 +30,7 @@ const TripModal = dynamic(() => retryImport(() => import('@/components/TripModal
 const TripCoverDialog = dynamic(() => retryImport(() => import('@/components/TripCoverDialog')));
 import useKept from '@/components/useKept';
 import { retryImport } from '@/lib/chunkRetry';
-import { todayISO } from '@/lib/util';
+import { tripPayload } from '@/lib/tripCopy';
 import { placeDetails } from '@/lib/geo';
 
 export default function TripTabPage({ params }) {
@@ -128,19 +128,7 @@ export default function TripTabPage({ params }) {
 
   async function saveTrip(d) {
     if (!supabase) return;
-    const start = d.start_date || todayISO();
-    const end = d.end_date && d.end_date >= start ? d.end_date : start;
-    const payload = {
-      name: (d.name || '').trim() || 'Untitled trip',
-      destination: d.destination || '',
-      start_date: start,
-      end_date: end,
-      currency: d.currency || 'SGD',
-      timezone: d.timezone || null,
-      budget: d.budget === '' || d.budget == null ? null : Number(d.budget),
-      updated_at: new Date().toISOString(),
-    };
-    if (await updateTrip(payload)) {
+    if (await updateTrip(tripPayload(d))) {
       closeTripEditor();
       pushToast('Trip updated.');
     }

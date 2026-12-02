@@ -524,9 +524,9 @@ export default function Itinerary({
       <h2>{trip.name}</h2>
       <div className="small muted trip-facts">
         {trip.destination ? <span>{trip.destination}</span> : null}
-        <span>{days.length} days</span>
+        <span>{days.length} day{days.length === 1 ? '' : 's'}</span>
         <span>{planned} planned</span>
-        <span>{activities.length} activities</span>
+        <span>{activities.length} {activities.length === 1 ? 'activity' : 'activities'}</span>
         {total > 0 ? <span>{money(total, trip.currency)}</span> : null}
       </div>
     </div>
@@ -855,7 +855,11 @@ export default function Itinerary({
               <div className={`act${flash === String(a.id) ? ' is-found' : ''}`} key={a._entryId || a.id}
                 id={`act-${a._entryId || a.id}`}
                 role="button" tabIndex={0} onClick={() => onEdit(a._source || a)}
-                onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === 'Enter') onEdit(a._source || a); }}>
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault(); onEdit(a._source || a);
+                  }
+                }}>
                 <div className="act-when"><span className="act-t mono">{fmtDayTiny(a.day)}</span></div>
                 <div className="act-body">
                   <div className="act-title">{a.title}</div>
