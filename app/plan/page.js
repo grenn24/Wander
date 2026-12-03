@@ -882,7 +882,7 @@ function Planner() {
                     {q.id === 'origin' ? (
                       <p className="tiny dim planq-hint">
                         For the flights there and back. Wander keeps it as your home for
-                        later trips; change it in Account.
+                        later trips; change it in Settings.
                       </p>
                     ) : null}
                   </fieldset>

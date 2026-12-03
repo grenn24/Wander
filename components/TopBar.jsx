@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Sun, Moon, SunMoon, ChevronDown, LogOut, House, UserRound, LayoutGrid,
+  Sun, Moon, SunMoon, ChevronDown, LogOut, House, UserCog, LayoutGrid,
 } from 'lucide-react';
 import { useApp, useTheme } from '@/components/AppProvider';
 import BrandMark from '@/components/BrandMark';
@@ -111,11 +111,12 @@ export default function TopBar({ children, online = [], menu = [], tools = null 
             <LayoutGrid size={15} /> My trips
           </Link>
 
-          {/* Things about the person rather than the trip: the calendar
-              connection today, and whatever else turns out to belong to an
-              account rather than a plan. */}
+          {/* Settings that belong to the person rather than to any one trip:
+              home airport, calendar, password. Inside a trip the gear beside
+              this menu is that trip's own settings, so this one wears the
+              person-with-a-gear rather than a second plain gear. */}
           <Link href="/account" role="menuitem" onClick={() => setOpen(false)}>
-            <UserRound size={15} /> Account
+            <UserCog size={15} /> Settings
           </Link>
 
           {/* The front of the site, which is otherwise unreachable once you

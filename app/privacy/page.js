@@ -161,7 +161,7 @@ export default function Privacy() {
         </li>
         <li><b>A place on your globe</b> — select it on the globe and remove it.
         </li>
-        <li><b>The calendar connection</b> — Account → Disconnect. The stored permission is
+        <li><b>The calendar connection</b> — Settings → Disconnect. The stored permission is
           deleted and revoked at Google straight away. Events already written to your calendar
           stay unless you remove them, which the trip&rsquo;s Calendar panel will do for you.
         </li>

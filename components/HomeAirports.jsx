@@ -7,7 +7,7 @@ import { authHeader } from '@/lib/supabase';
 import { cleanHome, homeOf } from '@/lib/home';
 
 /**
- * Where trips start, on the Account page.
+ * Where trips start, on the Settings page (app/account).
  *
  * The planner adds the flights there and home from it (app/api/flights), and
  * asks for it the first time it is missing; this is where it is seen and

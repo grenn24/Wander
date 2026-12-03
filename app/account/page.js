@@ -16,6 +16,10 @@ import AccountPassword from '@/components/AccountPassword';
  * filed under whichever trip they happened to be looking at. A calendar
  * connection is the clearest case — granted once, for good, and nothing to do
  * with the trip that was on screen when it was asked for.
+ *
+ * Called Settings wherever people see it (the menu, this heading), the
+ * general ones as against a trip's own; the route stays /account because
+ * password-reset links already land here.
  */
 function Account() {
   const { user, displayName, signOut } = useApp();
@@ -26,13 +30,13 @@ function Account() {
         <Link href="/trips" className="crumb-back" data-tip="All trips" aria-label="All trips">
           <ChevronLeft size={16} />
         </Link>
-        <span className="crumb">Account</span>
+        <span className="crumb">Settings</span>
       </TopBar>
 
       <main className="main main-plain">
         <div className="wrap">
           <div className="page-head">
-            <h2>Account</h2>
+            <h2>Settings</h2>
             <div className="small muted">
               {displayName}{user && user.email ? ` · ${user.email}` : ''}
             </div>

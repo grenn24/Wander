@@ -44,8 +44,8 @@ export default function GuidesBar() {
       {name ? <HomeNav active="guides" /> : null}
       <div className="grow" />
       {name === null ? null : name ? (
-        <Link href="/account" className="btn ghost sm who" data-tip="Account"
-          aria-label={`Account — ${name}`}>
+        <Link href="/account" className="btn ghost sm who" data-tip="Settings"
+          aria-label={`Settings — ${name}`}>
           <span className="who-mark" aria-hidden="true">{initials(name)}</span>
           <span className="who-full">{name}</span>
         </Link>
