@@ -24,7 +24,7 @@ export default function LegalPage({ title, updated, children }) {
       <main className="main main-plain">
         <article className="legal">
           <h1>{title}</h1>
-          <p className="legal-date">Last updated {updated}</p>
+          {updated ? <p className="legal-date">Last updated {updated}</p> : null}
           {children}
         </article>
       </main>

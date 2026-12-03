@@ -473,6 +473,14 @@ grant select, insert on public.trip_agent_messages to authenticated;
 -- A chat is one person's own; deleting it means deleting it.
 grant select, insert, update, delete on public.trip_chats to authenticated;
 grant select, insert, update, delete on public.plan_drafts to authenticated;
+-- The server's own reach (the service role), granted outright because newer
+-- projects no longer hand it new tables. Deleting an account (app/api/account)
+-- hands the person's shared trips on first and revokes their calendar token;
+-- the calendar routes keep that token. See
+-- migrations/20261203090000_account_deletion_grants.sql.
+grant select, update on public.trips to service_role;
+grant select, update on public.trip_members to service_role;
+grant select, insert, update, delete on public.google_tokens to service_role;
 
 -- --------------------------------------------------------------- row-level ---
 alter table public.trips         enable row level security;

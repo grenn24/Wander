@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { KeyRound, Check, Loader2, TriangleAlert } from 'lucide-react';
+import { Check, Loader2, TriangleAlert } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
+import { SettingRow } from '@/components/SettingRow';
 import {
   MIN_PASSWORD, isResetReturn, passwordProblem, passwordFault, hasPassword,
 } from '@/lib/passwordReset';
@@ -69,47 +70,52 @@ export default function AccountPassword() {
     }
   }
 
-  return (
-    <section className="card tset" ref={card} aria-labelledby="account-password">
-      <h3 className="tset-h" id="account-password"><KeyRound size={15} aria-hidden="true" /> Password</h3>
-      <p className="tset-hint">
-        {reset ? 'Choose a new password to finish resetting it. You are already signed in.'
-          : had ? 'Sign in with your email and this password on any device.'
-            : 'You sign in with Google. A password lets you sign in with your email as well.'}
-      </p>
-
-      {!open ? (
-        <button className="btn" type="button" onClick={() => { setEditing(true); setError(''); }}>
-          {had ? 'Change password' : 'Set a password'}
+  const form = open ? (
+    <form onSubmit={save} aria-labelledby="account-password">
+      {/* For password managers: the account this password belongs to. */}
+      <input type="email" autoComplete="username" value={(user && user.email) || ''} readOnly hidden />
+      <div className="field">
+        <label className="label" htmlFor="pw-new">New password</label>
+        <input id="pw-new" ref={first} className="input" type="password" value={password}
+          autoComplete="new-password" placeholder={`At least ${MIN_PASSWORD} characters`}
+          onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+      </div>
+      <div className="field">
+        <label className="label" htmlFor="pw-again">Type it again</label>
+        <input id="pw-again" className="input" type="password" value={again}
+          autoComplete="new-password"
+          onChange={(e) => { setAgain(e.target.value); setError(''); }} />
+      </div>
+      <div className="chiprow">
+        <button className="btn primary" type="submit" disabled={busy || !password || !again}>
+          {busy ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Save password
         </button>
-      ) : (
-        <form onSubmit={save}>
-          {/* For password managers: the account this password belongs to. */}
-          <input type="email" autoComplete="username" value={(user && user.email) || ''} readOnly hidden />
-          <div className="field">
-            <label className="label" htmlFor="pw-new">New password</label>
-            <input id="pw-new" ref={first} className="input" type="password" value={password}
-              autoComplete="new-password" placeholder={`At least ${MIN_PASSWORD} characters`}
-              onChange={(e) => { setPassword(e.target.value); setError(''); }} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="pw-again">Type it again</label>
-            <input id="pw-again" className="input" type="password" value={again}
-              autoComplete="new-password"
-              onChange={(e) => { setAgain(e.target.value); setError(''); }} />
-          </div>
-          <div className="chiprow">
-            <button className="btn primary" type="submit" disabled={busy || !password || !again}>
-              {busy ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Save password
-            </button>
-            <button className="btn ghost" type="button" disabled={busy} onClick={close}>
-              {reset ? 'Not now' : 'Cancel'}
-            </button>
-          </div>
-        </form>
-      )}
+        <button className="btn ghost" type="button" disabled={busy} onClick={close}>
+          {reset ? 'Not now' : 'Cancel'}
+        </button>
+      </div>
+    </form>
+  ) : null;
 
-      {error ? <p className="err" role="alert" style={{ marginTop: 12 }}><TriangleAlert size={14} /> {error}</p> : null}
-    </section>
+  return (
+    <SettingRow
+      rowRef={card} nameId="account-password" name="Password"
+      sub={reset ? 'Choose a new password to finish resetting it. You are already signed in.'
+        : had ? 'Sign in with your email and this password on any device.'
+          : 'You sign in with Google. A password lets you sign in with your email as well.'}
+      more={form || error ? (
+        <>
+          {form}
+          {error ? <p className="err" role="alert" style={form ? { marginTop: 12 } : null}><TriangleAlert size={14} /> {error}</p> : null}
+        </>
+      ) : null}
+    >
+      {!open ? (
+        <button className="btn sm" type="button" aria-label={had ? 'Change password' : undefined}
+          onClick={() => { setEditing(true); setError(''); }}>
+          {had ? 'Change' : 'Set a password'}
+        </button>
+      ) : null}
+    </SettingRow>
   );
 }

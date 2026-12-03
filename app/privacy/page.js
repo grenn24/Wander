@@ -11,7 +11,7 @@ const CONTACT = 'REPLACE_WITH_YOUR_CONTACT_EMAIL';
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="14 September 2026">
+    <LegalPage title="Privacy Policy" updated="3 December 2026">
       <p>
         Wander is a travel itinerary planner. This policy describes what it stores, what it
         sends elsewhere, and how to have it deleted. It is written to be read rather than
@@ -23,7 +23,9 @@ export default function Privacy() {
         <li>
           <b>Your account.</b> The email address you sign in with, and a display name. If you
           sign in with Google, the email address and name Google gives us. Passwords are
-          handled by our authentication provider and are never visible to us.
+          handled by our authentication provider and are never visible to us. If you set them
+          in Settings, the town and airports your trips start from and the currency new trips
+          start in.
         </li>
         <li>
           <b>Your trips.</b> Everything you put in them: trip names, destinations, dates,
@@ -138,6 +140,10 @@ export default function Privacy() {
           connected. It does not receive your email address or your account.
         </li>
         <li>
+          <b>SerpApi</b> — looks up flights on Google Flights when the planner adds them to a
+          trip. It receives the airports and dates, not who you are.
+        </li>
+        <li>
           <b>Google Maps Platform</b> — draws maps, searches for places, supplies place photos,
           ratings and reviews, and works out routes. It receives the place names you search
           for and the coordinates being shown.
@@ -156,17 +162,25 @@ export default function Privacy() {
 
       <h2>Deleting things</h2>
       <ul>
-        <li><b>An activity or a trip</b> — delete it in the app; it goes immediately, along with
-          everything in it.
+        <li><b>An activity</b> — delete it in the app; it goes immediately.
+        </li>
+        <li><b>A trip</b> — delete it in Trip settings. It disappears for everyone on it at
+          once. What was in it is kept, out of sight, until its owner deletes their account,
+          when it is erased for good.
         </li>
         <li><b>A place on your globe</b> — select it on the globe and remove it.
         </li>
         <li><b>The calendar connection</b> — Settings → Disconnect. The stored permission is
-          deleted and revoked at Google straight away. Events already written to your calendar
-          stay unless you remove them, which the trip&rsquo;s Calendar panel will do for you.
+          deleted and revoked at Google straight away. Events Wander already wrote to your
+          calendar stay there until you delete them in Google Calendar.
         </li>
-        <li><b>Your whole account</b> — email <a href={`mailto:${CONTACT}`}>{CONTACT}</a> from
-          the address you signed up with. Everything is deleted within 30 days.
+        <li><b>Your whole account</b> — Settings → Delete account. It happens at once. Trips
+          only you are on are erased with everything in them, along with your saved places,
+          favourites, Assistant chats and the calendar connection, which is also revoked at
+          Google. A trip you share stays with the people on it: whoever joined it first becomes
+          its owner, and what you added to it stays part of the trip. Signing out as it
+          finishes clears that browser&rsquo;s offline copies; a copy downloaded on another
+          device stays there until that browser&rsquo;s data is cleared.
         </li>
       </ul>
 
@@ -181,7 +195,7 @@ export default function Privacy() {
 
       <h2>Contact</h2>
       <p>
-        Questions, or a deletion request: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
+        Questions about this policy or your data: <a href={`mailto:${CONTACT}`}>{CONTACT}</a>.
       </p>
     </LegalPage>
   );

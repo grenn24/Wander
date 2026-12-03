@@ -5,10 +5,13 @@ import { X } from 'lucide-react';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 
+// `confirmDisabled` holds the confirm button (and its keyboard shortcut) back,
+// for a confirmation that first asks for something to be typed.
 export default function ConfirmModal({
   title, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel', onConfirm, onClose, leaving = false,
+  confirmDisabled = false,
 }) {
-  const confirm = useCallback(() => onConfirm(), [onConfirm]);
+  const confirm = useCallback(() => { if (!confirmDisabled) onConfirm(); }, [onConfirm, confirmDisabled]);
   useModalChrome({ onEscape: onClose, onSubmit: confirm });
   const box = useRef(null);
   // On a phone it is a sheet: pulling it down is the same as saying no.
@@ -27,7 +30,8 @@ export default function ConfirmModal({
         <div className="modal-body confirm-copy">{children}</div>
         <div className="modal-foot">
           <button className="btn" type="button" onClick={onClose} autoFocus>{cancelLabel}</button>
-          <button className="btn danger-solid" type="button" onClick={confirm}>{confirmLabel}</button>
+          <button className="btn danger-solid" type="button" onClick={confirm}
+            disabled={confirmDisabled}>{confirmLabel}</button>
         </div>
       </div>
     </div>

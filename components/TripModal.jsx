@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useId, useRef, useState } from 'react';
-import { X, SlidersHorizontal, Users, Download, CalendarDays } from 'lucide-react';
+import { X, SlidersHorizontal, Users, Download } from 'lucide-react';
 import { CURRENCIES, amountError, dayRange } from '@/lib/util';
 import TimezoneField from '@/components/TimezoneField';
 import Select from '@/components/Select';
@@ -10,7 +10,7 @@ import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import { useShortcut } from '@/lib/modKey';
 
-const TAB_ICONS = { details: SlidersHorizontal, people: Users, offline: Download, calendar: CalendarDays };
+const TAB_ICONS = { details: SlidersHorizontal, people: Users, offline: Download };
 
 export default function TripModal({
   draft, onChange, onSave, onClose, onCover, sections = [], initialSection = 'details', leaving = false,
@@ -25,6 +25,10 @@ export default function TripModal({
   const dirty = JSON.stringify(draft) !== pristine.current;
 
   const set = (patch) => onChange({ ...draft, ...patch });
+  // Inside a trip, with its tabs, this is the trip's settings — the gear beside
+  // the account menu, whose own Settings are the person's. From a row on the
+  // trips list it is only the details, as that menu says.
+  const title = !draft.id ? 'New trip' : sections.length ? 'Trip settings' : 'Edit details';
 
   /*
    * The cover saves itself, so it must not leave the dialog looking unsaved:
@@ -72,9 +76,9 @@ export default function TripModal({
   return (
     <div className="backdrop" data-state={leaving ? 'exit' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) attemptClose(); }}>
-      <div ref={dialog} {...pull} className={`modal${sections.length ? ' trip-edit-modal' : ''}`} role="dialog" aria-modal="true" aria-label={draft.id ? 'Edit trip' : 'New trip'}>
+      <div ref={dialog} {...pull} className={`modal${sections.length ? ' trip-edit-modal' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
-          <h3>{draft.id ? 'Edit trip' : 'New trip'}</h3>
+          <h3>{title}</h3>
           <button className="btn ghost sm" onClick={attemptClose} aria-label="Close"><X size={15} /></button>
         </div>
         {sections.length ? <div className="trip-edit-tabs" role="tablist" aria-label="Trip options">
@@ -155,7 +159,7 @@ export default function TripModal({
         </div>
         {sections.map((section) => active === section.id ? <div key={section.id}
           className="modal-body" role="tabpanel" id={`${id}-${section.id}-panel`} aria-labelledby={`${id}-${section.id}-tab`}>
-          {dirty ? <p className="small muted">You have unsaved changes in Details. Downloads and calendar actions use the saved trip.</p> : null}
+          {dirty ? <p className="small muted">You have unsaved changes in Details. Downloads use the saved trip.</p> : null}
           {section.content}
         </div> : null)}
         <div className="modal-foot">

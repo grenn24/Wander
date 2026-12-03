@@ -11,7 +11,7 @@ const CONTACT = 'REPLACE_WITH_YOUR_CONTACT_EMAIL';
 
 export default function Terms() {
   return (
-    <LegalPage title="Terms of Service" updated="24 August 2026">
+    <LegalPage title="Terms of Service" updated="3 December 2026">
       <p>
         These terms cover your use of Wander, a travel itinerary planner. Using it means
         accepting them.
@@ -145,9 +145,10 @@ export default function Terms() {
 
       <h2>Ending it</h2>
       <p>
-        You can stop using Wander at any time and ask for your account to be deleted, as set
-        out in the <Link href="/privacy">Privacy Policy</Link>. We may suspend an account that
-        breaks these terms or endangers the service.
+        You can stop using Wander at any time, and delete your account yourself in Settings;
+        the <Link href="/privacy">Privacy Policy</Link> says what that removes and what stays
+        with the people you shared trips with. We may suspend an account that breaks these
+        terms or endangers the service.
       </p>
 
       <h2>Changes</h2>

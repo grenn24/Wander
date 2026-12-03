@@ -23,7 +23,6 @@ const Packing = dynamic(() => retryImport(() => import('@/components/Packing')))
 const Notes = dynamic(() => retryImport(() => import('@/components/Notes')));
 const TripAsk = dynamic(() => retryImport(() => import('@/components/TripAsk')));
 const People = dynamic(() => retryImport(() => import('@/components/People')));
-const CalendarLink = dynamic(() => retryImport(() => import('@/components/CalendarLink')));
 const OfflineDownload = dynamic(() => retryImport(() => import('@/components/OfflineDownload')));
 const ActivityModal = dynamic(() => retryImport(() => import('@/components/ActivityModal')));
 const TripModal = dynamic(() => retryImport(() => import('@/components/TripModal')));
@@ -177,6 +176,7 @@ export default function TripTabPage({ params }) {
           focus={focusReq}
           onFocused={clearFocus}
           onEditTrip={() => setTripDraft({ ...trip })}
+          onUpdateTrip={updateTrip}
           onOpenSharing={() => { setTripSection('people'); setTripDraft({ ...trip }); }}
           onEditCover={() => setCoverOpen(true)} />
       ) : null}
@@ -238,8 +238,6 @@ export default function TripTabPage({ params }) {
               user={user} isOwner={isOwner} shareUrl={shareUrl} onRemove={removeMember}
               onDeleteTrip={deleteTrip} onLeaveTrip={leaveTrip} /> },
             { id: 'offline', label: 'Offline', content: <OfflineDownload /> },
-            { id: 'calendar', label: 'Calendar', content: <CalendarLink mode="trip" trip={trip}
-              synced={activities.some((a) => a.google_event_id)} /> },
           ]} />
       ) : null}
     </>

@@ -140,7 +140,7 @@ function TripChrome({ tripId, children }) {
           tools={(
             <>
               <button className="btn ghost sm icon-btn" type="button" disabled={!ready}
-                data-tip="Edit trip" aria-label="Edit trip options" onClick={() => request('trip')}>
+                data-tip="Trip settings" aria-label="Trip settings" onClick={() => request('trip')}>
                 <Settings size={16} />
               </button>
               {/* Always here. Before the trip it is a rehearsal of day one,

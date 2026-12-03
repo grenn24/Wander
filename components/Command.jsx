@@ -63,7 +63,7 @@ const ACTIONS = {
   },
   activity: { icon: Plus, label: 'New activity' },
   packing: { icon: Backpack, label: 'New packing item' },
-  trip: { icon: Settings, label: 'Trip details' },
+  trip: { icon: Settings, label: 'Trip settings' },
   cover: { icon: ImageIcon, label: 'Change trip cover' },
   print: { icon: Printer, label: 'Print or save as PDF' },
 };

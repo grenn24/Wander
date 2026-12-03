@@ -24,7 +24,9 @@ import FavouriteButton from '@/components/FavouriteButton';
 import {
   readFavourites, setFavourite, withFavourite, noFavourites, favouritesMissing,
 } from '@/lib/favourites';
-import { addDays, fmtRange, money, todayISO, tripStatus, humanError } from '@/lib/util';
+import {
+  addDays, currencyOf, fmtRange, money, todayISO, tripStatus, humanError,
+} from '@/lib/util';
 import { tripHome, tripOpen } from '@/lib/icons';
 import { readWithSessionRecovery } from '@/lib/sessionRecovery';
 import { keepTripCount, readTripCount } from '@/lib/tripMemory';
@@ -375,8 +377,9 @@ export default function TripsHome() {
     setTrips((prev) => prev.map((t) => (draft && t.id === draft.id ? { ...t, ...patch } : t)));
   }, [draft]);
 
+  // In the currency chosen in Settings, rather than SGD for everybody.
   const openNew = () => setDraft({
-    currency: 'SGD', start_date: todayISO(), end_date: addDays(todayISO(), 4),
+    currency: currencyOf(user), start_date: todayISO(), end_date: addDays(todayISO(), 4),
   });
 
   const ordered = [...groups.current, ...groups.upcoming, ...groups.undated, ...groups.past];

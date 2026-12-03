@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Sun, Moon, SunMoon, ChevronDown, LogOut, House, UserCog, LayoutGrid,
+  Sun, Moon, Palette, ChevronDown, LogOut, House, UserCog, LayoutGrid,
 } from 'lucide-react';
 import { useApp, useTheme } from '@/components/AppProvider';
 import BrandMark from '@/components/BrandMark';
@@ -29,9 +29,7 @@ import { initials } from '@/lib/util';
  */
 export default function TopBar({ children, online = [], menu = [], tools = null }) {
   const { displayName, user, signOut } = useApp();
-  const { theme, toggle } = useTheme();
-  const ThemeIcon = theme === 'dark' ? Sun : theme === 'light' ? Moon : SunMoon;
-  const themeWord = theme === 'dark' ? 'Dark' : theme === 'light' ? 'Light' : 'System';
+  const { dark, toggle } = useTheme();
   const ref = useRef(null);
   const menuBtn = useRef(null);
   const [open, setOpen] = useState(false);
@@ -126,12 +124,19 @@ export default function TopBar({ children, online = [], menu = [], tools = null 
             <House size={15} /> Home page
           </Link>
 
-          {/* Left open on purpose: cycling through system, light and dark is
-              worth watching happen, and closing after each press would make
-              three taps out of what should be one. */}
-          <button type="button" role="menuitem" onClick={toggle}>
-            <ThemeIcon size={15} /> Appearance
-            <span className="menu-tail">{themeWord}</span>
+          {/* A switch, because there are only two looks to pick between and a
+              word that changed on each press ("System", "Light", "Dark") had
+              to be read to know which one a press would give. Its two ends are
+              the two looks, so the knob says which one is on without a word.
+              Until it is pressed it follows the device. Left open on purpose:
+              the change is worth watching happen. */}
+          <button type="button" role="menuitemcheckbox" aria-checked={dark}
+            aria-label="Appearance: dark mode" className="menu-switch" onClick={toggle}>
+            <Palette size={15} /> Appearance
+            <span className="theme-switch" aria-hidden="true">
+              <Sun size={12} strokeWidth={2.25} />
+              <Moon size={12} strokeWidth={2.25} />
+            </span>
           </button>
 
           <button type="button" role="menuitem"

@@ -802,14 +802,14 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 }
 
 /* The rail holds links now, not buttons, so it needs both selectors. */
-.rail a, .rail button {
+.rail a, .rail button, .settings-nav a {
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   padding: 9px 11px; border-radius: 9px; border: none; background: transparent;
   cursor: pointer; color: var(--text-2); font-weight: 550; text-decoration: none;
   font: inherit; font-weight: 550;
 }
-.rail a:hover, .rail button:hover { background: var(--surface-2); color: var(--text-1); }
-.rail a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.rail a:hover, .rail button:hover, .settings-nav a:hover { background: var(--surface-2); color: var(--text-1); }
+.rail a[aria-current="true"], .settings-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); }
 .rail .ico { width: 18px; display: grid; place-items: center; }
 
 .tabbar a {
@@ -1117,9 +1117,9 @@ body::before {
   border-right: 1px solid var(--glass-line);
   box-shadow: inset 1px 0 0 var(--glass-edge);
 }
-.rail a, .rail button { transition: background .16s var(--ease), transform .16s var(--spring); }
-.rail a:hover, .rail button:hover { transform: translateX(2px); }
-.rail a[aria-current="true"] {
+.rail a, .rail button, .settings-nav a { transition: background .16s var(--ease), transform .16s var(--spring); }
+.rail a:hover, .rail button:hover, .settings-nav a:hover { transform: translateX(2px); }
+.rail a[aria-current="true"], .settings-nav a[aria-current="page"] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   box-shadow: inset 0 1px 0 var(--glass-edge);
 }
@@ -1978,6 +1978,35 @@ body:has(.lp)::before { display: none; }
 .page-head.has-cover { flex-direction: column; align-items: stretch; gap: 12px; }
 .page-head.has-cover .chiprow { justify-content: flex-end; }
 
+/* The trip's name and dates are changed where they stand (TripHeading.jsx).
+   They look like the words they are until pointed at; on a cover, where the
+   words let clicks through to the picture, these two take them back. */
+.trip-name, .trip-when {
+  pointer-events: auto;
+  margin: 0; padding: 0; border: 0; border-radius: 6px;
+  font: inherit; letter-spacing: inherit; color: inherit; text-align: left;
+  background: none; cursor: pointer;
+  text-decoration: underline dotted transparent; text-underline-offset: .22em;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color .15s ease;
+}
+.trip-name { cursor: text; overflow-wrap: inherit; text-wrap: inherit; }
+.trip-when { display: inline-flex; align-items: center; gap: 5px; }
+@media (hover: hover) {
+  .trip-name:hover, .trip-when:hover { text-decoration-color: currentColor; }
+}
+.trip-name:focus-visible, .trip-when:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.trip-name-input {
+  pointer-events: auto;
+  display: block; width: 100%; margin: 0; padding: 0 0 2px;
+  font: inherit; letter-spacing: inherit; line-height: inherit; color: inherit;
+  background: transparent; border: 0; border-bottom: 1px solid currentColor; border-radius: 0;
+  outline: none;
+}
+.trip-when-panel { padding: 14px; }
+.trip-when-panel .field { margin-bottom: 6px; }
+.trip-when-note { margin: 0 0 8px; }
+
 /* Trip facts read as a row of separated values rather than one long sentence. */
 .trip-facts { display: flex; flex-wrap: wrap; gap: 4px 0; }
 .trip-facts span + span::before {
@@ -2503,7 +2532,59 @@ body:has(.lp)::before { display: none; }
 .tset-row .input { flex: 1; min-width: 0; }
 .tset-row .btn { flex: none; }
 .tset-people { display: flex; flex-direction: column; gap: 8px; }
-.person-name { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person-name, .set-row-name { font-weight: 550; }
+.person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ============================================================== settings -- */
+/*
+ * The Settings page (app/account, components/SettingRow.jsx), laid out the way
+ * most settings pages are: the groups listed down the side, the one picked
+ * shown beside them as a heading, a line on what it is for, and one card of
+ * rows with a hairline between them. The side list is the trip rail's links
+ * (.rail a, which these share); on a phone it becomes a row above the group
+ * that scrolls sideways.
+ */
+.settings {
+  display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: 36px; align-items: start;
+}
+.settings-nav {
+  position: sticky; top: calc(var(--topbar-h, 64px) + 18px);
+  display: flex; flex-direction: column; gap: 3px;
+}
+.settings-body { min-width: 0; max-width: 720px; }
+.set-group-head { margin: 0 0 10px; }
+.set-group-head .tset-h { margin: 0 0 2px; }
+.set-card { padding: 0; overflow: hidden; }
+.set-card.is-danger { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.set-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 14px 18px; }
+.set-row + .set-row { border-top: 1px solid var(--border); }
+.set-row-text { flex: 1 1 240px; min-width: 0; }
+.set-row-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: none; }
+.set-row-ctl .sel { width: 190px; }
+.set-row-more { flex: 1 1 100%; min-width: 0; }
+.set-row-more .err { margin-top: 0; }
+.set-row-lead { flex: none; }
+.set-row .avatar { width: 40px; height: 40px; border-width: 0; }
+.set-group-head p { margin: 0; }
+.set-card.is-danger .btn.danger { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.delete-plan { display: grid; gap: 12px; }
+.delete-trips { margin: 4px 0 0; padding-left: 20px; }
+a.set-row { color: inherit; text-decoration: none; }
+a.set-row:hover { background: var(--surface-2); }
+a.set-row .set-row-ctl { color: var(--text-3); }
+
+@media (max-width: 860px) {
+  .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .settings-nav {
+    position: static; flex-direction: row; gap: 4px;
+    overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav a { width: auto; flex: none; white-space: nowrap; }
+}
+@media (max-width: 560px) {
+  .set-row { padding: 13px 14px; }
+}
 
 @media (max-width: 560px) {
   .tset-row { flex-wrap: wrap; }
@@ -3116,6 +3197,27 @@ body:has(.lp)::before { display: none; }
    one column and the values in another. */
 .menu-tail { margin-left: auto; font-size: var(--fs-xs); color: var(--text-3); }
 
+/* Light or dark, as a switch whose two ends are the two looks: the knob sits
+   under the one that is on. Track, knob and timing are the globe's Ideas
+   switch (Globe.module.css), widened to hold a sun and a moon. It sits where a
+   value would, at the far edge. */
+.theme-switch {
+  position: relative; flex: none; display: inline-flex; align-items: center;
+  justify-content: space-between; width: 44px; height: 24px; margin-left: auto; padding: 0 5px;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface-2);
+}
+.theme-switch::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--surface-1); box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .16s var(--ease);
+}
+.theme-switch svg { position: relative; color: var(--text-3); transition: color .16s var(--ease); }
+.menu-switch[aria-checked="false"] .theme-switch svg:first-child,
+.menu-switch[aria-checked="true"] .theme-switch svg:last-child { color: var(--text-1); }
+.menu-switch[aria-checked="true"] .theme-switch::before { transform: translateX(20px); }
+@media (prefers-reduced-motion: reduce) {
+  .theme-switch::before, .theme-switch svg { transition: none; }
+}
+
 /* --------------------------------------------------------- pressed state -- */
 /*
  * A button that is on has to look on.
@@ -3690,13 +3792,13 @@ body::before {
 @media (min-width: 861px) {
   .rail { width: 164px; padding: 13px 9px; }
 }
-.rail a, .rail button {
+.rail a, .rail button, .settings-nav a {
   gap: 9px;
   padding: 9px 10px;
   border-radius: 13px;
 }
-.rail a:hover, .rail button:hover { transform: none; }
-.rail a[aria-current="true"], .rail button[aria-current="true"] {
+.rail a:hover, .rail button:hover, .settings-nav a:hover { transform: none; }
+.rail a[aria-current="true"], .rail button[aria-current="true"], .settings-nav a[aria-current="page"] {
   color: var(--accent-ink);
   background: var(--accent-soft);
   box-shadow: none;

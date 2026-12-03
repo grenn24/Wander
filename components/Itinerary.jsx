@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
+  MoreHorizontal, MapPin, Printer, LocateFixed, Copy, Trash2, Clock, BedDouble,
   Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
@@ -34,6 +34,7 @@ import { canGroup, groupDay, groupOf } from '@/lib/groups';
 import { useMapPreferences } from '@/components/MapAppearance';
 import PlanningDesk from '@/components/PlanningDesk';
 import TripHero from '@/components/TripHero';
+import { TripDates, TripName } from '@/components/TripHeading';
 import ShareTripButton from '@/components/ShareTripButton';
 import { coverPhoto, coverURL, heroCoverURL } from '@/lib/tripCover';
 
@@ -63,7 +64,7 @@ function clockTip(mark, tripZone, day) {
 
 export default function Itinerary({
   trip, days, activities, onAdd, onEdit, onMove, onDuplicate, onDelete,
-  onEditTrip, onEditCover, onPrint, onAddMany, focus, onFocused, onOpenSharing,
+  onEditTrip, onEditCover, onPrint, onAddMany, focus, onFocused, onOpenSharing, onUpdateTrip,
   // Which row is waiting on its place before the editor can open. A click that
   // does nothing visible for half a second reads as a click that missed.
   opening = '',
@@ -518,12 +519,18 @@ export default function Itinerary({
   const planned = days.filter((d) => (byDay[d] || []).length).length;
 
   // With a cover the name is laid over the foot of it; without one it stands on
-  // the page as it always has.
+  // the page as it always has. Name and dates change right here when the page
+  // is given a way to save them (components/TripHeading.jsx).
   const heading = (
     <div style={{ minWidth: 0 }}>
-      <h2>{trip.name}</h2>
+      {onUpdateTrip
+        ? <TripName name={trip.name} onRename={(name) => onUpdateTrip({ name })} />
+        : <h2>{trip.name}</h2>}
       <div className="small muted trip-facts">
         {trip.destination ? <span>{trip.destination}</span> : null}
+        {onUpdateTrip ? (
+          <span><TripDates trip={trip} days={days} activities={activities} onChange={onUpdateTrip} /></span>
+        ) : null}
         <span>{days.length} day{days.length === 1 ? '' : 's'}</span>
         <span>{planned} planned</span>
         <span>{activities.length} {activities.length === 1 ? 'activity' : 'activities'}</span>
@@ -552,12 +559,11 @@ export default function Itinerary({
             </button>
           ) : null}
           <ShareTripButton trip={trip} onFallback={onOpenSharing || onEditTrip} />
-          {/* On a phone these two step aside: the gear in the top bar is the same
-              Edit trip, and Print lives in the ✦ bar. Day 1 starts on screen. */}
+          {/* On a phone Print steps aside for the ✦ bar, so Day 1 starts on
+              screen. Trip settings is the gear in the top bar, on every tab;
+              the name and dates it held most often are edited in the heading. */}
           <button className="btn sm wide-only" onClick={onPrint}
             data-tip="Print or save PDF"><Printer size={15} /> Print</button>
-          <button className="btn sm wide-only" onClick={onEditTrip}
-            data-tip="Details, travellers, offline and calendar"><Settings size={15} /> Edit trip</button>
         </div>
       </div>
 

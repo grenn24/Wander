@@ -205,12 +205,18 @@ export default function AppProvider({ children }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const user = useMemo(() => incoming, [userKey]);
 
+  // The account holds the name; each trip keeps a copy on its member row so
+  // the people on it can see it (Settings → Name). Throws, so the field that
+  // asked can say it did not stick.
   const saveDisplayName = useCallback(async (name) => {
     const clean = (name || '').trim().slice(0, 40);
     if (!clean || !supabase || !user) return displayName;
+    const { error } = await supabase.auth.updateUser({ data: { display_name: clean } });
+    if (error) throw error;
     setDisplayName(clean);
-    await supabase.auth.updateUser({ data: { display_name: clean } });
-    await supabase.from('trip_members').update({ display_name: clean }).eq('user_id', user.id);
+    const { error: copies } = await supabase.from('trip_members')
+      .update({ display_name: clean }).eq('user_id', user.id);
+    if (copies) throw copies;
     return clean;
   }, [supabase, user, displayName]);
 
@@ -326,7 +332,9 @@ export default function AppProvider({ children }) {
   const endReset = useCallback(() => setResetting(false), []);
   const clearLinkError = useCallback(() => setLinkError(''), []);
 
-  const signOut = useCallback(async () => {
+  // `to` is where to land: the front page, or after deleting the account the
+  // page that says so. A click handler passes its event here, hence the check.
+  const signOut = useCallback(async (to) => {
     /*
      * Leave for the landing page first, then drop the session. Signing out is
      * leaving, not a request to sign back in — clearing the session while
@@ -338,7 +346,7 @@ export default function AppProvider({ children }) {
     // The session stays in storage until the server has answered, and the
     // landing page reads storage: tell it this one is already gone.
     markSigningOut();
-    router.replace('/');
+    router.replace(typeof to === 'string' ? to : '/');
     await supabase.auth.signOut();
   }, [supabase, router, pushToast]);
 
@@ -382,17 +390,44 @@ export default function AppProvider({ children }) {
   );
 }
 
-/** Theme is independent of auth, so it is exported separately. */
+const THEME_CHANGE = 'wander-theme-change';
+
+/**
+ * Theme is independent of auth, so it is exported separately.
+ *
+ * More than one control holds it at once (the menu's switch, the choice on
+ * Settings), each with its own copy, so a change is announced and every copy
+ * takes it; another tab hears it through storage.
+ */
 export function useTheme() {
   const [theme, setTheme] = useState('system');
   const mounted = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
-    try {
-      const saved = localStorage.getItem('tp.theme');
-      if (saved) setTheme(saved);
-    } catch (e) { /* ignore */ }
+    const read = () => {
+      try {
+        const saved = localStorage.getItem('tp.theme') || 'system';
+        setTheme(saved);
+        return saved;
+      } catch (e) { return null; }
+    };
+    read();
+    const told = (e) => setTheme(e.detail);
+    // Another tab chose: this one changes to match, not just its controls.
+    const stored = (e) => {
+      if (e.key && e.key !== 'tp.theme') return;
+      const saved = read();
+      if (!saved) return;
+      if (saved === 'system') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', saved);
+    };
+    window.addEventListener(THEME_CHANGE, told);
+    window.addEventListener('storage', stored);
+    return () => {
+      window.removeEventListener(THEME_CHANGE, told);
+      window.removeEventListener('storage', stored);
+    };
   }, []);
 
   const apply = useCallback((next) => {
@@ -407,15 +442,29 @@ export function useTheme() {
     // Applying the theme must still work when persistence is blocked.
     if (next === 'system') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', next);
+    window.dispatchEvent(new CustomEvent(THEME_CHANGE, { detail: next }));
   }, []);
+
+  // What the page is showing, not what was chosen: with no choice saved it is
+  // the device's own setting, and that can change while the page is open.
+  const [systemDark, setSystemDark] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystemDark(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  const dark = theme === 'system' ? systemDark : theme === 'dark';
 
   const toggle = useCallback(() => {
     const attr = document.documentElement.getAttribute('data-theme');
-    const dark = attr
+    const now = attr
       ? attr === 'dark'
       : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    apply(dark ? 'light' : 'dark');
+    apply(now ? 'light' : 'dark');
   }, [apply]);
 
-  return { theme, apply, toggle };
+  return { theme, dark, apply, toggle };
 }

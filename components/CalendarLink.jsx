@@ -4,6 +4,7 @@ import {
   CalendarClock, Loader2, Check, Link2Off, TriangleAlert, CalendarX2,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
+import { SettingRow } from '@/components/SettingRow';
 import {
   calendarStatus, dropCalendar, pushTrip, unpushTrip,
 } from '@/lib/gcal';
@@ -180,44 +181,35 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   }
 
   /* ---------------------------------------------------------- an account -- */
+  // One row on the Settings page (components/SettingRow.jsx). The line under
+  // the name is the one thing worth knowing before agreeing: the scope is a
+  // trip's dates, not your diary.
+  const working = calendar.saving || state === null;
   return (
-    <section className="card tset">
-      <h3 className="tset-h"><CalendarClock size={15} aria-hidden="true" /> Google Calendar</h3>
-
-      {calendar.saving ? (
-        <p className="tset-hint"><Loader2 size={13} className="spin" /> Finishing the connection</p>
-      ) : state === null ? (
-        <p className="tset-hint"><Loader2 size={13} className="spin" /> Checking</p>
-      ) : !state.available ? (
-        <p className="tset-hint">Not set up on this deployment.</p>
-      ) : state.connected ? (
-        <>
-          <p className="tset-hint">Connected.</p>
-          <button className="btn" type="button" disabled={!!busy} onClick={disconnect}>
-            {busy === 'drop' ? <Loader2 size={15} className="spin" /> : <Link2Off size={15} />}
-            {' '}Disconnect
-          </button>
-        </>
-      ) : (
-        <>
-          <p className="tset-hint">
-            Wander plans around what you already have on, and can add trips to your calendar.
-          </p>
-          <button className="btn primary" type="button" disabled={!!busy} onClick={connect}>
-            {busy === 'connect' ? <Loader2 size={15} className="spin" />
-              : <CalendarClock size={15} />}
-            {' '}Connect
-          </button>
-          {/* One line, because it is the one thing worth knowing before
-              agreeing: the scope is a trip's dates, not your diary. */}
-          <p className="tiny dim" style={{ margin: '10px 0 0' }}>
-            Only a trip&rsquo;s own dates are read, and those events go to the planner when
-            you ask it to plan around them. Disconnecting revokes it at Google.
-          </p>
-        </>
-      )}
-
-      {problem}
-    </section>
+    <SettingRow
+      name="Google Calendar"
+      sub={calendar.saving ? 'Finishing the connection'
+        : state === null ? 'Checking'
+          : !state.available ? 'Not set up on this deployment.'
+            : state.connected
+              ? 'Connected. Only a trip’s own dates are read, and disconnecting revokes it at Google.'
+              : 'Plan around what you already have on. Only a trip’s own dates are read.'}
+      more={said ? <p className="err"><TriangleAlert size={14} /> {said}</p> : null}
+    >
+      {working ? <Loader2 size={15} className="spin" aria-hidden="true" />
+        : !state.available ? null
+          : state.connected ? (
+            <button className="btn sm" type="button" disabled={!!busy} onClick={disconnect}>
+              {busy === 'drop' ? <Loader2 size={15} className="spin" /> : <Link2Off size={15} />}
+              {' '}Disconnect
+            </button>
+          ) : (
+            <button className="btn sm primary" type="button" disabled={!!busy} onClick={connect}>
+              {busy === 'connect' ? <Loader2 size={15} className="spin" />
+                : <CalendarClock size={15} />}
+              {' '}Connect
+            </button>
+          )}
+    </SettingRow>
   );
 }
