@@ -8,6 +8,7 @@ import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import { isTripTab, resolveTab } from '@/lib/icons';
 import Itinerary from '@/components/Itinerary';
+import TripTabWaiting from '@/components/TripTabWaiting';
 import { removeDownload } from '@/public/offline-store';
 
 /*
@@ -17,11 +18,18 @@ import { removeDownload } from '@/public/offline-store';
  * paid for on a screen nobody has asked for yet. Each is fetched when it is
  * opened; they are rendered on the server as before.
  */
-const MapView = dynamic(() => retryImport(() => import('@/components/MapView')));
-const Budget = dynamic(() => retryImport(() => import('@/components/Budget')));
-const Packing = dynamic(() => retryImport(() => import('@/components/Packing')));
-const Notes = dynamic(() => retryImport(() => import('@/components/Notes')));
-const TripAsk = dynamic(() => retryImport(() => import('@/components/TripAsk')));
+// Until a tab's code is here, the tab in outline (as the layout draws it
+// while the trip itself loads), not a blank page.
+const MapView = dynamic(() => retryImport(() => import('@/components/MapView')),
+  { loading: () => <TripTabWaiting tab="map" /> });
+const Budget = dynamic(() => retryImport(() => import('@/components/Budget')),
+  { loading: () => <TripTabWaiting tab="budget" /> });
+const Packing = dynamic(() => retryImport(() => import('@/components/Packing')),
+  { loading: () => <TripTabWaiting tab="packing" /> });
+const Notes = dynamic(() => retryImport(() => import('@/components/Notes')),
+  { loading: () => <TripTabWaiting tab="notes" /> });
+const TripAsk = dynamic(() => retryImport(() => import('@/components/TripAsk')),
+  { loading: () => <TripTabWaiting tab="assistant" /> });
 const People = dynamic(() => retryImport(() => import('@/components/People')));
 const OfflineDownload = dynamic(() => retryImport(() => import('@/components/OfflineDownload')));
 const ActivityModal = dynamic(() => retryImport(() => import('@/components/ActivityModal')));

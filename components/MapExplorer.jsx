@@ -5,7 +5,7 @@ import { ArrowLeft, Loader2, Search, X } from 'lucide-react';
 import GoogleMap from '@/components/GoogleMap';
 import Lightbox from '@/components/Lightbox';
 import AskLegend from '@/components/AskLegend';
-import PlacePanel, { FoundRow, PlaceRoute } from '@/components/PlacePanel';
+import PlacePanel, { FoundRow, FoundRowsWaiting, PlaceRoute } from '@/components/PlacePanel';
 import { categoryOf } from '@/components/askLookup';
 import { useModalChrome } from '@/lib/useModal';
 import { NEARBY_KINDS, nearby, placeDetails, searchPlaces } from '@/lib/geo';
@@ -253,7 +253,7 @@ export default function MapExplorer({
           })}
         </div>
         {got === 'busy' || !got ? (
-          <p className="small muted"><Loader2 size={14} className="spin" aria-hidden="true" /> Looking around</p>
+          <FoundRowsWaiting label="Looking around" />
         ) : got === 'failed' ? (
           <p className="small muted">Could not look around just now.</p>
         ) : !got.length ? (

@@ -657,6 +657,21 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 .skel-head { height: 26px; width: 210px; margin-bottom: 18px; }
 .skel-row { height: 62px; margin-bottom: 9px; }
 .skel-crumb { height: 15px; width: 132px; border-radius: 5px; display: inline-block; }
+/*
+ * Shapes for content on its way (Waiting.jsx). Each takes the size of what
+ * replaces it, so nothing moves when it lands. A line is a bar the height of
+ * the text's capitals, standing in a line of the text it replaces: put it
+ * inside that text's element (an h2, a .small), not straight into a flex or
+ * grid box, or there is no line to take the height from.
+ */
+.skel-line { display: inline-block; vertical-align: middle; max-width: 100%; height: .72em; border-radius: 5px; }
+.skel-switch { display: block; width: 36px; height: 21px; border-radius: 999px; }
+/* Fills its box: a map, a picture. */
+.skel-fill { position: absolute; inset: 0; border-radius: inherit; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 /* Holds its line while the count is still unknown. */
 .trips-count { min-height: 1.25em; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -2797,6 +2812,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 .amap-static img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .amap-static-status { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 40px 18px 14px; text-align: center; color: var(--text-2); font-size: var(--fs-xs); }
 .amap-static-status small { color: var(--text-3); }
+.amap-static-wait { position: relative; height: 100%; }
 /* Above the expand overlay, which otherwise takes every click on the panel. */
 .amap-static-retry { position: relative; z-index: 3; }
 .amap-expand-hit {

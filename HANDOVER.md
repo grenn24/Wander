@@ -780,6 +780,16 @@ service, never into one page.**
   fine: the "…" on input placeholders and on buttons or menu items that open a
   further step ("Something else…"), CSS `text-overflow: ellipsis`, and "…" that
   marks cut-off text.
+- What to show while waiting depends on what is waited for. Content on its way
+  (a list, a panel, settings, a map) is drawn in outline: `.skel` blocks the
+  size of what replaces them, inside the real layout classes, wrapped in
+  `Waiting.jsx` so a screen reader still hears what is loading. Never a line
+  of text or a lone spinner where the content will be. A trip's tabs have
+  their outlines in `TripTabWaiting.jsx` (the layout's wait and each tab's
+  first code fetch); measure against the loaded tab when a tab's layout
+  changes. A whole page with nothing to show yet has the plane (`Loading.jsx`).
+  An action (Save, Apply, Thinking, Working out the route) keeps its spinner
+  and verb.
 - Reuse existing patterns before inventing one — there is already a confirm
   pattern, a popover, a menu, a toast, a tooltip. The previous agent shipped a
   fourth confirm design and was rightly told off for it.

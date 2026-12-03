@@ -11,6 +11,7 @@ import TopBar from '@/components/TopBar';
 import PrintView from '@/components/PrintView';
 import { CommandProvider, CommandTrigger } from '@/components/Command';
 import TodayButton from '@/components/TodayButton';
+import TripTabWaiting from '@/components/TripTabWaiting';
 import Tourist from '@/components/Tourist';
 import { TAB_ICONS, TRIP_HOME, TRIP_NAV, isTripTab, resolveTab } from '@/lib/icons';
 import { readTripTab, writeTripTab } from '@/lib/tripTab';
@@ -161,7 +162,7 @@ function TripChrome({ tripId, children }) {
           {trip ? (
             <span className="crumb" data-tip={trip.name}>{trip.name}</span>
           ) : (
-            <span className="crumb skel skel-crumb" aria-label="Loading trip" />
+            <span className="crumb skel skel-crumb" aria-hidden="true" />
           )}
         </TopBar>
 
@@ -195,14 +196,8 @@ function TripChrome({ tripId, children }) {
                   <button className="btn primary" type="button" onClick={reload}>Try again</button>
                 </div>
               ) : null}
-              {ready ? children : !loadError ? (
-                <div aria-busy="true" aria-label="Loading trip">
-                  <div className="skel skel-head" />
-                  <div className="skel skel-row" />
-                  <div className="skel skel-row" />
-                  <div className="skel skel-row" />
-                </div>
-              ) : null}
+              {/* The tab being opened, in outline, until the trip is here. */}
+              {ready ? children : !loadError ? <TripTabWaiting tab={active || TRIP_HOME} /> : null}
             </div>
           </main>
         </div>

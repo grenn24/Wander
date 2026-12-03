@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { SettingRow } from '@/components/SettingRow';
+import Waiting, { Skel } from '@/components/Waiting';
 import {
   calendarStatus, dropCalendar, pushTrip, unpushTrip,
 } from '@/lib/gcal';
@@ -126,9 +127,14 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
     if (!state || !state.connected) return (
       <section className="card tset">
         <h3 className="tset-h"><CalendarClock size={15} aria-hidden="true" /> Google Calendar</h3>
-        <p className="tset-hint">{!state ? 'Checking your calendar connection'
-          : !state.available ? 'Google Calendar is not available on this deployment.'
+        {!state ? (
+          <Waiting className="tset-hint" label="Checking your calendar connection">
+            <Skel className="skel-line" w="min(340px, 85%)" />
+          </Waiting>
+        ) : (
+          <p className="tset-hint">{!state.available ? 'Google Calendar is not available on this deployment.'
             : 'Connect Google Calendar from your account page, then return here to add this trip.'}</p>
+        )}
         {state?.available ? <a className="btn" href="/account">Open account</a> : null}
         {problem}
       </section>
@@ -184,19 +190,23 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   // One row on the Settings page (components/SettingRow.jsx). The line under
   // the name is the one thing worth knowing before agreeing: the scope is a
   // trip's dates, not your diary.
-  const working = calendar.saving || state === null;
   return (
     <SettingRow
       name="Google Calendar"
       sub={calendar.saving ? 'Finishing the connection'
-        : state === null ? 'Checking'
+        : state === null ? (
+          <Waiting label="Checking your calendar connection">
+            <Skel className="skel-line" w="min(300px, 80%)" />
+          </Waiting>
+        )
           : !state.available ? 'Not set up on this deployment.'
             : state.connected
               ? 'Connected. Only a trip’s own dates are read, and disconnecting revokes it at Google.'
               : 'Plan around what you already have on. Only a trip’s own dates are read.'}
       more={said ? <p className="err"><TriangleAlert size={14} /> {said}</p> : null}
     >
-      {working ? <Loader2 size={15} className="spin" aria-hidden="true" />
+      {calendar.saving ? <Loader2 size={15} className="spin" aria-hidden="true" />
+        : state === null ? <Skel w={96} h={30} style={{ display: 'block', borderRadius: 7 }} />
         : !state.available ? null
           : state.connected ? (
             <button className="btn sm" type="button" disabled={!!busy} onClick={disconnect}>

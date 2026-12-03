@@ -4,6 +4,7 @@ import { use, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import AppProvider, { useApp } from '@/components/AppProvider';
+import Loading from '@/components/Loading';
 import { humanError } from '@/lib/util';
 import { tripHome } from '@/lib/icons';
 
@@ -49,5 +50,5 @@ function Joiner({ code }) {
     );
   }
 
-  return <div className="gate"><div className="muted">Joining trip</div></div>;
+  return <div className="gate"><Loading label="Joining the trip" /></div>;
 }

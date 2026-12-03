@@ -14,6 +14,7 @@ import { centreBeside, coverPadding, FIT_MARGIN, framedStops } from '@/lib/map3d
 import { createMapsLoader } from '@/lib/googleMapsLoader';
 import { retryImport } from '@/lib/chunkRetry';
 import loadStyles from './GoogleMap.module.css';
+import Waiting, { Skel } from '@/components/Waiting';
 import trainStyles from './TrainMap.module.css';
 import { clearSpot } from '@/lib/trainMap';
 import { RichTip } from '@/components/TrainBits';
@@ -154,7 +155,13 @@ export default function GoogleMap({ showAppearance = true, allow3D = false, allo
     if (loadError) props.onError?.('');
   }
   // Resolve the saved choice before mounting either billable renderer.
-  if (!preferencesReady) return <div className="map-el" aria-label="Loading map" />;
+  if (!preferencesReady) {
+    return (
+      <Waiting className="map-el" style={{ position: 'relative' }} label="Loading the map">
+        <Skel className="skel-fill" />
+      </Waiting>
+    );
+  }
   return (
     <>
       {type === '3d' ? <PhotorealisticMap {...props} camera={camera} loadLibrary={load3D}
@@ -1373,9 +1380,13 @@ function GoogleMapCanvas({
           <RichTip tip={trainTip.tip} />
         </div>
       ) : null}
-      {!ready && !failed ? <div className={loadStyles.status}>
-        <div className={loadStyles.card} role="status">Loading map</div>
-      </div> : null}
+      {/* The map's own shape until Google's script has built it; its tiles
+          then come in on the canvas's grey. */}
+      {!ready && !failed ? (
+        <Waiting className={loadStyles.status} label="Loading the map">
+          <Skel className="skel-fill" />
+        </Waiting>
+      ) : null}
     </>
   );
 }

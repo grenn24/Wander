@@ -10,6 +10,7 @@ import {
 import TopBar from '@/components/TopBar';
 import HomeNav from '@/components/HomeNav';
 import Loading from '@/components/Loading';
+import Waiting, { Skel } from '@/components/Waiting';
 import Lightbox from '@/components/Lightbox';
 import PlacePhoto from '@/components/PlacePhoto';
 import FavouriteButton from '@/components/FavouriteButton';
@@ -958,7 +959,19 @@ export default function GlobeView() {
             </div>
             <div className={s.planList}>
               {!route ? (
-                <p className={s.note}>Finding its places</p>
+                // A day of stops, the shape the list will take.
+                <Waiting className={s.planDay} label="Finding its places">
+                  <div className={s.planDayTitle} aria-hidden="true"><span style={{ flex: 1 }}><Skel className="skel-line" w="34%" /></span></div>
+                  {['64%', '78%', '52%'].map((w) => (
+                    <div key={w} className={s.planStop} aria-hidden="true" style={{ cursor: 'default' }}>
+                      <Skel w={26} h={26} style={{ flex: 'none', borderRadius: '50%' }} />
+                      <span className={s.itemText} style={{ flex: 1 }}>
+                        <span className={s.itemName}><Skel className="skel-line" w={w} /></span>
+                        <span className={s.itemSub}><Skel className="skel-line" w="40%" /></span>
+                      </span>
+                    </div>
+                  ))}
+                </Waiting>
               ) : plan.days.map((day) => (
                 <section key={day.section} className={s.planDay}>
                   <h3 className={s.planDayTitle}>

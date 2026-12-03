@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Moon, Loader2 } from 'lucide-react';
+import { ChevronLeft, Moon } from 'lucide-react';
 import { LineBadge, OperatorMark, PlatformChip } from '@/components/TrainBits';
 import TimePicker from '@/components/TimePicker';
+import Waiting, { Skel } from '@/components/Waiting';
 import { departuresOf } from '@/lib/geo';
 import { fmtMinute, zonedNow } from '@/lib/util';
 import s from './Departures.module.css';
@@ -79,7 +80,11 @@ export default function Departures({
 
       <div className={s.body}>
         {err ? <p className={s.quiet}>{err}</p>
-          : !data ? <p className={s.quiet}><Loader2 size={14} className="spin" /> Finding the trains</p>
+          : !data ? (
+            <Waiting className={s.trains} label="Finding the trains">
+              {[0, 1, 2, 3].map((k) => <Skel key={k} as="div" h={48} style={{ borderRadius: 12 }} />)}
+            </Waiting>
+          )
             : !list.length && !last ? <p className={s.quiet}>No more trains from here today.</p>
               : (
                 <>

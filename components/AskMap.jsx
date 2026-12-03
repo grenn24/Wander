@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MapPin, Maximize2 } from 'lucide-react';
+import { MapPin, Maximize2 } from 'lucide-react';
 import GoogleMap, { dayColor, googleMapsAvailable } from '@/components/GoogleMap';
 import { useTrip } from '@/components/TripProvider';
 import AskLegend from '@/components/AskLegend';
@@ -8,6 +8,7 @@ import MapExplorer from '@/components/MapExplorer';
 import { categoryOf, centreOf, located, lookup, useSeen } from '@/components/askLookup';
 import { stopFor } from '@/lib/tripAsk';
 import { fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
+import Waiting, { Skel } from '@/components/Waiting';
 import s from './TripAsk.module.css';
 
 /**
@@ -148,10 +149,7 @@ export default function AskMap({ spec, trip, days, activities, onOpenStop, onAdd
       {spec.title ? <figcaption className="small muted">{spec.title}</figcaption> : null}
       <div className={`card ${s.mapFrame}`}>
         {!seen || waiting ? (
-          <div className={`${s.mapCanvas} ${s.mapWait}`}>
-            <Loader2 size={16} className="spin" aria-hidden="true" />
-            <span className="small muted">Finding the places</span>
-          </div>
+          <Waiting className={s.mapCanvas} label="Finding the places"><Skel className="skel-fill" /></Waiting>
         ) : canDraw ? (
           <div className={s.mapCanvas}>
             <GoogleMap {...mapProps} />

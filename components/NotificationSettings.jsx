@@ -7,6 +7,7 @@ import Select from '@/components/Select';
 import TimeField from '@/components/TimeField';
 import Switch from '@/components/Switch';
 import { SettingsGroup, SettingRow } from '@/components/SettingRow';
+import Waiting, { Skel } from '@/components/Waiting';
 import { authHeader } from '@/lib/supabase';
 import { SECTIONS } from '@/lib/notify/settings';
 import { THEMES } from '@/lib/notify/themes';
@@ -220,7 +221,14 @@ export default function NotificationSettings() {
   if (!s) {
     return (
       <SettingsGroup {...head}>
-        <SettingRow name="Email notifications" sub={msg.error ? '' : 'Loading…'} more={said('load')} />
+        <SettingRow name="Email notifications" more={said('load')}
+          sub={msg.error ? '' : (
+            <Waiting label="Loading your notification settings">
+              <Skel className="skel-line" w="min(260px, 80%)" />
+            </Waiting>
+          )}>
+          {msg.error ? null : <Skel className="skel-switch" />}
+        </SettingRow>
       </SettingsGroup>
     );
   }

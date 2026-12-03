@@ -12,6 +12,7 @@ import {
   STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
 } from '@/lib/tripAsk';
 import AskSearch from './AskSearch';
+import Waiting, { Skel } from '@/components/Waiting';
 import s from './TripAsk.module.css';
 
 // The map and everything under it (Google's loader, the pins) arrive only
@@ -31,13 +32,11 @@ const PLUGINS = [remarkGfm];
 const NO_STEPS = Object.freeze([]);
 const REHYPE = [htmlBreaks, tidyCitations];
 
+/* The map's own frame, shimmering, until it can be drawn in it. */
 function Pending({ label }) {
   return (
     <div className={`card ${s.map} ${s.mapFrame}`}>
-      <div className={`${s.mapCanvas} ${s.mapWait}`}>
-        <Loader2 size={16} className="spin" aria-hidden="true" />
-        <span className="small muted">{label}</span>
-      </div>
+      <Waiting className={s.mapCanvas} label={label}><Skel className="skel-fill" /></Waiting>
     </div>
   );
 }

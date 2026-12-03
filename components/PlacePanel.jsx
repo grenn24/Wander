@@ -12,6 +12,7 @@ import {
   WEEKDAYS, describeOpen, dayHours, openOn, openState, placeNow, weekdayOf,
 } from '@/lib/openingHours';
 import { fmtDuration, fmtTime, money, sortActs } from '@/lib/util';
+import Waiting, { Skel } from '@/components/Waiting';
 import x from './MapExplorer.module.css';
 
 /*
@@ -112,7 +113,7 @@ export default function PlacePanel({
       ) : loading ? <div className={`skel ${x.galleryWait}`} aria-hidden="true" /> : null}
 
       <div className={x.head}>
-        {name ? <h3>{name}</h3> : <div className={`skel ${x.nameWait}`} aria-label="Loading the place" />}
+        {name ? <h3>{name}</h3> : <Skel as="div" className={x.nameWait} />}
         {d && d.rating != null ? (
           <div className="facts-score">
             <span className="facts-num">{d.rating.toFixed(1)}</span>
@@ -120,7 +121,8 @@ export default function PlacePanel({
             <span className="tiny dim">({(d.ratings || 0).toLocaleString()})</span>
           </div>
         ) : null}
-        {type || price ? <div className="small muted">{[type, price].filter(Boolean).join(' · ')}</div> : null}
+        {type || price ? <div className="small muted">{[type, price].filter(Boolean).join(' · ')}</div>
+          : loading ? <div className="small"><Skel className="skel-line" w="38%" /></div> : null}
         {stop ? <div className="small muted">{whenOf(stop, days)}</div> : null}
         {shut ? (
           <div className={`small ${x.closed}`}>
@@ -217,10 +219,17 @@ export default function PlacePanel({
             <a className={x.rowText} href={d.website} target="_blank" rel="noreferrer">{host(d.website)}</a>
           </li>
         ) : null}
+        {/* Hours, phone and website, as rows, until they come. */}
+        {loading ? ['52%', '36%', '44%'].map((w) => (
+          <li key={w} aria-hidden="true">
+            <Skel w={16} h={16} style={{ flex: 'none', marginTop: 2, borderRadius: 5 }} />
+            <span className={x.rowText}><span><Skel className="skel-line" w={w} /></span></span>
+          </li>
+        )) : null}
       </ul>
 
       {loading ? (
-        <p className="small muted"><Loader2 size={14} className="spin" aria-hidden="true" /> Getting the details</p>
+        <span className="sr-only" role="status">Getting the details{name ? ` of ${name}` : ''}</span>
       ) : failed && place.place_id ? (
         <p className="small muted">The details could not be loaded just now.</p>
       ) : null}
@@ -419,6 +428,23 @@ export function PlaceRoute({
 /* -------------------------------------------------------------- nearby -- */
 
 /** A row for a found place: its picture, name and what it is, as the Map tab lists them. */
+/* The rows FoundRow will draw, while a search for them is out. */
+export function FoundRowsWaiting({ label }) {
+  return (
+    <Waiting className={x.foundList} label={label}>
+      {['72%', '54%', '80%', '62%'].map((w) => (
+        <div key={w} className="nearby" aria-hidden="true">
+          <Skel w={38} h={38} style={{ flex: 'none', borderRadius: 10 }} />
+          <span className={x.foundText}>
+            <span className="nearby-name"><Skel className="skel-line" w={w} /></span>
+            <span className="tiny"><Skel className="skel-line" w="42%" /></span>
+          </span>
+        </div>
+      ))}
+    </Waiting>
+  );
+}
+
 export function FoundRow({ place, onOpen, current }) {
   return (
     <button type="button" className={`nearby ${x.found}${current ? ' is-focus' : ''}`} onClick={() => onOpen(place)}>

@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import PlacePhoto from '@/components/PlacePhoto';
+import Waiting, { Skel } from '@/components/Waiting';
 import useWheelScrollX from '@/components/useWheelScrollX';
 import { fmtKm } from '@/lib/geo';
 import { describeOpen, openState, placeNow } from '@/lib/openingHours';
@@ -58,7 +59,22 @@ export default function MapFindsStrip({
         ) : null}
       </div>
       {busy ? (
-        <p className={`card small muted ${s.note}`}><Loader2 size={14} className="spin" aria-hidden="true" /> Looking around</p>
+        <Waiting className={s.row} label="Looking around">
+          {['78%', '60%', '70%', '54%'].map((w) => (
+            <div key={w} className={`card ${s.card}`} aria-hidden="true">
+              <span className={s.open}>
+                <Skel className={s.shotWait} />
+                <span className={s.text}>
+                  <span className="nearby-name"><Skel className="skel-line" w={w} /></span>
+                  <span className="tiny"><Skel className="skel-line" w="58%" /></span>
+                  <span className="tiny"><Skel className="skel-line" w="40%" /></span>
+                  <span className="tiny"><Skel className="skel-line" w="50%" /></span>
+                </span>
+              </span>
+              <Skel className={s.add} w={74} h={30} style={{ display: 'block', borderRadius: 7 }} />
+            </div>
+          ))}
+        </Waiting>
       ) : !finds.length ? (
         <p className={`card small muted ${s.note}`}>{empty}</p>
       ) : (

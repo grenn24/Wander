@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin, RotateCw } from 'lucide-react';
+import { MapPin, RotateCw } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { catColor } from '@/components/GoogleMap';
+import Waiting, { Skel } from '@/components/Waiting';
 
 /*
  * How long a preview may take before it is called a failure.
@@ -94,13 +95,14 @@ export default function StaticActivityMap({ at, pinned, category, compact, title
   return <div className="amap-static">
     {current?.url && !current.error ? <img src={current.url}
       alt={`Map preview of ${title || 'this location'}`} draggable={false}
-      onError={() => setResult({ query, error: true })} /> : <div className="amap-static-status" role="status">
-      {current?.error ? <><MapPin size={22} /><span>Preview unavailable</span><small>Open the map to view this location.</small>
+      onError={() => setResult({ query, error: true })} />
+      : current?.error ? <div className="amap-static-status" role="status">
+        <MapPin size={22} /><span>Preview unavailable</span><small>Open the map to view this location.</small>
         <button type="button" className="btn sm amap-static-retry"
           onClick={() => { setResult(null); setAttempt((n) => n + 1); }}>
           <RotateCw size={13} /> Try again
-        </button></>
-        : <><Loader2 size={20} className="spin" /><span>Loading map preview</span></>}
-    </div>}
+        </button>
+      </div>
+        : <Waiting className="amap-static-wait" label="Loading the map preview"><Skel className="skel-fill" /></Waiting>}
   </div>;
 }
