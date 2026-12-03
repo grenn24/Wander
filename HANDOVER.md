@@ -177,6 +177,27 @@ stupid" reports turned out to be one of them.
 
 ---
 
+**Email notifications** (Settings → Notifications; `lib/notify/`, `app/api/notify/`).
+A daily briefing per trip day, opt-in, morning of or evening before, at an hour
+on the clock where that day is (the first flight's departure zone, else
+`trips.timezone`, else the zone saved when the person turned it on; with none
+the day is skipped, never guessed). The clock is the database's: pg_cron calls
+`/api/notify/tick` every 15 minutes with `CRON_SECRET` (Vercel Hobby crons run
+once a day), and the route fails closed without a secret of 16+ characters.
+`notification_settings` and `notification_log` are server-only (RLS, no
+policies) so no browser can mark an address confirmed; an address is confirmed
+by a link (or by Google, for a Google sign-in) before anything else is sent to
+it. Links that act without signing in (confirm, unsubscribe) only act on POST:
+mail scanners open every link. Each email is claimed in the log by its key
+before it is sent and the key goes to Resend as its idempotency key. The tick
+runs as the service role, so it filters `trips.deleted_at` and
+`trip_members.archived_at` itself, and `trip_members.notify` is the per-trip
+mute. Locally, with no Resend key, `MAILPIT_URL=http://127.0.0.1:56324` sends to
+the local stack's Mailpit instead. Briefings are built with the itinerary's own
+`itineraryEntries` and `groupDay`, so checkout mornings are in them.
+
+---
+
 ## 4. What you cannot verify, and why
 
 - **Use visible browser tests.** The owner has authorised seeding a dedicated
@@ -270,6 +291,7 @@ code. Nothing is removed — rows, covers and members all stay.
 | Google OAuth verification | **rejected** — `vercel.app` cannot be verified as owned. Needs a custom domain, or stay in Testing mode (refresh tokens then expire every 7 days) |
 | Vector Map ID for compass rotation | optional |
 | `SERPAPI_API_KEY` in `.env.local` + Vercel (flights and hotels on planned trips) | set in `.env.local` (29 November 2026); Vercel not checked |
+| Email notifications: `supabase/migrations/20261203100000_email_notifications.sql` on prod; `wander.hoodiheng.com` verified in Resend; `RESEND_API_KEY`, `MAIL_FROM`, `CRON_SECRET` in Vercel; pg_cron + pg_net enabled, the Vault secret made and `supabase/notify-cron.sql` run | not done (3 December 2026). Until then Settings → Notifications says "Not available yet" |
 
 ---
 

@@ -43,6 +43,12 @@ export default function Privacy() {
           you can see them.
         </li>
         <li>
+          <b>Email notifications, only if you turn them on.</b> When the daily briefing comes
+          and what is in it, the address you confirmed for it, and a record of each email sent
+          (what kind, for which trip and day, and whether it went). Every email has a link
+          that stops them; so does Settings.
+        </li>
+        <li>
           <b>Google Calendar access, only if you connect it.</b> See the section below.
         </li>
         <li>
@@ -138,6 +144,14 @@ export default function Privacy() {
           recent Wander conversation for that trip, the trip and its activities when you ask
           for a change, and calendar entries within the trip&rsquo;s dates when a calendar is
           connected. It does not receive your email address or your account.
+        </li>
+        <li>
+          <b>Resend</b> — delivers Wander&rsquo;s emails, only if you turn them on. It receives
+          your email address and the email itself: the day&rsquo;s plan for that trip.
+        </li>
+        <li>
+          <b>Open-Meteo</b> — the weather in the daily briefing. It receives the coordinates of
+          the day&rsquo;s first stop and the date, not who you are.
         </li>
         <li>
           <b>SerpApi</b> — looks up flights on Google Flights when the planner adds them to a

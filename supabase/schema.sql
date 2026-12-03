@@ -142,6 +142,11 @@ alter table public.trips add column if not exists deleted_at timestamptz;
 -- their own row, so archiving is a plain UPDATE.
 alter table public.trip_members add column if not exists archived_at timestamptz;
 
+-- Whether this trip sends you email (the daily briefing): your own switch,
+-- in Trip settings, beside the account-wide one in Settings. members_update
+-- already lets a person change their own row.
+alter table public.trip_members add column if not exists notify boolean not null default true;
+
 -- The event this activity became in someone's Google Calendar, so a second
 -- sync updates what it wrote the first time instead of adding it all again.
 alter table public.activities add column if not exists google_event_id text;
@@ -195,6 +200,56 @@ create index if not exists route_cache_fetched_idx on public.route_cache (fetche
 alter table public.route_cache enable row level security;
 -- Newer projects no longer grant new tables to the service role by default.
 grant select, insert, update, delete on public.route_cache to service_role;
+
+-- ---------------------------------------------------- email notifications ---
+-- One row per person: whether Wander may email them, when the daily briefing
+-- goes and what is in it, and the address they confirmed (lib/notify,
+-- app/api/notify). A table rather than user_metadata because the scheduled
+-- send has to find everyone who is due, across all accounts.
+--
+-- notification_log is one row per email, claimed by its key (briefing +
+-- person + trip + day) before it is sent, so two runs of the schedule can
+-- never both send it; a failed send is marked and tried again on the next run.
+--
+-- Like google_tokens: RLS on and no policies, so no JWT reads or writes
+-- either table, only the server. That is what stops a person marking an
+-- address confirmed that they never confirmed.
+-- See migrations/20261203100000_email_notifications.sql.
+create table if not exists public.notification_settings (
+  user_id         uuid primary key references auth.users(id) on delete cascade,
+  enabled         boolean not null default false,
+  briefing        text not null default 'morning'
+                  check (briefing in ('off', 'morning', 'evening')),
+  briefing_hour   smallint not null default 7 check (briefing_hour between 0 and 23),
+  sections        text[] not null default array['bookings', 'weather', 'notes', 'packing'],
+  timezone        text,
+  email           text,
+  confirmed_at    timestamptz,
+  confirm_sent_at timestamptz,
+  token           uuid not null default gen_random_uuid(),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create unique index if not exists notification_settings_token_idx on public.notification_settings (token);
+alter table public.notification_settings enable row level security;
+
+create table if not exists public.notification_log (
+  key         text primary key,
+  user_id     uuid not null references auth.users(id) on delete cascade,
+  trip_id     uuid references public.trips(id) on delete cascade,
+  kind        text not null,
+  status      text not null default 'sending' check (status in ('sending', 'sent', 'failed')),
+  attempts    smallint not null default 1,
+  provider_id text,
+  error       text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists notification_log_user_idx on public.notification_log (user_id, created_at);
+alter table public.notification_log enable row level security;
+
+grant select, insert, update, delete on public.notification_settings to service_role;
+grant select, insert, update, delete on public.notification_log to service_role;
 
 -- ---------------------------------------------------------- saved places ---
 -- The globe: places someone has been, from before Wander or outside it, and
@@ -481,6 +536,9 @@ grant select, insert, update, delete on public.plan_drafts to authenticated;
 grant select, update on public.trips to service_role;
 grant select, update on public.trip_members to service_role;
 grant select, insert, update, delete on public.google_tokens to service_role;
+-- The scheduled email (app/api/notify/tick) reads each trip's day and what is
+-- still to pack. See migrations/20261203100000_email_notifications.sql.
+grant select on public.activities, public.packing_items to service_role;
 
 -- --------------------------------------------------------------- row-level ---
 alter table public.trips         enable row level security;

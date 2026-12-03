@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  UserRound, ChevronLeft, LogOut, SlidersHorizontal, Plug, KeyRound, FileText, TriangleAlert,
+  UserRound, ChevronLeft, LogOut, SlidersHorizontal, Bell, Plug, KeyRound, FileText, TriangleAlert,
 } from 'lucide-react';
 import AppProvider, { useApp } from '@/components/AppProvider';
 import TopBar from '@/components/TopBar';
@@ -12,6 +12,7 @@ import HomeAirports from '@/components/HomeAirports';
 import AccountPassword from '@/components/AccountPassword';
 import AccountName from '@/components/AccountName';
 import DeleteAccount from '@/components/DeleteAccount';
+import NotificationSettings from '@/components/NotificationSettings';
 import { TripCurrency, Appearance } from '@/components/AccountPreferences';
 import { SettingsGroup, SettingRow, SettingLink } from '@/components/SettingRow';
 import { isResetReturn } from '@/lib/passwordReset';
@@ -25,8 +26,9 @@ import { isResetReturn } from '@/lib/passwordReset';
  * connection is the clearest case — granted once, for good, and nothing to do
  * with the trip that was on screen when it was asked for.
  *
- * Grouped the way most settings pages are (profile, preferences, connected
- * apps, signing in, the legal pages, and deleting the account last), listed
+ * Grouped the way most settings pages are (profile, preferences,
+ * notifications, connected apps, signing in, the legal pages, and deleting the
+ * account last), listed
  * down the side, with the one picked shown beside the list
  * (components/SettingRow.jsx), so a setting is found where people already
  * look for it and the page never shows everything at once.
@@ -39,6 +41,7 @@ import { isResetReturn } from '@/lib/passwordReset';
 const GROUPS = [
   { id: 'profile', label: 'Profile', icon: UserRound },
   { id: 'preferences', label: 'Preferences', icon: SlidersHorizontal },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'connected', label: 'Connected apps', icon: Plug },
   { id: 'signing-in', label: 'Signing in', icon: KeyRound },
   { id: 'legal', label: 'Privacy and terms', icon: FileText },
@@ -126,6 +129,13 @@ function Account() {
                   <HomeAirports />
                   <TripCurrency />
                   <Appearance />
+                </SettingsGroup>
+              ) : null}
+
+              {open === 'notifications' ? (
+                <SettingsGroup id="notifications" title="Notifications"
+                  hint="Emails about your trips: a briefing on each day of them.">
+                  <NotificationSettings />
                 </SettingsGroup>
               ) : null}
 
