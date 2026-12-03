@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { candidateDays, isDue, previewDay, sendDate, validZone, zoneForDay } from '../lib/notify/schedule.js';
 import { cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '../lib/notify/settings.js';
 import { buildBriefing, flightStatusUrl, hasContent, pickPreview, richestDay } from '../lib/notify/briefing.js';
-import { briefingEmail, cleanSubject, confirmEmail, dayGlance, emailDay, esc } from '../lib/notify/email.js';
+import { briefingEmail, cleanSubject, confirmEmail, dayGlance, emailDay, esc, weatherIcon } from '../lib/notify/email.js';
 import { STOP_PICTURES, coverPicture, pictureUrl, placePicture } from '../lib/notify/pictures.js';
 import { readForecast, weatherPoint } from '../lib/notify/weather.js';
 import { parseFrom, sendMail } from '../lib/notify/mailer.js';
@@ -623,4 +623,29 @@ test('the inbox preview line says how the day goes', () => {
   const { html } = briefingEmail(m, { links });
   assert.ok(html.includes('opacity:0;">Flight to Tokyo at 7:05am, then Check-in · Hotel Gracery · Rain · 9° / 3°&#847;'));
   assert.equal(dayGlance(buildBriefing({ trip, activities: [], day: '2026-12-15', sections: [] })), '');
+});
+
+test('the weather pill has the sky as a picture, the high in full and the rain by a drop', () => {
+  assert.equal(weatherIcon('Light drizzle'), '🌧️');
+  assert.equal(weatherIcon('Thunderstorms with hail'), '⛈️');
+  assert.equal(weatherIcon('Snow showers'), '🌨️');
+  assert.equal(weatherIcon('Light showers'), '🌦️');
+  assert.equal(weatherIcon('Freezing fog'), '🌫️');
+  assert.equal(weatherIcon('Mostly clear'), '🌤️');
+  assert.equal(weatherIcon('Clear'), '☀️');
+  assert.equal(weatherIcon(''), '');
+  const m = buildBriefing({ trip, activities: [temple], day: '2026-12-16', sections: ['weather'],
+    weather: { summary: 'Drizzle', high: 31, low: 25, rain: 100 } });
+  const { html, text } = briefingEmail(m, { links });
+  assert.ok(html.includes('>🌧️</td>'));
+  assert.ok(html.includes('font-weight:600;">Drizzle</span>'));
+  assert.ok(html.includes('font-weight:600;">31°</span><span class="w-mu"'));
+  assert.ok(html.includes('&nbsp;/&nbsp;25°</span>'));
+  assert.ok(html.includes('💧&nbsp;100%'));
+  // The plain text says it in words, as before.
+  assert.ok(text.includes('Drizzle · 31° / 25° · 100% chance of rain'));
+  // A dry day has no drop; an unknown sky has no picture.
+  const dry = briefingEmail(buildBriefing({ trip, activities: [temple], day: '2026-12-16', sections: ['weather'],
+    weather: { summary: 'Something new', high: 20, low: 10, rain: 5 } }), { links }).html;
+  assert.ok(!dry.includes('💧') && dry.includes('padding:10px 2px 10px 18px;'));
 });
