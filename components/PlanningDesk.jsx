@@ -5,6 +5,7 @@ import { ArrowLeftRight, Grip, ImageMinus, ImagePlus, Maximize2, Plus, RotateCcw
 import { useApp } from '@/components/AppProvider';
 import Select from '@/components/Select';
 import Lightbox from '@/components/Lightbox';
+import { Skel } from '@/components/Waiting';
 import { clamp, deskAnchor, deskPosition, readDesk, writeDesk } from '@/lib/planningDesk';
 import { deskChanges, rememberDesk, seenDesk, sharedDesk } from '@/lib/sharedPlanningDesk';
 import { prepareDeskImage } from '@/lib/deskImages';
@@ -414,7 +415,11 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
   const toolbar = <div className={styles.toolbar}>
     <button type="button" disabled={!ready} onClick={() => add()}><StickyNote size={15} /> Note</button>
     {deleted ? <button type="button" onClick={() => { change([...current.current, deleted]); setDeleted(null); }}><Undo2 size={15} /> Undo delete</button> : null}
-    <span role="status">{preparing ? 'Preparing pictures' : message || 'Loading shared desk'}</span>
+    {/* Until the desk has loaded, a line where its status will be; if it
+        could not load, the error under the toolbar says so instead. */}
+    <span role="status">{preparing ? 'Preparing pictures' : ready ? message : error ? null : (
+      <><span className="sr-only">Loading shared desk</span><Skel className="skel-line" w={170} /></>
+    )}</span>
   </div>;
 
   return <>

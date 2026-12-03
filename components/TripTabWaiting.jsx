@@ -89,7 +89,8 @@ function MapTab() {
       <Skel className="skel-fill" style={{ borderRadius: 0 }} />
       <div className="mappanel" aria-hidden="true" style={{ padding: 18, gap: 12 }}>
         <h3><Skel className="skel-line" w="44%" /></h3>
-        {lines(['70%', '56%', '64%', '48%'])}
+        {/* Below the fold of the phone's closed sheet, which shows the heading only. */}
+        <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>{lines(['70%', '56%', '64%', '48%'])}</div>
       </div>
     </Waiting>
   );
