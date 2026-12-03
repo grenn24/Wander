@@ -592,7 +592,7 @@ test('the briefing shows the cover across its head and a photograph beside each 
   const imgs = html.match(/<img [^>]+>/g);
   assert.equal(imgs.length, 3);
   assert.ok(imgs[0].includes(`src="https://w.test/api/notify/picture?s=cover&amp;cover=${encodeURIComponent(cover)}"`));
-  assert.ok(imgs[0].includes('alt="Hakone &amp; Kyoto"') && imgs[0].includes('width="600"') && imgs[0].includes('height:auto'));
+  assert.ok(imgs[0].includes('alt="Hakone &amp; Kyoto"') && imgs[0].includes('width="720"') && imgs[0].includes('height:auto'));
   assert.ok(imgs[1].includes('s=stop&amp;ref=') && imgs[1].includes('alt="Sensō-ji &lt;early&gt;"'));
   assert.ok(imgs[2].includes('s=kid&amp;ref='));
   assert.ok(html.includes('Photographs of places from Google.'));
