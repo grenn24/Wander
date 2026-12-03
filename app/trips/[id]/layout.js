@@ -3,7 +3,7 @@
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutGrid, Printer, Settings, Binoculars } from 'lucide-react';
+import { LayoutGrid, Printer, Binoculars } from 'lucide-react';
 import TripProvider, { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
 import { warmDesk } from '@/lib/sharedPlanningDesk';
@@ -33,7 +33,7 @@ export default function TripLayout({ children, params }) {
 }
 
 function TripChrome({ tripId, children }) {
-  const { trip, online, ready, notFound, loadError, reload, request, days, activities, packing, members } = useTrip();
+  const { trip, online, ready, notFound, loadError, reload, days, activities, packing, members } = useTrip();
   const pathname = usePathname();
   const { supabase, user } = useApp();
   // The itinerary's planning desk notes, fetched alongside the trip so they
@@ -139,10 +139,9 @@ function TripChrome({ tripId, children }) {
           online={online}
           tools={(
             <>
-              <button className="btn ghost sm icon-btn" type="button" disabled={!ready}
-                data-tip="Trip settings" aria-label="Trip settings" onClick={() => request('trip')}>
-                <Settings size={16} />
-              </button>
+              {/* Trip settings is not up here: it is a button under the trip's
+                  heading on the itinerary (and "Trip settings" in the command
+                  bar from any tab), so the bar holds only what every tab uses. */}
               {/* Always here. Before the trip it is a rehearsal of day one,
                   during it the thing you actually open the app for. */}
               <button className="btn ghost sm icon-btn" type="button"

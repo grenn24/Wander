@@ -25,9 +25,10 @@ export default function TripModal({
   const dirty = JSON.stringify(draft) !== pristine.current;
 
   const set = (patch) => onChange({ ...draft, ...patch });
-  // Inside a trip, with its tabs, this is the trip's settings — the gear beside
-  // the account menu, whose own Settings are the person's. From a row on the
-  // trips list it is only the details, as that menu says.
+  // Inside a trip, with its tabs, this is the trip's settings (the button
+  // under the trip's heading), as against the account menu's Settings, which
+  // are the person's. From a row on the trips list it is only the details, as
+  // that menu says.
   const title = !draft.id ? 'New trip' : sections.length ? 'Trip settings' : 'Edit details';
 
   /*

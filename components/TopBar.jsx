@@ -110,9 +110,9 @@ export default function TopBar({ children, online = [], menu = [], tools = null 
           </Link>
 
           {/* Settings that belong to the person rather than to any one trip:
-              home airport, calendar, password. Inside a trip the gear beside
-              this menu is that trip's own settings, so this one wears the
-              person-with-a-gear rather than a second plain gear. */}
+              home airport, calendar, password. A trip's own are Trip settings,
+              which wears the plain gear, so this one wears the
+              person-with-a-gear. */}
           <Link href="/account" role="menuitem" onClick={() => setOpen(false)}>
             <UserCog size={15} /> Settings
           </Link>

@@ -96,7 +96,7 @@ function Account() {
           <div className="page-head">
             <h2>Settings</h2>
             <div className="small muted">
-              Your account and preferences. Each trip has its own settings behind the gear on that trip.
+              Your account and preferences. Each trip has its own, under Trip settings on its itinerary.
             </div>
           </div>
 

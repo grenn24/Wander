@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  MoreHorizontal, MapPin, Printer, LocateFixed, Copy, Trash2, Clock, BedDouble,
+  MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
   Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
@@ -560,10 +560,12 @@ export default function Itinerary({
           ) : null}
           <ShareTripButton trip={trip} onFallback={onOpenSharing || onEditTrip} />
           {/* On a phone Print steps aside for the ✦ bar, so Day 1 starts on
-              screen. Trip settings is the gear in the top bar, on every tab;
-              the name and dates it held most often are edited in the heading. */}
+              screen. Trip settings stays on every width: it is the only button
+              for it (the top bar has none, and the command bar has it too). */}
           <button className="btn sm wide-only" onClick={onPrint}
             data-tip="Print or save PDF"><Printer size={15} /> Print</button>
+          <button className="btn sm" onClick={onEditTrip}
+            data-tip="Details, travellers and offline"><Settings size={15} /> Trip settings</button>
         </div>
       </div>
 
