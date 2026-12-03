@@ -419,7 +419,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
 
   return <>
     {viewing ? <DeskViewer items={items} id={viewing} onClose={() => setViewing(null)} /> : null}
-    <button type="button" className="btn sm" onClick={() => setOpen(true)}><StickyNote size={15} /> Planning desk{items.length ? ` · ${items.length}` : ''}</button>
+    <button type="button" className="btn sm" onClick={() => setOpen(true)}><StickyNote size={15} /> Planning desk</button>
     <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={event => { if (attachTo.current) attach(attachTo.current, event.target.files); event.target.value = ''; }} />
     {bounds.wide ? <div className={styles.canvas} style={{ left: bounds.left, width: bounds.width, height: bounds.height }}>
       {['left','right'].map(side => <div key={side} className={styles.lane} style={{ width: bounds.lane, [side]: 0 }}
