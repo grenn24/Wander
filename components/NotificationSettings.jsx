@@ -50,6 +50,18 @@ const two = (n) => String(n).padStart(2, '0');
  */
 const opensOut = (html) => html.replace('<head>', '<head><base target="_blank">');
 
+/*
+ * The preview as a mail app in light or dark mode shows it: the email's own
+ * dark-mode sheet (lib/notify/email.js) switched on or off here, rather than
+ * left to whichever mode the browser happens to be in.
+ */
+const APPEARANCES = [
+  { value: 'light', label: 'Light mode' },
+  { value: 'dark', label: 'Dark mode' },
+];
+const inMode = (html, mode) => html.replace('@media (prefers-color-scheme: dark)',
+  mode === 'dark' ? '@media all' : '@media not all');
+
 // Each theme as its card with its button's colour on it, so the list shows
 // the colours rather than only naming them.
 const THEME_OPTIONS = THEMES.map((t) => ({
@@ -93,6 +105,11 @@ export default function NotificationSettings() {
   const [preview, setPreview] = useState(null);
   const [trips, setTrips] = useState(null);
   const [frameHeight, setFrameHeight] = useState(620);
+  // The mail app's mode the preview shows; the system's to begin with.
+  const [appearance, setAppearance] = useState('light');
+  useEffect(() => {
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) setAppearance('dark');
+  }, []);
   const frame = useRef(null);
   const uid = user && user.id;
   // The day the briefing came on before its switch was turned off (the
@@ -359,7 +376,7 @@ export default function NotificationSettings() {
                 )} />
 
               <SettingRow name="Email theme" nameId="notify-theme"
-                sub="Paper and Night are Wander’s own light and dark."
+                sub="Paper and Night are Wander’s own light and dark. In a mail app’s dark mode, a light theme turns dark too."
                 more={said('theme')}>
                 <Select id="notify-theme-pick" label="Email theme" value={s.email_theme}
                   options={THEME_OPTIONS} align="end"
@@ -386,11 +403,16 @@ export default function NotificationSettings() {
                               options={dayOptions}
                               onChange={(v) => act('preview', 'pick', { trip: preview.trip.id, day: v })} />
                           </div>
+                          <div className="notify-pick-field notify-pick-mode">
+                            <label className="label" htmlFor="notify-preview-mode">Mail app</label>
+                            <Select id="notify-preview-mode" label="Mail app in" value={appearance}
+                              options={APPEARANCES} onChange={setAppearance} />
+                          </div>
                           {spin('pick')}
                         </div>
                         <p className="small muted">{mail.subject}</p>
                         <iframe ref={frame} className="notify-preview card" title="Briefing preview"
-                          srcDoc={opensOut(mail.html)} onLoad={fit} style={{ height: frameHeight }}
+                          srcDoc={opensOut(inMode(mail.html, appearance))} onLoad={fit} style={{ height: frameHeight }}
                           sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" />
                       </>
                     ) : null}

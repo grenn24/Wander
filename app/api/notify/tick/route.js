@@ -55,7 +55,7 @@ async function run(req) {
   const tally = { trips: 0, due: 0, sent: 0, failed: 0, skipped: 0 };
 
   const { data: trips, error: tripErr } = await db.from('trips')
-    .select('id, name, destination, start_date, end_date, timezone, notes')
+    .select('id, name, destination, start_date, end_date, timezone, notes, cover_ref, cover_path')
     .is('deleted_at', null).not('start_date', 'is', null).lte('start_date', hi)
     .or(`end_date.gte.${lo},and(end_date.is.null,start_date.gte.${lo})`);
   if (tripErr) {

@@ -118,7 +118,7 @@ export async function PATCH(req) {
 /** The person's trips that are still on their list, for a preview. */
 async function myTrips(db, userId) {
   const { data, error } = await db.from('trip_members')
-    .select('trip_id, trips!inner(id, name, destination, start_date, end_date, timezone, notes, deleted_at)')
+    .select('trip_id, trips!inner(id, name, destination, start_date, end_date, timezone, notes, cover_ref, cover_path, deleted_at)')
     .eq('user_id', userId).is('archived_at', null).is('trips.deleted_at', null);
   if (error) throw new Error(error.message);
   return (data || []).map((m) => m.trips).filter(Boolean);

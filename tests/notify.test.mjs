@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { candidateDays, isDue, previewDay, sendDate, validZone, zoneForDay } from '../lib/notify/schedule.js';
 import { cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '../lib/notify/settings.js';
 import { buildBriefing, flightStatusUrl, hasContent, pickPreview, richestDay } from '../lib/notify/briefing.js';
-import { briefingEmail, cleanSubject, confirmEmail, emailDay, esc } from '../lib/notify/email.js';
+import { briefingEmail, cleanSubject, confirmEmail, dayGlance, emailDay, esc } from '../lib/notify/email.js';
+import { STOP_PICTURES, coverPicture, pictureUrl, placePicture } from '../lib/notify/pictures.js';
 import { readForecast, weatherPoint } from '../lib/notify/weather.js';
 import { parseFrom, sendMail } from '../lib/notify/mailer.js';
 import { missingTable } from '../lib/notify/log.js';
@@ -191,7 +192,7 @@ test('the packing list is shown as it stands: to pack empty, packed ticked', () 
   const { html, text } = briefingEmail(m, { links: { ...links, packing: 'https://w.test/trips/t1/packing' } });
   assert.ok(html.includes('2 of 3 still to pack'));
   // Two empty boxes and one ticked; the packed thing is struck through.
-  assert.equal(html.split(`border:2px solid ${themeFor('paper').muted};border-radius:4px;`).length - 1, 2);
+  assert.equal(html.split('class="w-bx"').length - 1, 2);
   assert.equal(html.split('&#10003;').length - 1, 1);
   assert.ok(/line-through;">Passport</.test(html));
   assert.ok(!/line-through;">Adapter</.test(html));
@@ -400,15 +401,22 @@ const contrast = (a, b) => {
 test('every theme can be read: text 7:1, quieter text and the button 4.5:1', () => {
   assert.ok(THEMES.length >= 2);
   assert.equal(new Set(THEMES.map((t) => t.id)).size, THEMES.length);
-  for (const t of THEMES) {
-    for (const bg of [t.card, t.page, t.soft]) {
-      assert.ok(contrast(t.text, bg) >= 7, `${t.id} text on ${bg}`);
-      assert.ok(contrast(t.muted, bg) >= 4.5, `${t.id} muted on ${bg}`);
+  for (const theme of THEMES) {
+    // Each light theme's dark mode is held to the same as the theme itself.
+    for (const [t, id] of [[theme, theme.id], [theme.dark, `${theme.id} in dark mode`]]) {
+      if (!t) continue;
+      for (const bg of [t.card, t.page, t.soft]) {
+        assert.ok(contrast(t.text, bg) >= 7, `${id} text on ${bg}`);
+        assert.ok(contrast(t.muted, bg) >= 4.5, `${id} muted on ${bg}`);
+      }
+      assert.ok(contrast(t.onAccent, t.accent) >= 4.5, `${id} button label`);
+      // The accent is the button and also the words of the outlined buttons.
+      assert.ok(contrast(t.accent, t.card) >= 4.5, `${id} links and the button on its card`);
+      // An empty packing box is a border in the quieter text's colour.
+      assert.ok(contrast(t.muted, t.card) >= 3, `${id} an empty box`);
     }
-    assert.ok(contrast(t.onAccent, t.accent) >= 4.5, `${t.id} button label`);
-    // The accent is the button and also the colour of links in the text.
-    assert.ok(contrast(t.accent, t.card) >= 4.5, `${t.id} links and the button on its card`);
-    assert.ok(['light', 'dark'].includes(t.scheme), t.id);
+    assert.ok(['light', 'dark'].includes(theme.scheme), theme.id);
+    assert.equal(!!theme.dark, theme.scheme === 'light', `${theme.id} has a dark mode if it is light`);
   }
 });
 
@@ -418,7 +426,7 @@ test('the email is in the chosen theme, and in Paper for one it does not know', 
   const dark = briefingEmail(m, { links, theme: 'night' }).html;
   assert.ok(dark.includes(`background:${night.card}`));
   assert.ok(dark.includes(`color:${night.onAccent}`));
-  assert.ok(dark.includes('<meta name="color-scheme" content="dark">'));
+  assert.ok(dark.includes('<meta name="color-scheme" content="light dark">'));
   const paper = themeFor('paper');
   for (const theme of [undefined, 'neon', '"><script>']) {
     const html = briefingEmail(m, { links, theme }).html;
@@ -523,4 +531,96 @@ test('a database without the tables is told apart from a real error', () => {
   assert.equal(missingTable({ code: 'PGRST205', message: 'Could not find the table' }), true);
   assert.equal(missingTable({ code: '42P01', message: 'relation does not exist' }), true);
   assert.equal(missingTable({ code: '23505', message: 'duplicate key' }), false);
+});
+
+// ------------------------------------------------------------- dark mode ---
+test('in dark mode every coloured thing is repainted, for Apple Mail and for Outlook', () => {
+  const plinks = { ...links, map: 'https://w.test/trips/t1/map', packing: 'https://w.test/trips/t1/packing',
+    notes: 'https://w.test/trips/t1/notes' };
+  const m = buildBriefing({ trip: { ...trip, notes: 'Cash' }, activities: [flight, hotel, temple, stall],
+    packing: [{ label: 'Adapter', packed: false }, { label: 'Passport', packed: true }],
+    day: '2026-12-14', sections: ['bookings', 'packing', 'trip_notes', 'weather'], weather: { summary: 'Rain', high: 9, low: 3 } });
+  const sage = themeFor('sage');
+  const { html } = briefingEmail(m, { links: plinks, theme: 'sage' });
+  const [apple, outlook] = html.match(/<style>[\s\S]*?<\/style>/g);
+  assert.ok(apple.includes('@media (prefers-color-scheme: dark)'));
+  assert.ok(apple.includes(`.w-tx{color:${sage.dark.text} !important}`));
+  assert.ok(outlook.includes(`[data-ogsc] .w-tx,[data-ogsb] .w-tx,.w-tx[data-ogsc],.w-tx[data-ogsb]{color:${sage.dark.text} !important}`));
+  // Outlook's rules are a sheet of their own: an app that drops one keeps the other.
+  assert.ok(!outlook.includes('@media'));
+  const used = new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap((x) => x[1].split(' ')));
+  assert.ok(used.size >= 8);
+  for (const cls of used) {
+    assert.ok(apple.includes(`.${cls}{`) && outlook.includes(`.${cls}[data-ogsc]`), cls);
+  }
+  // Every element with a colour of its own says what it is.
+  for (const tag of html.match(/<(?:td|div|a|span|h1)\b[^>]*style="[^"]*(?:color|background|border)[^"]*"[^>]*>/g)) {
+    if (/display:none|font-size:1px|<td style="padding/.test(tag) && !/class=/.test(tag)) continue;
+    if (/<img/.test(tag)) continue;
+    assert.ok(/class="w-/.test(tag), tag);
+  }
+  // A dark theme is dark either way.
+  const night = briefingEmail(m, { links: plinks, theme: 'night' }).html;
+  assert.ok(night.includes(`.w-cd{background-color:${themeFor('night').card} !important`));
+});
+
+// -------------------------------------------------------------- pictures ---
+const cover = 'b6c1a7d2-3f4e-4a5b-8c9d-0e1f2a3b4c5d/drawn-9f8e7d6c.webp';
+const ref = (n) => `places/ChIJplace${n}/photos/AbCd${n}`;
+
+test('a trip’s cover and its stops’ photographs are kept only if they are ones', () => {
+  assert.deepEqual(coverPicture({ cover_path: cover, cover_ref: ref(1) }), { path: cover });
+  assert.deepEqual(coverPicture({ cover_ref: ref(1) }), { ref: ref(1) });
+  assert.equal(coverPicture({ cover_path: '../../etc/passwd' }), null);
+  assert.equal(coverPicture({ cover_ref: 'https://evil.test/x.jpg' }), null);
+  assert.equal(placePicture('places/x/photos/y?key=1'), null);
+  assert.equal(pictureUrl('https://w.test/api/notify/picture', { ref: ref(1) }, 'huge'), '');
+  assert.equal(pictureUrl('https://w.test/api/notify/picture', { ref: ref(1) }, 'stop'),
+    'https://w.test/api/notify/picture?s=stop&ref=places%2FChIJplace1%2Fphotos%2FAbCd1');
+  const m = buildBriefing({ trip: { ...trip, cover_path: cover }, activities: [{ ...temple, photo_ref: ref(1) },
+    { ...stall, photo_ref: 'not a ref' }], day: '2026-12-16', sections: [] });
+  assert.deepEqual(m.cover, { path: cover });
+  assert.deepEqual(m.stops[0].photo, { ref: ref(1) });
+  assert.equal(m.stops[0].kids[0].photo, null);
+});
+
+test('the briefing shows the cover across its head and a photograph beside each stop', () => {
+  const plinks = { ...links, picture: 'https://w.test/api/notify/picture' };
+  const acts = [{ ...temple, photo_ref: ref(1) }, { ...stall, photo_ref: ref(2) }];
+  const m = buildBriefing({ trip: { ...trip, cover_path: cover }, activities: acts, day: '2026-12-16', sections: [] });
+  const { html } = briefingEmail(m, { links: plinks });
+  const imgs = html.match(/<img [^>]+>/g);
+  assert.equal(imgs.length, 3);
+  assert.ok(imgs[0].includes(`src="https://w.test/api/notify/picture?s=cover&amp;cover=${encodeURIComponent(cover)}"`));
+  assert.ok(imgs[0].includes('alt="Hakone &amp; Kyoto"') && imgs[0].includes('width="600"') && imgs[0].includes('height:auto'));
+  assert.ok(imgs[1].includes('s=stop&amp;ref=') && imgs[1].includes('alt="Sensō-ji &lt;early&gt;"'));
+  assert.ok(imgs[2].includes('s=kid&amp;ref='));
+  assert.ok(html.includes('Photographs of places from Google.'));
+  // Without a cover, the day's first photograph leads, and is not shown twice.
+  const bare = briefingEmail(buildBriefing({ trip, activities: acts, day: '2026-12-16', sections: [] }), { links: plinks }).html;
+  const two = bare.match(/<img [^>]+>/g);
+  assert.equal(two.length, 2);
+  assert.ok(two[0].includes('s=cover&amp;ref=places%2FChIJplace1') && two[1].includes('s=kid&amp;ref=places%2FChIJplace2'));
+  // No route to ask, no pictures, and nothing about Google.
+  const none = briefingEmail(m, { links }).html;
+  assert.ok(!none.includes('<img') && !none.includes('from Google'));
+  // A cover of the trip's own is not Google's.
+  const own = briefingEmail(buildBriefing({ trip: { ...trip, cover_path: cover }, activities: [temple], day: '2026-12-16', sections: [] }), { links: plinks }).html;
+  assert.ok(own.includes('<img') && !own.includes('from Google'));
+});
+
+test('a day of many places shows only so many photographs', () => {
+  const many = Array.from({ length: STOP_PICTURES + 4 }, (_, i) => ({ id: `p${i}`, day: '2026-12-16', title: `Place ${i}`,
+    category: 'sightseeing', sort_order: i, photo_ref: ref(i) }));
+  const m = buildBriefing({ trip: { ...trip, cover_path: cover }, activities: many, day: '2026-12-16', sections: [] });
+  const html = briefingEmail(m, { links: { ...links, picture: 'https://w.test/api/notify/picture' } }).html;
+  assert.equal((html.match(/s=stop&amp;/g) || []).length, STOP_PICTURES);
+});
+
+test('the inbox preview line says how the day goes', () => {
+  const m = buildBriefing({ trip, activities: [flight, hotel, temple], day: '2026-12-14', sections: ['weather'], weather: { summary: 'Rain', high: 9, low: 3 } });
+  assert.equal(dayGlance(m), 'Flight to Tokyo at 7:05am, then Check-in · Hotel Gracery');
+  const { html } = briefingEmail(m, { links });
+  assert.ok(html.includes('opacity:0;">Flight to Tokyo at 7:05am, then Check-in · Hotel Gracery · Rain · 9° / 3°&#847;'));
+  assert.equal(dayGlance(buildBriefing({ trip, activities: [], day: '2026-12-15', sections: [] })), '');
 });

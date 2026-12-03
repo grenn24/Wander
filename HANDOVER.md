@@ -204,6 +204,15 @@ stop opens in the itinerary and on Wander's own map (both take
 `?focus=<activity id>`), never Google Maps; only Flight status leaves. The
 packing list shows as checkboxes, packed ones ticked; the trip's own notes
 (`trips.notes`) are a section of their own, but never a reason to send.
+Pictures: the trip's cover across the top (else the day's first place
+photograph) and each stop's own beside it, cut to exact sizes by
+`/api/notify/picture` with sharp (mail apps can't crop; `lib/notify/pictures.js`
+has the fixed sizes, so the CDN caches one URL per picture). Dark mode: every
+coloured element carries a role class (`w-tx`, `w-cd`, …), and each light theme
+has a `dark` palette that two `<style>` blocks apply, one for
+`prefers-color-scheme` (Apple Mail) and one for Outlook's `[data-ogsc]` /
+`[data-ogsb]` markers. Without them Outlook repainted Sage as grey on grey. The
+Settings preview has a Light/Dark mode switch.
 
 ---
 

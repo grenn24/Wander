@@ -2620,6 +2620,7 @@ body:has(.lp)::before { display: none; }
 /* Which trip and day the preview shows, side by side above it. */
 .notify-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 4px 0 12px; }
 .notify-pick-field { display: grid; gap: 5px; flex: 1 1 200px; min-width: 0; }
+.notify-pick-mode { flex: 1 1 150px; max-width: 220px; }
 .notify-pick-field .label { margin: 0; }
 .notify-pick > .spin { align-self: center; flex: none; }
 /* A theme in its list: the email's card, with the button's colour as the dot
