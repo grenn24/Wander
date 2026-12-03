@@ -2560,9 +2560,52 @@ body:has(.lp)::before { display: none; }
 .set-row + .set-row { border-top: 1px solid var(--border); }
 .set-row-text { flex: 1 1 240px; min-width: 0; }
 .set-row-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: none; }
-.set-row-ctl .sel { width: 190px; }
+.set-row-ctl .sel, .set-row-ctl .tf { width: 190px; }
+/* Groups that share a page (Notifications has two) stand apart. */
+.set-group + .set-group { margin-top: 28px; }
+/* A list of choices in a row: one a line, its box, its name and a line on it. */
+.set-checks { display: grid; margin: 2px 0 0; padding: 0; list-style: none; }
+.set-check { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 7px 0; cursor: pointer; }
+.set-check input { width: 18px; height: 18px; margin: 1px 0 0; }
+.set-check .small { display: block; }
+
+/*
+ * An on/off setting (components/Switch.jsx). The track, knob and timing are
+ * the globe's Ideas switch (Globe.module.css), but off, the knob is the muted
+ * text colour: the track's own colour (surface on surface) left an off switch
+ * at 1.2:1 and hard to find on a card. The button round it is 44px for a
+ * finger, drawn no bigger than the track.
+ */
+.switch {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 44px; margin: -8px -4px; padding: 0;
+  border: 0; border-radius: 999px; background: transparent; cursor: pointer;
+}
+.switch:disabled { cursor: default; opacity: .55; }
+.switch:focus-visible { outline: none; }
+.switch:focus-visible .switch-track { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+.switch-track {
+  position: relative; flex: none; width: 36px; height: 21px;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface-2);
+  transition: background .16s var(--ease), border-color .16s var(--ease);
+}
+.switch-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--text-3); transition: transform .16s var(--ease), background .16s var(--ease);
+}
+.switch[aria-checked="true"] .switch-track { border-color: var(--text-1); background: var(--text-1); }
+.switch[aria-checked="true"] .switch-track::after {
+  transform: translateX(15px); background: var(--surface-1); box-shadow: 0 1px 2px rgb(0 0 0 / .25);
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-track, .switch-track::after { transition: none; }
+}
 /* Settings → Notifications: the briefing email as it will arrive. */
-.notify-preview { display: block; width: 100%; height: 620px; padding: 0; margin-top: 8px; }
+.notify-preview { display: block; width: 100%; height: 620px; padding: 0; margin-top: 8px; overflow: hidden; }
+/* A theme in its list: the email's card, with the button's colour as the dot
+   (the colours are inline, from lib/notify/themes.js). */
+.notify-swatch { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border-strong); box-sizing: border-box; }
+.notify-swatch > span { width: 8px; height: 8px; border-radius: 50%; }
 .set-row-more { flex: 1 1 100%; min-width: 0; }
 .set-row-more .err { margin-top: 0; }
 .set-row-lead { flex: none; }
@@ -2586,6 +2629,11 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 }
 @media (max-width: 560px) {
   .set-row { padding: 13px 14px; }
+  /* Two pickers in one row (a briefing's day and time) share its width
+     rather than running off the card. */
+  .set-row-ctl:has(> .sel + .tf) { flex: 1 1 100%; flex-wrap: nowrap; }
+  .set-row-ctl:has(> .sel + .tf) > .sel { flex: 1 1 0; width: auto; min-width: 0; }
+  .set-row-ctl:has(> .sel + .tf) > .tf { flex: 0 0 140px; width: auto; }
 }
 
 @media (max-width: 560px) {

@@ -55,7 +55,7 @@ async function run(req) {
   const tally = { trips: 0, due: 0, sent: 0, failed: 0, skipped: 0 };
 
   const { data: trips, error: tripErr } = await db.from('trips')
-    .select('id, name, destination, start_date, end_date, timezone')
+    .select('id, name, destination, start_date, end_date, timezone, notes')
     .is('deleted_at', null).not('start_date', 'is', null).lte('start_date', hi)
     .or(`end_date.gte.${lo},and(end_date.is.null,start_date.gte.${lo})`);
   if (tripErr) {
@@ -105,7 +105,8 @@ async function run(req) {
         if (Date.now() - started > BUDGET_MS) return Response.json({ ...tally, note: 'out of time' });
         if (!data) data = await loadTripData(db, trip.id);
         const zone = zoneForDay({ trip, entries: itineraryEntries(data.activities), day, fallback: settings.timezone });
-        if (!isDue({ mode: settings.briefing, hour: settings.briefing_hour }, day, zone, at)) continue;
+        const when = { mode: settings.briefing, hour: settings.briefing_hour, minute: settings.briefing_minute || 0 };
+        if (!isDue(when, day, zone, at)) continue;
         tally.due += 1;
 
         const user = await userOf(user_id);

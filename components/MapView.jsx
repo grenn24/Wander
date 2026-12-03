@@ -94,7 +94,19 @@ export default function MapView({
   const placeDays = useMemo(() => new Set(activities
     .filter((a) => a.lat != null && a.lng != null && notJourney(a)).map((a) => a.day)), [activities]);
   const homeDay = openingDay(days, today, null, placeDays);
-  const [day, setDay] = useState(() => openingDay(days, today, params.get('day'), placeDays));
+  /*
+   * ?focus=<activity> (a briefing email's "Show on map", as the itinerary
+   * takes ?focus=) opens on that stop's own day with the map on it. Read once:
+   * the address is rewritten below, and the stops may arrive after the page.
+   */
+  const [wantFocus] = useState(() => params.get('focus'));
+  const focusStop = (list) => (wantFocus
+    ? list.find((a) => String(a.id) === wantFocus && a.lat != null && a.lng != null) || null
+    : null);
+  const [day, setDay] = useState(() => {
+    const at = focusStop(activities);
+    return openingDay(days, today, at ? at.day : params.get('day'), placeDays);
+  });
   function stepDay(by) {
     const at = day === 'all' ? (by > 0 ? 0 : -1) : days.indexOf(day) + by;
     if (at < 0 || at >= days.length) return;
@@ -111,7 +123,20 @@ export default function MapView({
       window.history.replaceState(null, '', next);
     }
   }, [day, pathname, homeDay]);
-  const [focused, setFocused] = useState(null);
+  const [focused, setFocused] = useState(() => {
+    const at = focusStop(activities);
+    return at ? at.id : null;
+  });
+  const focusDone = useRef(!wantFocus || !!focused);
+  useEffect(() => {
+    if (focusDone.current) return;
+    const at = focusStop(activities);
+    if (!at) return;
+    focusDone.current = true;
+    setDay(at.day);
+    setFocused(at.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activities]);
   const [locating, setLocating] = useState(null); // {done, total}
   const [kind, setKind] = useState(null);
   const [places, setPlaces] = useState([]);

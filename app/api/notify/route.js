@@ -3,7 +3,8 @@ import { transport, sendMail } from '@/lib/notify/mailer';
 import { DEFAULTS, cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '@/lib/notify/settings';
 import { confirmEmail } from '@/lib/notify/email';
 import { claim, missingTable, settle } from '@/lib/notify/log';
-import { composeBriefing, loadTripData, siteOrigin } from '@/lib/notify/compose';
+import { composeBriefing, dayForecast, loadTripsData, mailLinks, siteOrigin } from '@/lib/notify/compose';
+import { richestDay } from '@/lib/notify/briefing';
 import { previewDay, validZone } from '@/lib/notify/schedule';
 import { zonedNow } from '@/lib/util';
 
@@ -18,8 +19,8 @@ export const dynamic = 'force-dynamic';
  *          them on for an address not yet confirmed sends the confirmation
  *          email; nothing else is ever sent to an unconfirmed address.
  *   POST   { action: 'resend' }   the confirmation email again
- *          { action: 'preview' }  the briefing for your next trip day, as HTML
- *          { action: 'test' }     the same, sent to you now
+ *          { action: 'preview' }  what your next trip day's briefing is made from
+ *          { action: 'test' }     that briefing, sent to you now
  *
  * The table is the server's alone (RLS on, no policies), so this runs with the
  * service role after finding out who is asking, and only ever touches the
@@ -58,7 +59,7 @@ function canResend(row, user) {
 
 async function sendConfirmation(req, row, user) {
   const url = `${siteOrigin(req)}/notifications?confirm=${encodeURIComponent(row.token)}`;
-  const mail = confirmEmail({ confirmUrl: url });
+  const mail = confirmEmail({ confirmUrl: url, theme: row.email_theme });
   return sendMail({ to: user.email, ...mail, key: `confirm:${row.token}:${row.confirm_sent_at}` });
 }
 
@@ -116,7 +117,7 @@ export async function PATCH(req) {
 /** The person's trips that are still on their list, for a preview. */
 async function myTrips(db, userId) {
   const { data, error } = await db.from('trip_members')
-    .select('trip_id, trips!inner(id, name, destination, start_date, end_date, timezone, deleted_at)')
+    .select('trip_id, trips!inner(id, name, destination, start_date, end_date, timezone, notes, deleted_at)')
     .eq('user_id', userId).is('archived_at', null).is('trips.deleted_at', null);
   if (error) throw new Error(error.message);
   return (data || []).map((m) => m.trips).filter(Boolean);
@@ -146,17 +147,35 @@ export async function POST(req) {
 
     if (action !== 'preview' && action !== 'test') return Response.json({ error: 'Bad request.' }, { status: 400 });
 
+    // The day with the most in it, of all your trips (lib/notify/briefing.js
+    // richestDay), so ticking Bookings, Notes or Packing shows what it does;
+    // with nothing in any of them, your next trip's first day as before.
     const zone = validZone(body.timezone) || validZone(row && row.timezone) || 'UTC';
-    const pick = previewDay(await myTrips(db, user.id), zonedNow(zone).date);
+    const today = zonedNow(zone).date;
+    const trips = await myTrips(db, user.id);
+    const all = await loadTripsData(db, trips.map((t) => t.id));
+    const pick = richestDay(trips, all, today) || previewDay(trips, today);
     if (!pick) return Response.json({ error: 'Add a trip with dates first, and there will be a day to show.' }, { status: 404 });
-    const settings = { ...DEFAULTS, ...(row || {}), token: (row && row.token) || 'preview' };
-    const mail = await composeBriefing({
-      trip: pick.trip, data: await loadTripData(db, pick.trip.id), day: pick.day, settings, origin: siteOrigin(req),
-    });
+    const data = all.get(pick.trip.id);
 
+    // The preview is what the email is made from, not the email: the page
+    // renders it (lib/notify/render.js) on every change, so ticking a box or
+    // picking a theme shows at once. The forecast comes either way, for when
+    // Weather is ticked. These are the asker's own trip's stops, which they
+    // can read anyway, and the links are the ones their emails carry, so each
+    // one in the preview goes where it would (Stop these emails included: that
+    // page asks before it does anything).
     if (action === 'preview') {
-      return Response.json({ subject: mail.subject, html: mail.html, trip: pick.trip.name, day: pick.day });
+      const { deleted_at: _gone, ...trip } = pick.trip;
+      return Response.json({
+        trip, day: pick.day, data,
+        forecast: await dayForecast(data, pick.day),
+        links: mailLinks(siteOrigin(req), trip.id, (row && row.token) || 'preview'),
+      });
     }
+
+    const settings = { ...DEFAULTS, ...(row || {}), token: (row && row.token) || 'preview' };
+    const mail = await composeBriefing({ trip: pick.trip, data, day: pick.day, settings, origin: siteOrigin(req) });
 
     if (!isConfirmed(row, user)) {
       return Response.json({ error: 'Confirm your address first, from the email Wander sent you.' }, { status: 409 });

@@ -1,17 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, TriangleAlert, Eye, Send } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import Select from '@/components/Select';
-import { SettingRow } from '@/components/SettingRow';
+import TimeField from '@/components/TimeField';
+import Switch from '@/components/Switch';
+import { SettingsGroup, SettingRow } from '@/components/SettingRow';
 import { authHeader } from '@/lib/supabase';
 import { SECTIONS } from '@/lib/notify/settings';
-import { HOURS } from '@/lib/notify/schedule';
-import { fmtTime, todayISO } from '@/lib/util';
+import { THEMES } from '@/lib/notify/themes';
+import { renderBriefing } from '@/lib/notify/render';
+import { fmtRange, todayISO } from '@/lib/util';
 
 /*
  * Settings → Notifications: email, off until the person turns it on.
+ *
+ * Laid out as settings pages lay out notifications: a switch for email as a
+ * whole, with which trips send it, then a group per kind of email (the daily
+ * briefing, so far) with its own switch, when it comes, what is in it, and a
+ * preview. Whatever is off hides what hangs from it.
  *
  * The settings live on the server (public.notification_settings, which no
  * browser can read or write; app/api/notify does it for them), because the
@@ -24,14 +32,33 @@ import { fmtTime, todayISO } from '@/lib/util';
  * (trip_members.notify), changed here directly, as archiving is.
  */
 
+// Which day the briefing comes on, beside the time it comes at. Off is the
+// briefing's own switch. (Stored as 'morning' and 'evening', or 'off':
+// lib/notify/schedule.js says why.)
 const MODES = [
-  { value: 'morning', label: 'Morning of the day' },
-  { value: 'evening', label: 'Evening before' },
-  { value: 'off', label: 'Off' },
+  { value: 'morning', label: 'On the day' },
+  { value: 'evening', label: 'The day before' },
 ];
 
-const hourOptions = (mode) => (HOURS[mode] || []).map((h) => ({
-  value: h, label: fmtTime(`${String(h).padStart(2, '0')}:00`),
+const two = (n) => String(n).padStart(2, '0');
+
+/*
+ * The preview's links open in a new tab, as a mail app opens them, rather
+ * than loading the page inside the preview. The frame runs no script; it may
+ * only open those tabs, which are ordinary pages once open.
+ */
+const opensOut = (html) => html.replace('<head>', '<head><base target="_blank">');
+
+// Each theme as its card with its button's colour on it, so the list shows
+// the colours rather than only naming them.
+const THEME_OPTIONS = THEMES.map((t) => ({
+  value: t.id,
+  label: t.label,
+  icon: (
+    <span className="notify-swatch" style={{ background: t.card }} aria-hidden="true">
+      <span style={{ background: t.accent }} />
+    </span>
+  ),
 }));
 
 function browserZone() {
@@ -59,9 +86,51 @@ export default function NotificationSettings() {
   // What the last action had to say, and which action it was, so it shows
   // under the row that was used rather than somewhere else on the page.
   const [msg, setMsg] = useState({ at: '', error: '', note: '' });
+  // What the next trip day's email is made from (POST preview), kept while it
+  // is open; the email itself is rendered from it and from `s` on every
+  // change, with the same code the server sends with.
   const [preview, setPreview] = useState(null);
   const [trips, setTrips] = useState(null);
+  const [frameHeight, setFrameHeight] = useState(620);
+  const frame = useRef(null);
   const uid = user && user.id;
+  // The day the briefing came on before its switch was turned off (the
+  // setting is 'off' meanwhile), to come back on with; on the day, after a
+  // reload, and the time it was left at.
+  const lastMode = useRef('morning');
+  useEffect(() => {
+    if (s && MODES.some((m) => m.value === s.briefing)) lastMode.current = s.briefing;
+  }, [s]);
+
+  const mail = useMemo(
+    () => (preview && s ? renderBriefing({ ...preview, settings: s }) : null),
+    [preview, s],
+  );
+
+  // The preview is as tall as the email, so the page scrolls instead of a box
+  // inside it, and a change does not leave you looking at the top again.
+  // (The frame is same-origin so this can measure it; it still runs no script.)
+  const fit = useCallback(() => {
+    const el = frame.current;
+    const doc = el && el.contentDocument;
+    if (!doc || !doc.body) return;
+    // Its height counts its own border, and the email is a fraction of a pixel
+    // tall: both, rounded up, or a sliver of scrollbar is left.
+    const box = getComputedStyle(el);
+    const edges = parseFloat(box.borderTopWidth) + parseFloat(box.borderBottomWidth);
+    setFrameHeight(Math.ceil(doc.body.getBoundingClientRect().height + edges));
+  }, []);
+  const showing = !!mail;
+  useEffect(() => {
+    const el = frame.current;
+    if (!showing || !el || typeof ResizeObserver === 'undefined') return undefined;
+    let width = el.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth !== width) { width = el.clientWidth; fit(); }
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [showing, fit]);
 
   useEffect(() => {
     if (!uid) return undefined;
@@ -90,18 +159,24 @@ export default function NotificationSettings() {
   const on = !!(s && s.available && s.enabled);
   useEffect(() => { if (on) loadTrips(); }, [on, loadTrips]);
 
+  // The settings' own controls stay enabled while a change saves: disabling
+  // one drops the keyboard's focus off the page. A second change before the
+  // first is answered is sent too, and only the last answer is shown, which is
+  // the whole row as the server has it after both.
+  const saving = useRef(0);
   async function change(patch, what) {
+    const n = ++saving.current;
     setBusy(what);
     setMsg({ at: '', error: '', note: '' });
     const before = s;
     setS({ ...s, ...patch });
     const { ok, json } = await api('PATCH', patch);
+    if (n !== saving.current) return;
     setBusy('');
     if (!ok) { setS(before); setMsg({ at: what, error: json.error || 'Could not save that. Try again.', note: '' }); return; }
     setS(json);
     setMsg({ at: what, error: json.error || '',
       note: json.sent ? `Sent to ${json.email}. Open it and press Yes, send them.` : '' });
-    if (preview) setPreview(null);
   }
 
   async function act(action, what) {
@@ -131,131 +206,171 @@ export default function NotificationSettings() {
     <><Problem said={msg.error} />{msg.note ? <p className="small muted">{msg.note}</p> : null}</>
   ) : null);
 
+
+  const head = { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
+
   if (!s) {
     return (
-      <SettingRow name="Email notifications" sub={msg.error ? '' : 'Loading…'} more={said('load')} />
+      <SettingsGroup {...head}>
+        <SettingRow name="Email notifications" sub={msg.error ? '' : 'Loading…'} more={said('load')} />
+      </SettingsGroup>
     );
   }
 
   if (!s.available) {
     return (
-      <SettingRow name="Email notifications"
-        sub="Not available yet. Wander cannot send email from here until it is set up." />
+      <SettingsGroup {...head}>
+        <SettingRow name="Email notifications"
+          sub="Not available yet. Wander cannot send email from here until it is set up." />
+      </SettingsGroup>
     );
   }
 
   const spin = (what) => (busy === what ? <Loader2 size={15} className="spin" aria-hidden="true" /> : null);
   const status = !s.enabled
-    ? 'Off. Wander emails you only once you turn this on.'
+    ? `Off. Turn on to get them at ${s.email}.`
     : s.pending
-      ? `Waiting for you to confirm ${s.email}: Wander sent it a link. Nothing else is sent until then.`
-      : `On, to ${s.email}.`;
+      ? `Confirm ${s.email} first: open the link Wander sent it. Nothing else is sent until then.`
+      : `Sent to ${s.email}.`;
+  const briefingOn = s.briefing !== 'off';
 
   return (
     <>
-      <SettingRow name="Email notifications" nameId="notify-on" sub={status} more={said('enabled', 'resend')}>
-        {s.pending ? (
-          <button className="btn sm" type="button" disabled={!!busy} onClick={() => act('resend', 'resend')}>
-            {spin('resend')} Send again
-          </button>
-        ) : null}
+      <SettingsGroup {...head}>
+        <SettingRow name="Email notifications" nameId="notify-on" sub={status} more={said('enabled', 'resend')}>
+          {s.pending ? (
+            <button className="btn sm" type="button" disabled={!!busy} onClick={() => act('resend', 'resend')}>
+              {spin('resend')} Resend link
+            </button>
+          ) : null}
+          {spin('enabled')}
+          <Switch checked={s.enabled} labelledBy="notify-on"
+            onChange={(next) => change(next ? { enabled: true, timezone: browserZone() } : { enabled: false }, 'enabled')} />
+        </SettingRow>
+
         {s.enabled ? (
-          <button className="btn sm" type="button" disabled={!!busy}
-            onClick={() => change({ enabled: false }, 'enabled')}>
-            {spin('enabled')} Turn off
-          </button>
-        ) : (
-          <button className="btn sm primary" type="button" disabled={!!busy}
-            onClick={() => change({ enabled: true, timezone: browserZone() }, 'enabled')}>
-            {spin('enabled')} Turn on
-          </button>
-        )}
-      </SettingRow>
+          <SettingRow name="Trips" nameId="notify-trips"
+            sub={trips && !trips.length
+              ? 'No upcoming trips. New ones send email unless you turn them off here.'
+              : 'Which trips email you. Other people on a trip are not affected.'}
+            more={trips && trips.length ? (
+              <>
+                <ul className="set-checks" aria-labelledby="notify-trips">
+                  {trips.map((m) => (
+                    <li key={m.trip_id}>
+                      <label className="set-check">
+                        <input type="checkbox" checked={m.notify !== false}
+                          aria-describedby={`notify-trip-${m.trip_id}`}
+                          onChange={(e) => muteTrip(m.trip_id, e.target.checked)} />
+                        <span>
+                          {m.trips.name}
+                          <span className="small muted" id={`notify-trip-${m.trip_id}`}>
+                            {fmtRange(m.trips.start_date, m.trips.end_date)}
+                          </span>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                {said('trip')}
+              </>
+            ) : null} />
+        ) : null}
+      </SettingsGroup>
 
       {s.enabled ? (
-        <>
-          <SettingRow name="Daily briefing" nameId="notify-briefing"
-            sub="The day ahead, on every day of each trip you are on." more={said('briefing')}>
-            <Select id="notify-briefing-pick" label="When the daily briefing comes" value={s.briefing}
-              options={MODES} align="end" disabled={!!busy}
-              onChange={(v) => change({ briefing: v }, 'briefing')} />
+        <SettingsGroup id="notify-briefing" title="Daily briefing"
+          hint="One email for each day of a trip, with the day’s plan in it.">
+          <SettingRow name="Send a daily briefing" nameId="notify-briefing-on" more={said('briefing')}>
+            {spin('briefing')}
+            <Switch checked={briefingOn} labelledBy="notify-briefing-on"
+              onChange={(next) => change({ briefing: next ? lastMode.current : 'off' }, 'briefing')} />
           </SettingRow>
 
-          {s.briefing !== 'off' ? (
+          {briefingOn ? (
             <>
-              <SettingRow name="Time" nameId="notify-hour"
-                sub="On the clock where the day is: the trip’s time zone, or where that day’s flight leaves from."
-                more={said('hour')}>
-                <Select id="notify-hour-pick" label="Time of the daily briefing" value={s.briefing_hour}
-                  options={hourOptions(s.briefing)} align="end" disabled={!!busy}
-                  onChange={(v) => change({ briefing_hour: v }, 'hour')} />
+              <SettingRow name="Delivery" nameId="notify-when"
+                sub="In the trip’s local time, within 15 minutes."
+                more={said('when')}>
+                <Select id="notify-day-pick" label="Which day the daily briefing comes" value={s.briefing}
+                  options={MODES} align="end"
+                  onChange={(v) => change({ briefing: v }, 'when')} />
+                <TimeField id="notify-time-pick" label="Time of the daily briefing" clearable={false}
+                  value={`${two(s.briefing_hour)}:${two(s.briefing_minute || 0)}`}
+                  onChange={(t) => {
+                    const [h, m] = t.split(':').map(Number);
+                    if (h !== s.briefing_hour || m !== (s.briefing_minute || 0)) {
+                      change({ briefing_hour: h, briefing_minute: m }, 'when');
+                    }
+                  }} />
               </SettingRow>
 
-              <SettingRow name="In the briefing" sub="The day’s stops and times are always in it."
+              <SettingRow name="Include" nameId="notify-include"
+                sub="The day’s stops and times are always included."
                 more={(
                   <>
-                  <div className="split-members" role="group" aria-label="What the briefing includes">
-                    {SECTIONS.map((sec) => (
-                      <label className="split-member" key={sec.id} title={sec.sub}>
-                        <input type="checkbox" checked={s.sections.includes(sec.id)} disabled={!!busy}
-                          onChange={(e) => change({
-                            sections: e.target.checked
-                              ? [...s.sections, sec.id]
-                              : s.sections.filter((x) => x !== sec.id),
-                          }, 'sections')} />
-                        {sec.label}
-                      </label>
-                    ))}
-                  </div>
-                  {said('sections')}
+                    <ul className="set-checks" aria-labelledby="notify-include">
+                      {SECTIONS.map((sec) => (
+                        <li key={sec.id}>
+                          <label className="set-check">
+                            <input type="checkbox" checked={s.sections.includes(sec.id)}
+                              aria-describedby={`notify-sec-${sec.id}`}
+                              onChange={(e) => change({
+                                sections: e.target.checked
+                                  ? [...s.sections, sec.id]
+                                  : s.sections.filter((x) => x !== sec.id),
+                              }, 'sections')} />
+                            <span>
+                              {sec.label}
+                              <span className="small muted" id={`notify-sec-${sec.id}`}>
+                                {sec.sub}
+                              </span>
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                    {said('sections')}
                   </>
                 )} />
 
-              <SettingRow name="Trips"
-                sub={trips && !trips.length ? 'No trips coming up. Each one you add sends briefings unless you untick it here.'
-                  : 'Untick a trip to stop its briefings. Other travellers on it are not affected.'}
-                more={trips && trips.length ? (
-                  <>
-                  <div className="split-members" role="group" aria-label="Trips that send you briefings">
-                    {trips.map((m) => (
-                      <label className="split-member" key={m.trip_id}>
-                        <input type="checkbox" checked={m.notify !== false}
-                          onChange={(e) => muteTrip(m.trip_id, e.target.checked)} />
-                        {m.trips.name}
-                      </label>
-                    ))}
-                  </div>
-                  {said('trip')}
-                  </>
-                ) : null} />
+              <SettingRow name="Email theme" nameId="notify-theme"
+                sub="Paper and Night are Wander’s own light and dark."
+                more={said('theme')}>
+                <Select id="notify-theme-pick" label="Email theme" value={s.email_theme}
+                  options={THEME_OPTIONS} align="end"
+                  onChange={(v) => change({ email_theme: v }, 'theme')} />
+              </SettingRow>
 
-              <SettingRow name="See one" sub="Your next trip day, as the email shows it."
+              <SettingRow name="Preview"
+                sub="The fullest day of your trips, as the email shows it. It follows the settings above as you change them."
                 more={(
                   <>
                     {said('preview', 'test')}
-                    {preview ? (
+                    {mail ? (
                       <>
-                        <p className="small muted">{preview.subject}</p>
-                        <iframe className="notify-preview card" title="Briefing preview" srcDoc={preview.html}
-                          sandbox="" />
+                        <p className="small muted">{mail.subject}</p>
+                        <iframe ref={frame} className="notify-preview card" title="Briefing preview"
+                          srcDoc={opensOut(mail.html)} onLoad={fit} style={{ height: frameHeight }}
+                          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" />
                       </>
                     ) : null}
                   </>
                 )}>
-                <button className="btn sm" type="button" disabled={!!busy}
+                <button className="btn sm" type="button" disabled={!!busy} aria-expanded={!!preview}
                   onClick={() => (preview ? setPreview(null) : act('preview', 'preview'))}>
                   {busy === 'preview' ? spin('preview') : <Eye size={15} aria-hidden="true" />}
-                  {preview ? ' Hide' : ' Preview'}
+                  {preview ? ' Hide preview' : ' Preview'}
                 </button>
                 <button className="btn sm" type="button" disabled={!!busy || !s.confirmed}
                   title={s.confirmed ? undefined : 'Confirm your address first'}
                   onClick={() => act('test', 'test')}>
-                  {busy === 'test' ? spin('test') : <Send size={15} aria-hidden="true" />} Send me one
+                  {busy === 'test' ? spin('test') : <Send size={15} aria-hidden="true" />} Send test email
                 </button>
               </SettingRow>
             </>
           ) : null}
-        </>
+        </SettingsGroup>
       ) : null}
     </>
   );

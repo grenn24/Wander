@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, X } from 'lucide-react';
 import Popover from '@/components/Popover';
 import { fmtTime } from '@/lib/util';
@@ -65,29 +65,34 @@ export function parseTime(raw) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export default function TimeField({ id, value, onChange, label }) {
+/* clearable: false for a time that must always be set (the email briefing's), so there is no ×. */
+export default function TimeField({ id, value, onChange, label, clearable = true }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const btn = useRef(null);
   const wrap = useRef(null);
-  const listRef = useRef(null);
 
   // The box shows the tidy version until someone starts editing it.
   useEffect(() => { setText(value ? fmtTime(value) : ''); }, [value]);
 
-  // Open on the value, not at midnight.
-  useEffect(() => {
-    if (!open || !listRef.current) return;
+  // Open on the value, not at midnight. Done when the list arrives rather than
+  // when `open` changes: Popover mounts it a render later, to animate it in,
+  // so an effect on `open` found no list and it always opened at 12am. The
+  // list is scrolled directly, so the page behind it never moves.
+  const listRef = useCallback((list) => {
+    if (!list) return;
     const at = STEPS.indexOf(value) >= 0
       ? STEPS.indexOf(value)
       : STEPS.findIndex((t) => t >= (value || '09:00'));
-    const el = listRef.current.children[Math.max(0, at)];
-    if (el) el.scrollIntoView({ block: 'center' });
-  }, [open, value]);
+    const opt = list.children[at < 0 ? STEPS.length - 1 : at];
+    if (!opt) return;
+    const gap = opt.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    list.scrollTop += gap - (list.clientHeight - opt.offsetHeight) / 2;
+  }, [value]);
 
   function commit(raw) {
     const t = parseTime(raw);
-    if (t === null) { setText(value ? fmtTime(value) : ''); return; }
+    if (t === null || (t === '' && !clearable)) { setText(value ? fmtTime(value) : ''); return; }
     onChange(t);
   }
 
@@ -109,14 +114,14 @@ export default function TimeField({ id, value, onChange, label }) {
           else if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
         }}
       />
-      {value ? (
+      {value && clearable ? (
         <button ref={btn} className="tf-btn" type="button"
           data-tip="Clear" aria-label={`Clear ${label}`}
           onClick={() => onChange('')}><X size={14} /></button>
       ) : null}
       <button className="tf-btn tf-pick" type="button"
         data-tip="Pick a time" aria-label={`Pick ${label}`} aria-expanded={open}
-        ref={value ? undefined : btn}
+        ref={value && clearable ? undefined : btn}
         onClick={() => setOpen((o) => !o)}><Clock size={15} /></button>
 
       <Popover anchorEl={wrap.current} open={open} width={132} onClose={() => setOpen(false)}>

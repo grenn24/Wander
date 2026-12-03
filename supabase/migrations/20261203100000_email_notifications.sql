@@ -30,7 +30,7 @@ create table if not exists public.notification_settings (
   briefing        text not null default 'morning'
                   check (briefing in ('off', 'morning', 'evening')),
   briefing_hour   smallint not null default 7 check (briefing_hour between 0 and 23),
-  sections        text[] not null default array['bookings', 'weather', 'notes', 'packing'],
+  sections        text[] not null default array['bookings', 'weather', 'notes', 'trip_notes', 'packing'],
   timezone        text,
   email           text,
   confirmed_at    timestamptz,
@@ -40,6 +40,19 @@ create table if not exists public.notification_settings (
   updated_at      timestamptz not null default now()
 );
 create unique index if not exists notification_settings_token_idx on public.notification_settings (token);
+-- The briefing's time is any time of day: briefing_hour and this minute.
+-- Added after the table, so a database that ran this file before gets it too.
+alter table public.notification_settings
+  add column if not exists briefing_minute smallint not null default 0
+  check (briefing_minute between 0 and 59);
+-- The email's colours: a theme's id from lib/notify/themes.js (the app
+-- falls back to paper for one it does not know).
+alter table public.notification_settings
+  add column if not exists email_theme text not null default 'paper'
+  check (email_theme ~ '^[a-z]{1,24}$');
+-- The trip's own notes joined the briefing's sections after the table did.
+alter table public.notification_settings
+  alter column sections set default array['bookings', 'weather', 'notes', 'trip_notes', 'packing'];
 alter table public.notification_settings enable row level security;
 
 create table if not exists public.notification_log (

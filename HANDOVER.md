@@ -178,7 +178,7 @@ stupid" reports turned out to be one of them.
 ---
 
 **Email notifications** (Settings → Notifications; `lib/notify/`, `app/api/notify/`).
-A daily briefing per trip day, opt-in, morning of or evening before, at an hour
+A daily briefing per trip day, opt-in, on the day or the day before, at any minute
 on the clock where that day is (the first flight's departure zone, else
 `trips.timezone`, else the zone saved when the person turned it on; with none
 the day is skipped, never guessed). The clock is the database's: pg_cron calls
@@ -194,7 +194,16 @@ runs as the service role, so it filters `trips.deleted_at` and
 `trip_members.archived_at` itself, and `trip_members.notify` is the per-trip
 mute. Locally, with no Resend key, `MAILPIT_URL=http://127.0.0.1:56324` sends to
 the local stack's Mailpit instead. Briefings are built with the itinerary's own
-`itineraryEntries` and `groupDay`, so checkout mornings are in them.
+`itineraryEntries` and `groupDay`, so checkout mornings are in them. The
+email's colours are a theme from `lib/notify/themes.js` (Paper, the default,
+and Night are the app's light and dark), and `lib/notify/render.js` turns
+settings into the email for both the send and the Settings preview, which runs
+it in the browser on every change, so the preview is the email. Its links
+are buttons, not links in the text (the owner's call), and stay in Wander: a
+stop opens in the itinerary and on Wander's own map (both take
+`?focus=<activity id>`), never Google Maps; only Flight status leaves. The
+packing list shows as checkboxes, packed ones ticked; the trip's own notes
+(`trips.notes`) are a section of their own, but never a reason to send.
 
 ---
 

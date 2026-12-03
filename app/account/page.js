@@ -132,12 +132,8 @@ function Account() {
                 </SettingsGroup>
               ) : null}
 
-              {open === 'notifications' ? (
-                <SettingsGroup id="notifications" title="Notifications"
-                  hint="Emails about your trips: a briefing on each day of them.">
-                  <NotificationSettings />
-                </SettingsGroup>
-              ) : null}
+              {/* Its own groups: email, then one per kind of email. */}
+              {open === 'notifications' ? <NotificationSettings /> : null}
 
               {open === 'connected' ? (
                 <SettingsGroup id="connected" title="Connected apps"

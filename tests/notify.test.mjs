@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateDays, isDue, previewDay, sendDate, validZone, zoneForDay } from '../lib/notify/schedule.js';
 import { cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '../lib/notify/settings.js';
-import { buildBriefing, hasContent } from '../lib/notify/briefing.js';
+import { buildBriefing, flightStatusUrl, hasContent, richestDay } from '../lib/notify/briefing.js';
 import { briefingEmail, cleanSubject, confirmEmail, emailDay, esc } from '../lib/notify/email.js';
 import { readForecast, weatherPoint } from '../lib/notify/weather.js';
 import { parseFrom, sendMail } from '../lib/notify/mailer.js';
 import { missingTable } from '../lib/notify/log.js';
+import { THEMES, themeFor } from '../lib/notify/themes.js';
+import { renderBriefing } from '../lib/notify/render.js';
 
 const trip = { id: 't1', name: 'Hakone & Kyoto', destination: 'Japan', start_date: '2026-12-14', end_date: '2026-12-18', timezone: 'Asia/Tokyo' };
 const flight = { id: 'f1', day: '2026-12-14', start_time: '07:05:00', end_time: null, title: 'Flight to Tokyo',
@@ -41,6 +43,31 @@ test('a morning briefing is due from its hour, on the clock where the day is, fo
   assert.equal(isDue(s, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T21:50:00Z')), false);
   assert.equal(isDue(s, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-16T01:05:00Z')), false); // 10:05, past the window
   assert.equal(isDue(s, '2026-12-17', 'Asia/Tokyo', new Date('2026-12-15T22:10:00Z')), false); // wrong day
+});
+
+test('a time with minutes goes on the first run at or after it, never before', () => {
+  const s = { mode: 'morning', hour: 6, minute: 40 };
+  // 06:39 and 06:45 in Tokyo.
+  assert.equal(isDue(s, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T21:39:00Z')), false);
+  assert.equal(isDue(s, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T21:45:00Z')), true);
+  // The day before, at 2:30pm.
+  const before = { mode: 'evening', hour: 14, minute: 30 };
+  assert.equal(isDue(before, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T05:30:00Z')), true);
+  assert.equal(isDue(before, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T05:15:00Z')), false);
+});
+
+test('a briefing set just before midnight goes on the midnight run', () => {
+  const late = { mode: 'morning', hour: 23, minute: 50 };
+  // 00:00 on the 17th in Tokyo: the first run after 11:50pm on the 16th.
+  assert.equal(isDue(late, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-16T15:00:00Z')), true);
+  // 03:00 on the 17th: past its window.
+  assert.equal(isDue(late, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-16T18:00:00Z')), false);
+  // A 7am briefing is not due again at 7am the next day.
+  const seven = { mode: 'morning', hour: 7, minute: 0 };
+  assert.equal(isDue(seven, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-16T22:00:00Z')), false);
+  // The day before at 11:50pm goes at midnight, as the day starts.
+  const eve = { mode: 'evening', hour: 23, minute: 50 };
+  assert.equal(isDue(eve, '2026-12-16', 'Asia/Tokyo', new Date('2026-12-15T15:00:00Z')), true);
 });
 
 test('an evening briefing goes the evening before', () => {
@@ -78,10 +105,30 @@ test('the browser cannot set what is not on the whitelist, confirmation above al
   assert.deepEqual(cleanSettings({ timezone: 'Mars/Olympus', briefing_hour: 25 }), {});
 });
 
-test('switching to evening moves a morning hour to an evening one', () => {
-  assert.deepEqual(cleanSettings({ briefing: 'evening' }, { briefing: 'morning', briefing_hour: 7 }),
-    { briefing: 'evening', briefing_hour: 20 });
-  assert.deepEqual(cleanSettings({ briefing_hour: 9 }, { briefing: 'morning', briefing_hour: 7 }), { briefing_hour: 9 });
+test('any time of day can be chosen, to the minute', () => {
+  const cur = { briefing: 'morning', briefing_hour: 7, briefing_minute: 0 };
+  assert.deepEqual(cleanSettings({ briefing_hour: 14, briefing_minute: 35 }, cur), { briefing_hour: 14, briefing_minute: 35 });
+  assert.deepEqual(cleanSettings({ briefing_hour: 0, briefing_minute: 0 }, cur), { briefing_hour: 0, briefing_minute: 0 });
+  assert.deepEqual(cleanSettings({ briefing_hour: 24, briefing_minute: 60 }, cur), {});
+  assert.deepEqual(cleanSettings({ briefing_hour: 6.5, briefing_minute: '30' }, cur), {});
+});
+
+test('the day before starts at 8pm, but a time someone chose stays', () => {
+  assert.deepEqual(cleanSettings({ briefing: 'evening' }, { briefing: 'morning', briefing_hour: 7, briefing_minute: 0 }),
+    { briefing: 'evening', briefing_hour: 20, briefing_minute: 0 });
+  assert.deepEqual(cleanSettings({ briefing: 'morning' }, { briefing: 'evening', briefing_hour: 20, briefing_minute: 0 }),
+    { briefing: 'morning', briefing_hour: 7, briefing_minute: 0 });
+  assert.deepEqual(cleanSettings({ briefing: 'evening' }, { briefing: 'morning', briefing_hour: 6, briefing_minute: 45 }),
+    { briefing: 'evening' });
+  assert.deepEqual(cleanSettings({ briefing: 'off' }, { briefing: 'morning', briefing_hour: 7, briefing_minute: 0 }),
+    { briefing: 'off' });
+  // Switched back on: the same, from the time it was left at.
+  assert.deepEqual(cleanSettings({ briefing: 'morning' }, { briefing: 'off', briefing_hour: 20, briefing_minute: 0 }),
+    { briefing: 'morning', briefing_hour: 7, briefing_minute: 0 });
+  assert.deepEqual(cleanSettings({ briefing: 'evening' }, { briefing: 'off', briefing_hour: 20, briefing_minute: 0 }),
+    { briefing: 'evening' });
+  assert.deepEqual(cleanSettings({ briefing: 'morning' }, { briefing: 'off', briefing_hour: 19, briefing_minute: 15 }),
+    { briefing: 'morning' });
 });
 
 test('a confirmation is for one address; changing the account address needs it again', () => {
@@ -137,9 +184,58 @@ test('what is still to pack is in the first day only', () => {
   assert.deepEqual(buildBriefing({ trip, activities: [], packing, day: '2026-12-15', sections: ['packing'] }).unpacked, []);
 });
 
+test('the packing list is shown as it stands: to pack empty, packed ticked', () => {
+  const packing = [{ label: 'Adapter', packed: false }, { label: 'Passport', packed: true }, { label: 'Socks', packed: false }];
+  const m = buildBriefing({ trip, activities: [], packing, day: '2026-12-14', sections: ['packing'] });
+  assert.deepEqual(m.packed, ['Passport']);
+  const { html, text } = briefingEmail(m, { links: { ...links, packing: 'https://w.test/trips/t1/packing' } });
+  assert.ok(html.includes('2 of 3 still to pack'));
+  // Two empty boxes and one ticked; the packed thing is struck through.
+  assert.equal(html.split(`border:2px solid ${themeFor('paper').muted};border-radius:4px;`).length - 1, 2);
+  assert.equal(html.split('&#10003;').length - 1, 1);
+  assert.ok(/line-through;">Passport</.test(html));
+  assert.ok(!/line-through;">Adapter</.test(html));
+  assert.ok(text.includes('[ ] Adapter\n[ ] Socks\n[x] Passport'));
+  // A list all packed says so; a long one stops at a dozen and says how many more.
+  const all = buildBriefing({ trip, activities: [], packing: [{ label: 'Passport', packed: true }, { label: 'Hat', packed: true }],
+    day: '2026-12-14', sections: ['packing'] });
+  assert.ok(briefingEmail(all, { links }).html.includes('All 2 packed'));
+  const long = Array.from({ length: 15 }, (_, i) => ({ label: `Thing ${i + 1}`, packed: false }));
+  const lm = briefingEmail(buildBriefing({ trip, activities: [], packing: long, day: '2026-12-14', sections: ['packing'] }), { links });
+  assert.ok(lm.html.includes('Thing 12<') && !lm.html.includes('Thing 13<'));
+  assert.ok(lm.html.includes('and 3 more to pack') && lm.text.includes('and 3 more to pack'));
+});
+
+test('the trip’s own notes come with their lines, cut short past a length', () => {
+  const notes = 'Rail pass in the blue folder\r\n\r\n\r\n- Hotel wifi: <gracery>\n- Cash for the onsen  & lockers\n\n';
+  const m = buildBriefing({ trip: { ...trip, notes }, activities: [temple], day: '2026-12-16', sections: ['trip_notes'] });
+  assert.equal(m.tripNotes, 'Rail pass in the blue folder\n\n- Hotel wifi: <gracery>\n- Cash for the onsen & lockers');
+  const { html, text } = briefingEmail(m, { links: { ...links, notes: 'https://w.test/trips/t1/notes' } });
+  assert.ok(html.includes('>Trip notes</div>'));
+  assert.ok(html.includes('Rail pass in the blue folder<br><br>- Hotel wifi: &lt;gracery&gt;<br>- Cash for the onsen &amp; lockers'));
+  assert.ok(html.includes('href="https://w.test/trips/t1/notes"') && html.includes('>Open the trip notes</a>'));
+  assert.ok(text.includes('Trip notes\nRail pass in the blue folder\n\n- Hotel wifi: <gracery>'));
+  assert.ok(text.includes('Open the trip notes: https://w.test/trips/t1/notes'));
+  // Off, or nothing written: no block.
+  const off = buildBriefing({ trip: { ...trip, notes }, activities: [temple], day: '2026-12-16', sections: [] });
+  assert.equal(off.tripNotes, '');
+  assert.ok(!briefingEmail(off, { links }).html.includes('Trip notes'));
+  assert.ok(!briefingEmail(buildBriefing({ trip, activities: [temple], day: '2026-12-16', sections: ['trip_notes'] }), { links }).html.includes('Trip notes'));
+  // Long notes stop at 14 lines or 700 characters.
+  const many = Array.from({ length: 20 }, (_, i) => `Line ${i + 1}`).join('\n');
+  const cut = buildBriefing({ trip: { ...trip, notes: many }, activities: [], day: '2026-12-16', sections: ['trip_notes'] }).tripNotes;
+  assert.equal(cut.split('\n').length, 15);
+  assert.ok(cut.endsWith('Line 14\n…'));
+  const wall = buildBriefing({ trip: { ...trip, notes: 'x'.repeat(2000) }, activities: [], day: '2026-12-16', sections: ['trip_notes'] }).tripNotes;
+  assert.equal(wall.length, 700);
+  assert.ok(wall.endsWith('…'));
+});
+
 test('an empty day with no weather has nothing to say', () => {
   assert.equal(hasContent(buildBriefing({ trip, activities: [], day: '2026-12-15', sections: [] })), false);
   assert.equal(hasContent(buildBriefing({ trip, activities: [], day: '2026-12-15', sections: ['weather'], weather: { summary: 'Rain' } })), true);
+  // The trip's notes are the same every day: on their own they are no reason to send.
+  assert.equal(hasContent(buildBriefing({ trip: { ...trip, notes: 'Bring cash' }, activities: [], day: '2026-12-15', sections: ['trip_notes'] })), false);
 });
 
 // ---------------------------------------------------------------- email ---
@@ -173,6 +269,89 @@ test('every briefing says how to change it and how to stop it', () => {
   }
 });
 
+test('each stop opens in Wander, a place on Wander’s map, a flight its status', () => {
+  const plinks = { ...links, map: 'https://w.test/trips/t1/map', packing: 'https://w.test/trips/t1/packing' };
+  const m = buildBriefing({ trip, activities: [flight, hotel, temple, stall], packing: [{ label: 'Adapter', packed: false }],
+    day: '2026-12-14', sections: ['bookings', 'packing'] });
+  const { html, text } = briefingEmail(m, { links: plinks });
+  assert.ok(html.includes(esc(`${links.trip}?focus=f1`)));
+  assert.ok(html.includes(esc(`${links.trip}?focus=h1`)), 'a check-in opens its stay');
+  assert.ok(html.includes(`href="https://w.test/trips/t1/map?focus=h1"`));
+  assert.ok(html.includes('>Show on map</a>'));
+  assert.ok(html.includes(esc('https://www.google.com/search?q=JL712%20flight%20status')));
+  assert.ok(html.includes('>Open the packing list</a>'));
+  assert.ok(text.includes('Show on map: https://w.test/trips/t1/map?focus=h1'));
+  assert.ok(text.includes('Flight status: https://www.google.com/search?q=JL712%20flight%20status'));
+  assert.ok(text.includes('Open the packing list: https://w.test/trips/t1/packing'));
+  // Each is a button, not a link inside a line of text.
+  for (const label of ['Show on map', 'Flight status', 'Open the packing list']) {
+    const a = html.slice(html.lastIndexOf('<a ', html.indexOf(`>${label}</a>`)), html.indexOf(`>${label}</a>`));
+    assert.ok(a.includes('display:inline-block') && a.includes('border-radius:999px') && a.includes('text-decoration:none'), label);
+  }
+  assert.ok(!html.includes('text-decoration:underline'));
+  // Nothing goes to Google Maps.
+  assert.ok(!html.includes('google.com/maps') && !text.includes('google.com/maps'));
+  // A flight's own row is not a place on the map: where to go is in its line.
+  assert.ok(!html.includes('map?focus=f1'));
+  // Nested stops open too; a stop with no point is not on the map.
+  const day3 = briefingEmail(buildBriefing({ trip, activities: [temple, stall], day: '2026-12-16', sections: [] }), { links: plinks });
+  assert.ok(day3.html.includes(esc(`${links.trip}?focus=a2`)));
+  assert.ok(day3.html.includes('map?focus=a1'));
+  assert.ok(!day3.html.includes('map?focus=a2'));
+  // With no map link to give, there is none.
+  assert.ok(!briefingEmail(buildBriefing({ trip, activities: [temple], day: '2026-12-16', sections: [] }), { links }).html.includes('Show on map'));
+  // Without Bookings there is no status; with nothing planned, a way to plan it.
+  assert.ok(!briefingEmail(buildBriefing({ trip, activities: [flight], day: '2026-12-14', sections: [] }), { links }).html.includes('flight%20status'));
+  assert.ok(briefingEmail(buildBriefing({ trip, activities: [], day: '2026-12-15', sections: [] }), { links }).html.includes('Plan it in Wander'));
+});
+
+test('the preview shows the day with the most in it: bookings, notes, packing, then stops', () => {
+  const sparse = { id: 't2', name: 'Next', start_date: '2026-12-10', end_date: '2026-12-11' };
+  const data = new Map([
+    ['t1', { activities: [flight, hotel, temple, stall], packing: [{ label: 'Adapter', packed: false }] }],
+    ['t2', { activities: [{ id: 's1', day: '2026-12-10', title: 'Walk', category: 'sightseeing' }], packing: [] }],
+  ]);
+  // The 14th has bookings (the flight, the hotel's check-in) and packing; the
+  // 16th has bookings (the checkout) and notes (the temple). Two kinds each,
+  // and the 14th has more bookings: it wins, though t2 is sooner.
+  assert.deepEqual(richestDay([sparse, trip], data, '2026-12-01'), { trip, day: '2026-12-14' });
+  // Packed, the list still shows, ticked, and the 14th still wins.
+  const packed = new Map(data).set('t1', { ...data.get('t1'), packing: [{ label: 'Adapter', packed: true }] });
+  assert.equal(richestDay([sparse, trip], packed, '2026-12-01').day, '2026-12-14');
+  // With no packing list, the 14th is down to one kind and the 16th, with two, wins.
+  const unlisted = new Map(data).set('t1', { ...data.get('t1'), packing: [] });
+  assert.equal(richestDay([sparse, trip], unlisted, '2026-12-01').day, '2026-12-16');
+  // The trip's own notes are a kind of their own: a day of one walk with them
+  // beats a sooner day of one walk without.
+  const later = { id: 'l', name: 'Later', start_date: '2026-12-20', end_date: '2026-12-20' };
+  const walks = new Map([['t2', data.get('t2')],
+    ['l', { activities: [{ id: 'l1', day: '2026-12-20', title: 'Walk', category: 'sightseeing' }], packing: [] }]]);
+  assert.equal(richestDay([sparse, later], walks, '2026-12-01').trip.id, 't2');
+  assert.equal(richestDay([sparse, { ...later, notes: 'Bring cash' }], walks, '2026-12-01').trip.id, 'l');
+  // Ties go to the soonest day still to come, then the latest one past.
+  const a = { id: 'a', name: 'A', start_date: '2026-12-20', end_date: '2026-12-20' };
+  const b = { id: 'b', name: 'B', start_date: '2026-12-05', end_date: '2026-12-05' };
+  const c = { id: 'c', name: 'C', start_date: '2026-11-01', end_date: '2026-11-01' };
+  const one = (id, day) => ({ activities: [{ id, day, title: 'x', category: 'food' }], packing: [] });
+  const same = new Map([['a', one('a1', '2026-12-20')], ['b', one('b1', '2026-12-05')], ['c', one('c1', '2026-11-01')]]);
+  assert.equal(richestDay([a, b, c], same, '2026-12-01').trip.id, 'b');
+  assert.equal(richestDay([c, a], same, '2026-12-25').trip.id, 'a');
+  // Nothing in any day: none, and the route falls back to the next trip.
+  assert.equal(richestDay([sparse], new Map([['t2', { activities: [], packing: [] }]]), '2026-12-01'), null);
+  assert.equal(richestDay([sparse], new Map(), '2026-12-01'), null);
+});
+
+test('a flight status link is only made from something that reads as a flight number', () => {
+  const f = (code, subtype = 'flight') => flightStatusUrl({ subtype, details: { code } });
+  assert.ok(f('JL712'));
+  assert.ok(f('ba 2490'));
+  assert.ok(f('U21234'));
+  assert.equal(f('call mum'), '');
+  assert.equal(f('JL712', 'train'), '');
+  assert.equal(f(''), '');
+  assert.equal(flightStatusUrl(null), '');
+});
+
 test('dates read the same whatever zone the server is in', () => {
   assert.equal(emailDay('2026-12-16'), 'Wed 16 Dec');
 });
@@ -182,6 +361,79 @@ test('the confirmation email links to the confirm page and to nothing else', () 
   assert.ok(html.includes('https://w.test/notifications?confirm=tok'));
   assert.ok(text.includes('https://w.test/notifications?confirm=tok'));
   assert.equal((html.match(/href=/g) || []).length, 1);
+});
+
+// --------------------------------------------------------------- themes ---
+const luminance = (hex) => {
+  const [r, g, b] = hex.slice(1).match(/../g).map((x) => parseInt(x, 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('every theme can be read: text 7:1, quieter text and the button 4.5:1', () => {
+  assert.ok(THEMES.length >= 2);
+  assert.equal(new Set(THEMES.map((t) => t.id)).size, THEMES.length);
+  for (const t of THEMES) {
+    for (const bg of [t.card, t.page, t.soft]) {
+      assert.ok(contrast(t.text, bg) >= 7, `${t.id} text on ${bg}`);
+      assert.ok(contrast(t.muted, bg) >= 4.5, `${t.id} muted on ${bg}`);
+    }
+    assert.ok(contrast(t.onAccent, t.accent) >= 4.5, `${t.id} button label`);
+    // The accent is the button and also the colour of links in the text.
+    assert.ok(contrast(t.accent, t.card) >= 4.5, `${t.id} links and the button on its card`);
+    assert.ok(['light', 'dark'].includes(t.scheme), t.id);
+  }
+});
+
+test('the email is in the chosen theme, and in Paper for one it does not know', () => {
+  const m = buildBriefing({ trip, activities: [temple], day: '2026-12-16', sections: [] });
+  const night = themeFor('night');
+  const dark = briefingEmail(m, { links, theme: 'night' }).html;
+  assert.ok(dark.includes(`background:${night.card}`));
+  assert.ok(dark.includes(`color:${night.onAccent}`));
+  assert.ok(dark.includes('<meta name="color-scheme" content="dark">'));
+  const paper = themeFor('paper');
+  for (const theme of [undefined, 'neon', '"><script>']) {
+    const html = briefingEmail(m, { links, theme }).html;
+    assert.ok(html.includes(`background:${paper.card}`), String(theme));
+    assert.ok(!html.includes('<script>'));
+  }
+  assert.ok(confirmEmail({ confirmUrl: 'https://w.test/c', theme: 'sky' }).html.includes(themeFor('sky').accent));
+});
+
+test('a theme is saved only if it is one of the themes', () => {
+  assert.deepEqual(cleanSettings({ email_theme: 'sage' }), { email_theme: 'sage' });
+  assert.deepEqual(cleanSettings({ email_theme: 'neon' }), {});
+  assert.deepEqual(cleanSettings({ email_theme: ['sage'] }), {});
+  const user = { email: 'a@b.c' };
+  assert.equal(settingsView(null, user).email_theme, 'paper');
+  assert.equal(settingsView({ email_theme: 'rose' }, user).email_theme, 'rose');
+  assert.equal(settingsView({ email_theme: 'gone' }, user).email_theme, 'paper');
+});
+
+test('the preview renders from the same code as the email, and follows the settings', () => {
+  const data = { activities: [flight, hotel, temple, stall], packing: [{ label: 'Adapter', packed: false }] };
+  const forecast = { summary: 'Light rain', high: 13, low: 4, rain: 70 };
+  const base = { trip, data, day: '2026-12-16', forecast, links };
+  const all = renderBriefing({ ...base, settings: { briefing: 'morning', sections: ['weather', 'notes'], email_theme: 'sky' } });
+  assert.ok(all.html.includes('Light rain'));
+  assert.ok(all.html.includes('Go before the crowds'));
+  assert.ok(all.html.includes(themeFor('sky').card));
+  assert.equal(all.subject, 'Today: Day 3 of Hakone & Kyoto');
+  const none = renderBriefing({ ...base, settings: { briefing: 'evening', sections: [], email_theme: 'paper' } });
+  assert.ok(!none.html.includes('Light rain'));
+  assert.ok(!none.html.includes('Go before the crowds'));
+  assert.equal(none.subject, 'Tomorrow: Day 3 of Hakone & Kyoto');
+  // The same inputs give the same email as building it by hand.
+  const m = buildBriefing({ trip, activities: data.activities, packing: data.packing, day: '2026-12-16', sections: ['notes'] });
+  const hand = briefingEmail(m, { links, mode: 'morning', theme: 'rose' });
+  const same = renderBriefing({ ...base, settings: { briefing: 'morning', sections: ['notes'], email_theme: 'rose' } });
+  assert.equal(same.html, hand.html);
+  assert.equal(same.text, hand.text);
 });
 
 // -------------------------------------------------------------- weather ---
