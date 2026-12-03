@@ -2602,6 +2602,11 @@ body:has(.lp)::before { display: none; }
 }
 /* Settings → Notifications: the briefing email as it will arrive. */
 .notify-preview { display: block; width: 100%; height: 620px; padding: 0; margin-top: 8px; overflow: hidden; }
+/* Which trip and day the preview shows, side by side above it. */
+.notify-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin: 4px 0 12px; }
+.notify-pick-field { display: grid; gap: 5px; flex: 1 1 200px; min-width: 0; }
+.notify-pick-field .label { margin: 0; }
+.notify-pick > .spin { align-self: center; flex: none; }
 /* A theme in its list: the email's card, with the button's colour as the dot
    (the colours are inline, from lib/notify/themes.js). */
 .notify-swatch { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--border-strong); box-sizing: border-box; }

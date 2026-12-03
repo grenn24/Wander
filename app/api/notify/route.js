@@ -4,8 +4,8 @@ import { DEFAULTS, cleanSettings, isConfirmed, settingsView, verifiedByGoogle } 
 import { confirmEmail } from '@/lib/notify/email';
 import { claim, missingTable, settle } from '@/lib/notify/log';
 import { composeBriefing, dayForecast, loadTripsData, mailLinks, siteOrigin } from '@/lib/notify/compose';
-import { richestDay } from '@/lib/notify/briefing';
-import { previewDay, validZone } from '@/lib/notify/schedule';
+import { pickPreview } from '@/lib/notify/briefing';
+import { validZone } from '@/lib/notify/schedule';
 import { zonedNow } from '@/lib/util';
 
 export const runtime = 'nodejs';
@@ -19,8 +19,9 @@ export const dynamic = 'force-dynamic';
  *          them on for an address not yet confirmed sends the confirmation
  *          email; nothing else is ever sent to an unconfirmed address.
  *   POST   { action: 'resend' }   the confirmation email again
- *          { action: 'preview' }  what your next trip day's briefing is made from
- *          { action: 'test' }     that briefing, sent to you now
+ *          { action: 'preview', trip?, day? }  what a trip day's briefing is
+ *                                 made from, and your trips to pick from
+ *          { action: 'test', trip?, day? }     that briefing, sent to you now
  *
  * The table is the server's alone (RLS on, no policies), so this runs with the
  * service role after finding out who is asking, and only ever touches the
@@ -147,14 +148,17 @@ export async function POST(req) {
 
     if (action !== 'preview' && action !== 'test') return Response.json({ error: 'Bad request.' }, { status: 400 });
 
-    // The day with the most in it, of all your trips (lib/notify/briefing.js
-    // richestDay), so ticking Bookings, Notes or Packing shows what it does;
-    // with nothing in any of them, your next trip's first day as before.
+    // The trip and day picked above the preview, when they are yours; else
+    // the day with the most in it of all your trips (lib/notify/briefing.js
+    // pickPreview), so ticking Bookings, Notes or Packing shows what it does.
     const zone = validZone(body.timezone) || validZone(row && row.timezone) || 'UTC';
     const today = zonedNow(zone).date;
-    const trips = await myTrips(db, user.id);
-    const all = await loadTripsData(db, trips.map((t) => t.id));
-    const pick = richestDay(trips, all, today) || previewDay(trips, today);
+    const trips = (await myTrips(db, user.id)).filter((t) => t.start_date)
+      .sort((a, b) => (a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0));
+    const want = { trip: body.trip, day: typeof body.day === 'string' ? body.day : '' };
+    const asked = trips.find((t) => String(t.id) === String(want.trip));
+    const all = await loadTripsData(db, (asked ? [asked] : trips).map((t) => t.id));
+    const pick = pickPreview(trips, all, today, want);
     if (!pick) return Response.json({ error: 'Add a trip with dates first, and there will be a day to show.' }, { status: 404 });
     const data = all.get(pick.trip.id);
 
@@ -169,6 +173,8 @@ export async function POST(req) {
       const { deleted_at: _gone, ...trip } = pick.trip;
       return Response.json({
         trip, day: pick.day, data,
+        // What the trip picker lists: each dated trip of yours, soonest first.
+        trips: trips.map(({ id, name, start_date, end_date }) => ({ id, name, start_date, end_date })),
         forecast: await dayForecast(data, pick.day),
         links: mailLinks(siteOrigin(req), trip.id, (row && row.token) || 'preview'),
       });

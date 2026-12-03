@@ -11,7 +11,7 @@ import { authHeader } from '@/lib/supabase';
 import { SECTIONS } from '@/lib/notify/settings';
 import { THEMES } from '@/lib/notify/themes';
 import { renderBriefing } from '@/lib/notify/render';
-import { fmtRange, todayISO } from '@/lib/util';
+import { dayRange, fmtDay, fmtRange, todayISO } from '@/lib/util';
 
 /*
  * Settings → Notifications: email, off until the person turns it on.
@@ -179,10 +179,18 @@ export default function NotificationSettings() {
       note: json.sent ? `Sent to ${json.email}. Open it and press Yes, send them.` : '' });
   }
 
-  async function act(action, what) {
+  // Previews asked for in a row (a trip, then a day of it, quickly) show the
+  // last one asked for, whichever answer comes back first; hiding the
+  // preview while one is on its way keeps it hidden.
+  const previewing = useRef(0);
+  const hidePreview = () => { previewing.current += 1; setPreview(null); };
+
+  async function act(action, what, pick = {}) {
+    const n = action === 'preview' ? ++previewing.current : 0;
     setBusy(what);
     setMsg({ at: '', error: '', note: '' });
-    const { ok, json } = await api('POST', { action, timezone: browserZone() });
+    const { ok, json } = await api('POST', { action, timezone: browserZone(), ...pick });
+    if (n && n !== previewing.current) return;
     setBusy('');
     if (!ok) { setMsg({ at: what, error: json.error || 'Something went wrong. Try again.', note: '' }); return; }
     if (action === 'preview') setPreview(json);
@@ -233,6 +241,14 @@ export default function NotificationSettings() {
       ? `Confirm ${s.email} first: open the link Wander sent it. Nothing else is sent until then.`
       : `Sent to ${s.email}.`;
   const briefingOn = s.briefing !== 'off';
+  // The preview's pickers: your trips with dates, and the days of the one shown.
+  const tripOptions = preview && preview.trips
+    ? preview.trips.map((t) => ({ value: String(t.id), label: t.name || 'Untitled trip', hint: fmtRange(t.start_date, t.end_date) }))
+    : [];
+  const dayOptions = preview
+    ? dayRange(preview.trip.start_date, preview.trip.end_date || preview.trip.start_date)
+      .map((d, i) => ({ value: d, label: `Day ${i + 1} · ${fmtDay(d)}` }))
+    : [];
 
   return (
     <>
@@ -343,12 +359,27 @@ export default function NotificationSettings() {
               </SettingRow>
 
               <SettingRow name="Preview"
-                sub="The fullest day of your trips, as the email shows it. It follows the settings above as you change them."
+                sub="Any day of your trips, as the email shows it, starting on the fullest one. It follows the settings above as you change them."
                 more={(
                   <>
-                    {said('preview', 'test')}
+                    {said('preview', 'pick', 'test')}
                     {mail ? (
                       <>
+                        <div className="notify-pick">
+                          <div className="notify-pick-field">
+                            <label className="label" htmlFor="notify-preview-trip">Trip</label>
+                            <Select id="notify-preview-trip" label="Trip to preview" value={String(preview.trip.id)}
+                              options={tripOptions} searchable={tripOptions.length > 8}
+                              onChange={(v) => act('preview', 'pick', { trip: v })} />
+                          </div>
+                          <div className="notify-pick-field">
+                            <label className="label" htmlFor="notify-preview-day">Day</label>
+                            <Select id="notify-preview-day" label="Day to preview" value={preview.day}
+                              options={dayOptions}
+                              onChange={(v) => act('preview', 'pick', { trip: preview.trip.id, day: v })} />
+                          </div>
+                          {spin('pick')}
+                        </div>
                         <p className="small muted">{mail.subject}</p>
                         <iframe ref={frame} className="notify-preview card" title="Briefing preview"
                           srcDoc={opensOut(mail.html)} onLoad={fit} style={{ height: frameHeight }}
@@ -358,13 +389,14 @@ export default function NotificationSettings() {
                   </>
                 )}>
                 <button className="btn sm" type="button" disabled={!!busy} aria-expanded={!!preview}
-                  onClick={() => (preview ? setPreview(null) : act('preview', 'preview'))}>
+                  onClick={() => (preview ? hidePreview() : act('preview', 'preview'))}>
                   {busy === 'preview' ? spin('preview') : <Eye size={15} aria-hidden="true" />}
                   {preview ? ' Hide preview' : ' Preview'}
                 </button>
+                {/* The day the preview shows, if it is open; else the fullest. */}
                 <button className="btn sm" type="button" disabled={!!busy || !s.confirmed}
                   title={s.confirmed ? undefined : 'Confirm your address first'}
-                  onClick={() => act('test', 'test')}>
+                  onClick={() => act('test', 'test', preview ? { trip: preview.trip.id, day: preview.day } : {})}>
                   {busy === 'test' ? spin('test') : <Send size={15} aria-hidden="true" />} Send test email
                 </button>
               </SettingRow>

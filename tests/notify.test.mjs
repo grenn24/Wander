@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { candidateDays, isDue, previewDay, sendDate, validZone, zoneForDay } from '../lib/notify/schedule.js';
 import { cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '../lib/notify/settings.js';
-import { buildBriefing, flightStatusUrl, hasContent, richestDay } from '../lib/notify/briefing.js';
+import { buildBriefing, flightStatusUrl, hasContent, pickPreview, richestDay } from '../lib/notify/briefing.js';
 import { briefingEmail, cleanSubject, confirmEmail, emailDay, esc } from '../lib/notify/email.js';
 import { readForecast, weatherPoint } from '../lib/notify/weather.js';
 import { parseFrom, sendMail } from '../lib/notify/mailer.js';
@@ -339,6 +339,29 @@ test('the preview shows the day with the most in it: bookings, notes, packing, t
   // Nothing in any day: none, and the route falls back to the next trip.
   assert.equal(richestDay([sparse], new Map([['t2', { activities: [], packing: [] }]]), '2026-12-01'), null);
   assert.equal(richestDay([sparse], new Map(), '2026-12-01'), null);
+});
+
+test('the preview shows the trip and day picked, and the fullest day when none is', () => {
+  const next = { id: 't2', name: 'Next', start_date: '2026-12-10', end_date: '2026-12-11' };
+  const data = new Map([
+    ['t1', { activities: [flight, hotel, temple, stall], packing: [] }],
+    ['t2', { activities: [{ id: 's1', day: '2026-12-11', title: 'Walk', category: 'sightseeing' }], packing: [] }],
+  ]);
+  const today = '2026-12-01';
+  // Nothing picked: the fullest day of all of them.
+  assert.equal(pickPreview([next, trip], data, today).day, '2026-12-16');
+  // A trip and a day of it: that day, even an empty one.
+  assert.deepEqual(pickPreview([next, trip], data, today, { trip: 't1', day: '2026-12-15' }), { trip, day: '2026-12-15' });
+  // A trip alone, or with a day not on it: that trip's own fullest day.
+  assert.deepEqual(pickPreview([next, trip], data, today, { trip: 't2' }), { trip: next, day: '2026-12-11' });
+  assert.equal(pickPreview([next, trip], data, today, { trip: 't2', day: '2026-12-16' }).day, '2026-12-11');
+  // A trip with nothing in it: its first day still to come.
+  const bare = new Map(data).set('t2', { activities: [], packing: [] });
+  assert.deepEqual(pickPreview([next, trip], bare, today, { trip: 't2' }), { trip: next, day: '2026-12-10' });
+  // A trip that is not one of yours is the same as none picked.
+  assert.equal(pickPreview([next, trip], data, today, { trip: 'someone-else', day: '2026-12-16' }).trip.id, 't1');
+  // Nothing to show at all: none.
+  assert.equal(pickPreview([], new Map(), today, { trip: 't1' }), null);
 });
 
 test('a flight status link is only made from something that reads as a flight number', () => {
