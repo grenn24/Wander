@@ -7,7 +7,7 @@ export const metadata = {
   description: 'What Wander stores, who it sends it to, and how to get rid of it.',
 };
 
-const CONTACT = 'REPLACE_WITH_YOUR_CONTACT_EMAIL';
+const CONTACT = 'hoodiheng@gmail.com';
 
 export default function Privacy() {
   return (

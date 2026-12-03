@@ -7,7 +7,7 @@ export const metadata = {
   description: 'The terms you agree to by using Wander.',
 };
 
-const CONTACT = 'REPLACE_WITH_YOUR_CONTACT_EMAIL';
+const CONTACT = 'hoodiheng@gmail.com';
 
 export default function Terms() {
   return (
