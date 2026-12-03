@@ -88,12 +88,27 @@ async function api(method, body) {
   return { ok: res.ok, json };
 }
 
+/*
+ * Settings → Notifications and a trip's own Notifications (Trip settings) are
+ * one set of settings shown in two places. A change saved in either is told
+ * to the other, in this tab or another one, so neither shows what it was.
+ */
+const CHANNEL = 'wander-notify';
+
 function Problem({ said }) {
   return said ? <p className="err" role="alert"><TriangleAlert size={14} /> {said}</p> : null;
 }
 
-export default function NotificationSettings() {
+/**
+ * The person's email notifications. With `trip`, as Trip settings shows them:
+ * the same shared settings, with a switch for that trip alone where Settings
+ * has the list of trips, and its preview on that trip.
+ */
+export default function NotificationSettings({ trip = null }) {
   const { supabase, user } = useApp();
+  const tripId = trip && trip.id ? trip.id : null;
+  // This trip's own switch (trip_members.notify), when the settings are a trip's.
+  const [mine, setMine] = useState(null);
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState('');
   // What the last action had to say, and which action it was, so it shows
@@ -174,8 +189,47 @@ export default function NotificationSettings() {
       .sort((a, b) => (a.trips.start_date < b.trips.start_date ? -1 : 1)));
   }, [supabase, uid]);
 
+  // Whether this trip emails you, when these are a trip's settings.
+  const loadMine = useCallback(async () => {
+    if (!supabase || !uid || !tripId) return;
+    const { data, error: err } = await supabase.from('trip_members')
+      .select('notify').eq('trip_id', tripId).eq('user_id', uid).maybeSingle();
+    if (err || !data) {
+      setMsg({ at: 'trip', error: 'Could not load this trip’s switch. Close and open Trip settings again.', note: '' });
+      return;
+    }
+    setMine(data.notify !== false);
+  }, [supabase, uid, tripId]);
+
   const on = !!(s && s.available && s.enabled);
-  useEffect(() => { if (on) loadTrips(); }, [on, loadTrips]);
+  useEffect(() => {
+    if (!on) return;
+    if (tripId) loadMine(); else loadTrips();
+  }, [on, tripId, loadMine, loadTrips]);
+
+  // A trip turned on or off, here or in the other place these settings are.
+  const tripIdRef = useRef(tripId);
+  tripIdRef.current = tripId;
+  const showTrip = useCallback((id, notify) => {
+    setTrips((list) => (list ? list.map((m) => (m.trip_id === id ? { ...m, notify } : m)) : list));
+    if (id === tripIdRef.current) setMine(notify);
+  }, []);
+
+  const channel = useRef(null);
+  useEffect(() => {
+    if (!uid || typeof BroadcastChannel === 'undefined') return undefined;
+    const ch = new BroadcastChannel(CHANNEL);
+    channel.current = ch;
+    ch.onmessage = ({ data }) => {
+      if (!data || data.uid !== uid) return;
+      if (data.kind === 'settings' && data.settings) setS(data.settings);
+      if (data.kind === 'trip') showTrip(data.tripId, data.notify);
+    };
+    return () => { ch.close(); channel.current = null; };
+  }, [uid, showTrip]);
+  const tell = (message) => {
+    try { if (channel.current) channel.current.postMessage({ ...message, uid }); } catch { /* the other place loads them afresh anyway */ }
+  };
 
   // The settings' own controls stay enabled while a change saves: disabling
   // one drops the keyboard's focus off the page. A second change before the
@@ -193,6 +247,7 @@ export default function NotificationSettings() {
     setBusy('');
     if (!ok) { setS(before); setMsg({ at: what, error: json.error || 'Could not save that. Try again.', note: '' }); return; }
     setS(json);
+    tell({ kind: 'settings', settings: json });
     setMsg({ at: what, error: json.error || '',
       note: json.sent ? `Sent to ${json.email}. Open it and press Yes, send them.` : '' });
   }
@@ -213,18 +268,24 @@ export default function NotificationSettings() {
     if (!ok) { setMsg({ at: what, error: json.error || 'Something went wrong. Try again.', note: '' }); return; }
     if (action === 'preview') setPreview(json);
     else if (action === 'test') setMsg({ at: what, error: '', note: `Sent to ${json.to}: ${json.trip}, ${json.day}.` });
-    else if (action === 'resend') { setS(json); setMsg({ at: what, error: '', note: `Sent again to ${json.email}.` }); }
+    else if (action === 'resend') {
+      setS(json);
+      tell({ kind: 'settings', settings: json });
+      setMsg({ at: what, error: '', note: `Sent again to ${json.email}.` });
+    }
   }
 
-  async function muteTrip(tripId, notify) {
+  async function muteTrip(id, notify) {
     setMsg({ at: '', error: '', note: '' });
-    setTrips((list) => list.map((m) => (m.trip_id === tripId ? { ...m, notify } : m)));
+    showTrip(id, notify);
     const { error: err } = await supabase.from('trip_members').update({ notify })
-      .eq('trip_id', tripId).eq('user_id', uid);
+      .eq('trip_id', id).eq('user_id', uid);
     if (err) {
-      setTrips((list) => list.map((m) => (m.trip_id === tripId ? { ...m, notify: !notify } : m)));
+      showTrip(id, !notify);
       setMsg({ at: 'trip', error: 'Could not change that trip. Try again.', note: '' });
+      return;
     }
+    tell({ kind: 'trip', tripId: id, notify });
   }
 
   // The message for the row whose action it was, or nothing.
@@ -233,7 +294,10 @@ export default function NotificationSettings() {
   ) : null);
 
 
-  const head = { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
+  const head = tripId
+    ? { id: 'notifications', title: 'Email',
+      hint: 'The same settings as Settings → Notifications: a change here is a change there, for all your trips. Only the switch for this trip is this trip’s alone.' }
+    : { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
 
   if (!s) {
     return (
@@ -289,7 +353,19 @@ export default function NotificationSettings() {
             onChange={(next) => change(next ? { enabled: true, timezone: browserZone() } : { enabled: false }, 'enabled')} />
         </SettingRow>
 
-        {s.enabled ? (
+        {s.enabled && tripId ? (
+          <SettingRow name="This trip" nameId="notify-this-trip" more={said('trip')}
+            sub={mine === false
+              ? 'Off: nothing about this trip comes to you. Other travellers choose for themselves.'
+              : 'Its daily briefings come to you. Other travellers choose for themselves.'}>
+            {mine === null ? (msg.at === 'trip' ? null : <Skel className="skel-switch" />) : (
+              <Switch checked={mine} labelledBy="notify-this-trip"
+                onChange={(next) => muteTrip(tripId, next)} />
+            )}
+          </SettingRow>
+        ) : null}
+
+        {s.enabled && !tripId ? (
           <SettingRow name="Trips" nameId="notify-trips"
             sub={trips && !trips.length
               ? 'No upcoming trips. New ones send email unless you turn them off here.'
@@ -321,7 +397,9 @@ export default function NotificationSettings() {
 
       {s.enabled ? (
         <SettingsGroup id="notify-briefing" title="Daily briefing"
-          hint="One email for each day of a trip, with the day’s plan in it.">
+          hint={tripId
+            ? 'One email for each day of a trip, with the day’s plan in it. The same for all your trips.'
+            : 'One email for each day of a trip, with the day’s plan in it.'}>
           <SettingRow name="Send a daily briefing" nameId="notify-briefing-on" more={said('briefing')}>
             {spin('briefing')}
             <Switch checked={briefingOn} labelledBy="notify-briefing-on"
@@ -384,19 +462,23 @@ export default function NotificationSettings() {
               </SettingRow>
 
               <SettingRow name="Preview"
-                sub="Any day of your trips, as the email shows it, starting on the fullest one. It follows the settings above as you change them."
+                sub={tripId
+                  ? 'Any day of this trip, as the email shows it, starting on the fullest one. It follows the settings above as you change them.'
+                  : 'Any day of your trips, as the email shows it, starting on the fullest one. It follows the settings above as you change them.'}
                 more={(
                   <>
                     {said('preview', 'pick', 'test')}
                     {mail ? (
                       <>
                         <div className="notify-pick">
-                          <div className="notify-pick-field">
-                            <label className="label" htmlFor="notify-preview-trip">Trip</label>
-                            <Select id="notify-preview-trip" label="Trip to preview" value={String(preview.trip.id)}
-                              options={tripOptions} searchable={tripOptions.length > 8}
-                              onChange={(v) => act('preview', 'pick', { trip: v })} />
-                          </div>
+                          {tripId ? null : (
+                            <div className="notify-pick-field">
+                              <label className="label" htmlFor="notify-preview-trip">Trip</label>
+                              <Select id="notify-preview-trip" label="Trip to preview" value={String(preview.trip.id)}
+                                options={tripOptions} searchable={tripOptions.length > 8}
+                                onChange={(v) => act('preview', 'pick', { trip: v })} />
+                            </div>
+                          )}
                           <div className="notify-pick-field">
                             <label className="label" htmlFor="notify-preview-day">Day</label>
                             <Select id="notify-preview-day" label="Day to preview" value={preview.day}
@@ -419,14 +501,14 @@ export default function NotificationSettings() {
                   </>
                 )}>
                 <button className="btn sm" type="button" disabled={!!busy} aria-expanded={!!preview}
-                  onClick={() => (preview ? hidePreview() : act('preview', 'preview'))}>
+                  onClick={() => (preview ? hidePreview() : act('preview', 'preview', tripId ? { trip: tripId } : {}))}>
                   {busy === 'preview' ? spin('preview') : <Eye size={15} aria-hidden="true" />}
                   {preview ? ' Hide preview' : ' Preview'}
                 </button>
                 {/* The day the preview shows, if it is open; else the fullest. */}
                 <button className="btn sm" type="button" disabled={!!busy || !s.confirmed}
                   title={s.confirmed ? undefined : 'Confirm your address first'}
-                  onClick={() => act('test', 'test', preview ? { trip: preview.trip.id, day: preview.day } : {})}>
+                  onClick={() => act('test', 'test', preview ? { trip: preview.trip.id, day: preview.day } : tripId ? { trip: tripId } : {})}>
                   {busy === 'test' ? spin('test') : <Send size={15} aria-hidden="true" />} Send test email
                 </button>
               </SettingRow>

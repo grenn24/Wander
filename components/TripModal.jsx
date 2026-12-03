@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useId, useRef, useState } from 'react';
-import { X, SlidersHorizontal, Users, Download } from 'lucide-react';
+import { X, SlidersHorizontal, Users, Download, Bell } from 'lucide-react';
 import { CURRENCIES, amountError, dayRange } from '@/lib/util';
 import TimezoneField from '@/components/TimezoneField';
 import Select from '@/components/Select';
@@ -10,7 +10,7 @@ import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import { useShortcut } from '@/lib/modKey';
 
-const TAB_ICONS = { details: SlidersHorizontal, people: Users, offline: Download };
+const TAB_ICONS = { details: SlidersHorizontal, people: Users, notifications: Bell, offline: Download };
 
 export default function TripModal({
   draft, onChange, onSave, onClose, onCover, sections = [], initialSection = 'details', leaving = false,
