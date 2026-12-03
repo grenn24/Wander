@@ -5,7 +5,7 @@ import { cleanSettings, isConfirmed, settingsView, verifiedByGoogle } from '../l
 import { buildBriefing, hasContent } from '../lib/notify/briefing.js';
 import { briefingEmail, cleanSubject, confirmEmail, emailDay, esc } from '../lib/notify/email.js';
 import { readForecast, weatherPoint } from '../lib/notify/weather.js';
-import { parseFrom } from '../lib/notify/mailer.js';
+import { parseFrom, sendMail } from '../lib/notify/mailer.js';
 import { missingTable } from '../lib/notify/log.js';
 
 const trip = { id: 't1', name: 'Hakone & Kyoto', destination: 'Japan', start_date: '2026-12-14', end_date: '2026-12-18', timezone: 'Asia/Tokyo' };
@@ -202,6 +202,46 @@ test('weather is asked for at the first stop, else where the night was spent', (
 test('a From line splits into its name and address', () => {
   assert.deepEqual(parseFrom('Wander <briefing@wander.hoodiheng.com>'), { name: 'Wander', email: 'briefing@wander.hoodiheng.com' });
   assert.deepEqual(parseFrom('briefing@x.y'), { name: '', email: 'briefing@x.y' });
+});
+
+async function viaResend(status, body) {
+  const saved = { fetch: globalThis.fetch, key: process.env.RESEND_API_KEY, from: process.env.MAIL_FROM };
+  const seen = [];
+  process.env.RESEND_API_KEY = 're_test';
+  process.env.MAIL_FROM = 'Wander <briefing@wander.hoodiheng.com>';
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url, init });
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const out = await sendMail({ to: 'me@x.test', subject: 'S', html: '<p>h</p>', text: 't', key: 'briefing:u:t:2026-12-16#1' });
+    return { out, seen };
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (saved.key === undefined) delete process.env.RESEND_API_KEY; else process.env.RESEND_API_KEY = saved.key;
+    if (saved.from === undefined) delete process.env.MAIL_FROM; else process.env.MAIL_FROM = saved.from;
+  }
+}
+
+test('Resend gets the idempotency key, and a sent email is ok', async () => {
+  const { out, seen } = await viaResend(200, { id: 'em_1' });
+  assert.deepEqual(out, { ok: true, id: 'em_1' });
+  assert.equal(seen[0].init.headers['Idempotency-Key'], 'briefing:u:t:2026-12-16#1');
+  assert.equal(JSON.parse(seen[0].init.body).from, 'Wander <briefing@wander.hoodiheng.com>');
+});
+
+test('a key Resend already took with another body is an email already sent, not a failure', async () => {
+  const { out } = await viaResend(409, { statusCode: 409, name: 'invalid_idempotent_request', message: 'modified' });
+  assert.equal(out.ok, true);
+});
+
+test('Resend busy, limited or down is tried again; a refused email is not', async () => {
+  assert.equal((await viaResend(409, { name: 'concurrent_idempotent_requests' })).out.retry, true);
+  assert.equal((await viaResend(429, { name: 'rate_limit_exceeded' })).out.retry, true);
+  assert.equal((await viaResend(500, { name: 'internal_server_error' })).out.retry, true);
+  const refused = (await viaResend(422, { name: 'validation_error', message: 'Invalid `to` field.' })).out;
+  assert.equal(refused.ok, false);
+  assert.equal(refused.retry, false);
 });
 
 test('a database without the tables is told apart from a real error', () => {

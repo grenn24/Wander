@@ -168,8 +168,11 @@ export async function POST(req) {
       return Response.json({ error: 'That is enough test emails for an hour.' }, { status: 429 });
     }
     const key = `test:${user.id}:${Date.now()}`;
-    await claim(db, { key, user_id: user.id, trip_id: pick.trip.id, kind: 'test' });
-    const sent = await sendMail({ to: user.email, subject: mail.subject, html: mail.html, text: mail.text, headers: mail.headers, key });
+    const owned = await claim(db, { key, user_id: user.id, trip_id: pick.trip.id, kind: 'test' });
+    const sent = await sendMail({
+      to: user.email, subject: mail.subject, html: mail.html, text: mail.text, headers: mail.headers,
+      key: (owned && owned.idem) || key,
+    });
     await settle(db, key, sent);
     if (!sent.ok) return Response.json({ error: 'Could not send it. Try again in a minute.' }, { status: 502 });
     return Response.json({ sent: true, to: user.email, trip: pick.trip.name, day: pick.day });

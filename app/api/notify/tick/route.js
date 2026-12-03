@@ -22,7 +22,8 @@ export const maxDuration = 60;
  * have briefings on, confirmed, and that trip neither muted nor archived, and
  * sends each one whose briefing is due now (lib/notify/schedule.js). Every
  * email is claimed in notification_log before it is sent, so overlapping runs
- * cannot both send it, and a failed one is tried again by the next run.
+ * cannot both send it, and a failed one is tried again by the next run under
+ * the idempotency key the claim hands back (lib/notify/log.js says which).
  *
  * Runs as the service role, which row level security does not stop: so the
  * filters RLS would have applied are applied here by hand. A deleted trip
@@ -113,7 +114,8 @@ async function run(req) {
         // Claimed before anything is fetched, so the runs after the one that
         // sent it stop here rather than composing it again.
         const key = `briefing:${user_id}:${trip.id}:${day}`;
-        if (!(await claim(db, { key, user_id, trip_id: trip.id, kind: 'briefing' }))) { tally.skipped += 1; continue; }
+        const owned = await claim(db, { key, user_id, trip_id: trip.id, kind: 'briefing' });
+        if (!owned) { tally.skipped += 1; continue; }
         const mail = await composeBriefing({ trip, data, day, settings, origin, weather });
         if (!hasContent(mail.model)) {
           await settle(db, key, { ok: false, error: 'Nothing planned and no weather: not sent.', retry: false });
@@ -121,7 +123,7 @@ async function run(req) {
           continue;
         }
         const sent = await sendMail({
-          to: user.email, subject: mail.subject, html: mail.html, text: mail.text, headers: mail.headers, key,
+          to: user.email, subject: mail.subject, html: mail.html, text: mail.text, headers: mail.headers, key: owned.idem,
         });
         await settle(db, key, sent);
         tally[sent.ok ? 'sent' : 'failed'] += 1;
