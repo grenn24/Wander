@@ -32,7 +32,7 @@ const TripAsk = dynamic(() => retryImport(() => import('@/components/TripAsk')),
   { loading: () => <TripTabWaiting tab="assistant" /> });
 const People = dynamic(() => retryImport(() => import('@/components/People')));
 const OfflineDownload = dynamic(() => retryImport(() => import('@/components/OfflineDownload')));
-const NotificationSettings = dynamic(() => retryImport(() => import('@/components/NotificationSettings')));
+const TripNotifications = dynamic(() => retryImport(() => import('@/components/TripNotifications')));
 const ActivityModal = dynamic(() => retryImport(() => import('@/components/ActivityModal')));
 const TripModal = dynamic(() => retryImport(() => import('@/components/TripModal')));
 const TripCoverDialog = dynamic(() => retryImport(() => import('@/components/TripCoverDialog')));
@@ -246,8 +246,8 @@ export default function TripTabPage({ params }) {
             { id: 'people', label: 'Travellers', content: <People compact members={members} online={online}
               user={user} isOwner={isOwner} shareUrl={shareUrl} onRemove={removeMember}
               onDeleteTrip={deleteTrip} onLeaveTrip={leaveTrip} /> },
-            // The same email settings as Settings → Notifications, on this trip.
-            { id: 'notifications', label: 'Notifications', content: <NotificationSettings trip={trip} /> },
+            // This trip's own switch for the daily briefing; the rest is Settings'.
+            { id: 'notifications', label: 'Notifications', content: <TripNotifications trip={trip} /> },
             { id: 'offline', label: 'Offline', content: <OfflineDownload /> },
           ]} />
       ) : null}

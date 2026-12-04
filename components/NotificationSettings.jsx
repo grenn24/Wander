@@ -8,7 +8,7 @@ import TimeField from '@/components/TimeField';
 import Switch from '@/components/Switch';
 import { SettingsGroup, SettingRow } from '@/components/SettingRow';
 import Waiting, { Skel } from '@/components/Waiting';
-import { authHeader } from '@/lib/supabase';
+import { BRIEFING_DAYS as MODES, NOTIFY_CHANNEL, notifyApi as api } from '@/lib/notify/client';
 import { SECTIONS } from '@/lib/notify/settings';
 import { THEMES } from '@/lib/notify/themes';
 import { renderBriefing } from '@/lib/notify/render';
@@ -30,16 +30,10 @@ import { dayRange, fmtDay, fmtRange, todayISO } from '@/lib/util';
  * nothing else is sent until it is answered.
  *
  * Which trips send them is each person's own row on the trip
- * (trip_members.notify), changed here directly, as archiving is.
+ * (trip_members.notify), changed here directly, as archiving is. A trip's own
+ * Trip settings has that trip's switch too (components/TripNotifications.jsx);
+ * the two tell each other over NOTIFY_CHANNEL.
  */
-
-// Which day the briefing comes on, beside the time it comes at. Off is the
-// briefing's own switch. (Stored as 'morning' and 'evening', or 'off':
-// lib/notify/schedule.js says why.)
-const MODES = [
-  { value: 'morning', label: 'On the day' },
-  { value: 'evening', label: 'The day before' },
-];
 
 const two = (n) => String(n).padStart(2, '0');
 
@@ -78,37 +72,12 @@ function browserZone() {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
 }
 
-async function api(method, body) {
-  const res = await fetch('/api/notify', {
-    method,
-    headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
-  const json = await res.json().catch(() => ({}));
-  return { ok: res.ok, json };
-}
-
-/*
- * Settings → Notifications and a trip's own Notifications (Trip settings) are
- * one set of settings shown in two places. A change saved in either is told
- * to the other, in this tab or another one, so neither shows what it was.
- */
-const CHANNEL = 'wander-notify';
-
 function Problem({ said }) {
   return said ? <p className="err" role="alert"><TriangleAlert size={14} /> {said}</p> : null;
 }
 
-/**
- * The person's email notifications. With `trip`, as Trip settings shows them:
- * the same shared settings, with a switch for that trip alone where Settings
- * has the list of trips, and its preview on that trip.
- */
-export default function NotificationSettings({ trip = null }) {
+export default function NotificationSettings() {
   const { supabase, user } = useApp();
-  const tripId = trip && trip.id ? trip.id : null;
-  // This trip's own switch (trip_members.notify), when the settings are a trip's.
-  const [mine, setMine] = useState(null);
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState('');
   // What the last action had to say, and which action it was, so it shows
@@ -189,36 +158,18 @@ export default function NotificationSettings({ trip = null }) {
       .sort((a, b) => (a.trips.start_date < b.trips.start_date ? -1 : 1)));
   }, [supabase, uid]);
 
-  // Whether this trip emails you, when these are a trip's settings.
-  const loadMine = useCallback(async () => {
-    if (!supabase || !uid || !tripId) return;
-    const { data, error: err } = await supabase.from('trip_members')
-      .select('notify').eq('trip_id', tripId).eq('user_id', uid).maybeSingle();
-    if (err || !data) {
-      setMsg({ at: 'trip', error: 'Could not load. Reopen Trip settings.', note: '' });
-      return;
-    }
-    setMine(data.notify !== false);
-  }, [supabase, uid, tripId]);
-
   const on = !!(s && s.available && s.enabled);
-  useEffect(() => {
-    if (!on) return;
-    if (tripId) loadMine(); else loadTrips();
-  }, [on, tripId, loadMine, loadTrips]);
+  useEffect(() => { if (on) loadTrips(); }, [on, loadTrips]);
 
-  // A trip turned on or off, here or in the other place these settings are.
-  const tripIdRef = useRef(tripId);
-  tripIdRef.current = tripId;
+  // A trip turned on or off, here, in another tab, or in its Trip settings.
   const showTrip = useCallback((id, notify) => {
     setTrips((list) => (list ? list.map((m) => (m.trip_id === id ? { ...m, notify } : m)) : list));
-    if (id === tripIdRef.current) setMine(notify);
   }, []);
 
   const channel = useRef(null);
   useEffect(() => {
     if (!uid || typeof BroadcastChannel === 'undefined') return undefined;
-    const ch = new BroadcastChannel(CHANNEL);
+    const ch = new BroadcastChannel(NOTIFY_CHANNEL);
     channel.current = ch;
     ch.onmessage = ({ data }) => {
       if (!data || data.uid !== uid) return;
@@ -294,9 +245,7 @@ export default function NotificationSettings({ trip = null }) {
   ) : null);
 
 
-  const head = tripId
-    ? { id: 'notifications', title: 'Email', hint: 'Shared across all your trips.' }
-    : { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
+  const head = { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
 
   if (!s) {
     return (
@@ -352,17 +301,7 @@ export default function NotificationSettings({ trip = null }) {
             onChange={(next) => change(next ? { enabled: true, timezone: browserZone() } : { enabled: false }, 'enabled')} />
         </SettingRow>
 
-        {s.enabled && tripId ? (
-          <SettingRow name="This trip" nameId="notify-this-trip" more={said('trip')}
-            sub="Only affects you.">
-            {mine === null ? (msg.at === 'trip' ? null : <Skel className="skel-switch" />) : (
-              <Switch checked={mine} labelledBy="notify-this-trip"
-                onChange={(next) => muteTrip(tripId, next)} />
-            )}
-          </SettingRow>
-        ) : null}
-
-        {s.enabled && !tripId ? (
+        {s.enabled ? (
           <SettingRow name="Trips" nameId="notify-trips"
             sub={trips && !trips.length
               ? 'No upcoming trips.'
@@ -455,21 +394,19 @@ export default function NotificationSettings({ trip = null }) {
               </SettingRow>
 
               <SettingRow name="Preview"
-                sub={tripId ? 'See any day of this trip.' : 'See any day of your trips.'}
+                sub="See any day of your trips."
                 more={(
                   <>
                     {said('preview', 'pick', 'test')}
                     {mail ? (
                       <>
                         <div className="notify-pick">
-                          {tripId ? null : (
-                            <div className="notify-pick-field">
-                              <label className="label" htmlFor="notify-preview-trip">Trip</label>
-                              <Select id="notify-preview-trip" label="Trip to preview" value={String(preview.trip.id)}
-                                options={tripOptions} searchable={tripOptions.length > 8}
-                                onChange={(v) => act('preview', 'pick', { trip: v })} />
-                            </div>
-                          )}
+                          <div className="notify-pick-field">
+                            <label className="label" htmlFor="notify-preview-trip">Trip</label>
+                            <Select id="notify-preview-trip" label="Trip to preview" value={String(preview.trip.id)}
+                              options={tripOptions} searchable={tripOptions.length > 8}
+                              onChange={(v) => act('preview', 'pick', { trip: v })} />
+                          </div>
                           <div className="notify-pick-field">
                             <label className="label" htmlFor="notify-preview-day">Day</label>
                             <Select id="notify-preview-day" label="Day to preview" value={preview.day}
@@ -492,14 +429,14 @@ export default function NotificationSettings({ trip = null }) {
                   </>
                 )}>
                 <button className="btn sm" type="button" disabled={!!busy} aria-expanded={!!preview}
-                  onClick={() => (preview ? hidePreview() : act('preview', 'preview', tripId ? { trip: tripId } : {}))}>
+                  onClick={() => (preview ? hidePreview() : act('preview', 'preview'))}>
                   {busy === 'preview' ? spin('preview') : <Eye size={15} aria-hidden="true" />}
                   {preview ? ' Hide preview' : ' Preview'}
                 </button>
                 {/* The day the preview shows, if it is open; else the fullest. */}
                 <button className="btn sm" type="button" disabled={!!busy || !s.confirmed}
                   title={s.confirmed ? undefined : 'Confirm your address first'}
-                  onClick={() => act('test', 'test', preview ? { trip: preview.trip.id, day: preview.day } : tripId ? { trip: tripId } : {})}>
+                  onClick={() => act('test', 'test', preview ? { trip: preview.trip.id, day: preview.day } : {})}>
                   {busy === 'test' ? spin('test') : <Send size={15} aria-hidden="true" />} Send test email
                 </button>
               </SettingRow>
