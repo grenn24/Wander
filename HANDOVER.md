@@ -211,8 +211,15 @@ has the fixed sizes, so the CDN caches one URL per picture). Dark mode: every
 coloured element carries a role class (`w-tx`, `w-cd`, …), and each light theme
 has a `dark` palette that two `<style>` blocks apply, one for
 `prefers-color-scheme` (Apple Mail) and one for Outlook's `[data-ogsc]` /
-`[data-ogsb]` markers. Without them Outlook repainted Sage as grey on grey. The
-Settings preview has a Light/Dark mode switch.
+`[data-ogsb]` markers. The Outlook rules have not taken yet: new Outlook still
+repaints Sage in its own olive, so Night and Midnight are the dark-mode-safe
+themes until that is diagnosed. The Settings preview has a Light/Dark mode
+switch. The same settings also sit in Trip settings → Notifications:
+`NotificationSettings` takes a `trip` prop, and in that mode shows a "This trip"
+switch (`trip_members.notify`) in place of the list of trips and previews that
+trip. Every mounted copy shares changes over a BroadcastChannel named
+`wander-notify`, so a change in one place shows at once in the other, in the
+same tab or another.
 
 ---
 
