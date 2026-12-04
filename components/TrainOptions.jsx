@@ -29,16 +29,17 @@ import s from './TrainOptions.module.css';
  *                  walk is tapped, onFocus(null) to light none
  *   onBack         back to what the panel replaced, labelled backLabel
  *   preferMissing  the saved route's lines do not run then
- *   startClosed    open with every card folded to its summary, where the
- *                  panel shares a phone's screen with a map
+ *
+ * The card of the option the map draws starts open, on a phone as anywhere:
+ * a route drawn on the map with its card folded below it read as two
+ * different answers, and the steps are what the line on the map is for.
  */
 export default function TrainOptions({
   options = [], mode = 'plan', title, sub, note, to = '',
   shownId = null, onShow, savedId = null, onUse, onLeg, onBack, backLabel = 'Back',
-  preferMissing = false, startClosed = false, focus = null, onFocus,
+  preferMissing = false, focus = null, onFocus,
 }) {
-  // Folded on a phone, unless a step of it is lit: back from departures, that step is where you were.
-  const [open, setOpen] = useState(() => (startClosed && !focus ? null : shownId || (options[0] && options[0].id) || null));
+  const [open, setOpen] = useState(() => shownId || (options[0] && options[0].id) || null);
   const [hover, setHover] = useState(null); // { id, piece }
   const [stopsOpen, setStopsOpen] = useState(() => new Set());
   // An option shown from elsewhere (clicked on the map) opens here too, once it changes.

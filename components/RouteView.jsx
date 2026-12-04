@@ -71,14 +71,6 @@ export default function RouteView({
    */
   const trainsRef = useRef(null);
   const [trainsSize, setTrainsSize] = useState('some');
-  /*
-   * On a phone the trains share the screen's height with the map, so they
-   * open folded to a line each and the map stays the thing you look at; a
-   * tap opens one. On a wide screen they have a column of their own beside
-   * the map, with room for the shown route's steps from the start.
-   */
-  const [narrow] = useState(() => typeof window !== 'undefined'
-    && !!window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
   const trainsDrag = useSheetDrag({
     ref: trainsRef, sizes: TRAIN_SIZES, size: trainsSize, onSize: setTrainsSize,
   });
@@ -375,7 +367,6 @@ export default function RouteView({
                 // On a phone, the list pulled up over the map is folded down so the lit leg can be seen.
                 if (id) setTrainsSize('some');
               }}
-              startClosed={narrow}
               savedId={plan ? (trains.find((o) => o.tags && o.tags.includes('saved')) || {}).id || null : null}
               onUse={plan ? onUse : null} />
           </div>
