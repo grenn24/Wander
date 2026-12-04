@@ -192,6 +192,39 @@ test('applying writes each edit through the trip, pins included', async () => {
   assert.equal(calls[calls.length - 1][0], 'add', 'new stops go in together, last');
 });
 
+test('applying says where each change landed, for the itinerary to open on', async () => {
+  const api = {
+    addActivities: async (rows) => rows,
+    saveActivity: async () => {},
+    moveActivity: async () => {},
+    deleteActivity: async () => {},
+    updateTrip: async () => {},
+  };
+  const touched = [];
+  await applyChanges({
+    expanded: [
+      { kind: 'add_activity', title: 'Kashima Antlers vs Tokyo Verdy', day: '2026-12-14', start_time: '15:00', category: 'sightseeing' },
+      { kind: 'update_activity', activity_id: 'a-ginza', title: null, start_time: null, end_time: '14:30' },
+      { kind: 'move_activity', activity_id: 'a-moma', day: '2026-12-13' },
+      { kind: 'delete_activity', activity_id: 'a-hotel' },
+      { kind: 'delete_activity', activity_id: 'gone' },
+      { kind: 'update_trip', budget: 300000 },
+    ],
+    activities,
+    trip,
+    api,
+    newId: () => 'new-1',
+    touched,
+  });
+  assert.deepEqual(touched, [
+    { id: 'new-1', day: '2026-12-14' },
+    { id: 'a-ginza', day: '2026-12-12' },
+    { id: 'a-moma', day: '2026-12-13' },
+    { id: null, day: '2026-12-13' },
+  ], 'a removal gives only its day; a missing stop and the trip itself, nothing');
+  assert.match(read('components/AskChanges.jsx'), /itineraryAt\(tripId, p\.touched\)/);
+});
+
 /* --------------------------------------------------- the Assistant --- */
 
 test('a proposed change reads in the history as what became of it', () => {

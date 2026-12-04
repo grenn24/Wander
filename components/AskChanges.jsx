@@ -12,6 +12,22 @@ import { expandAll } from '@/lib/tripChanges';
 import s from './TripAsk.module.css';
 
 /**
+ * The itinerary, opened on what an applied change touched: its stops to mark,
+ * and the earliest day as the place to go when none of them is left (a
+ * removal, or stops deleted since). Older chats kept no record: the top.
+ */
+function itineraryAt(tripId, touched) {
+  const list = Array.isArray(touched) ? touched : [];
+  const ids = [...new Set(list.map((t) => t && t.id).filter(Boolean))];
+  const day = list.map((t) => t && t.day).filter(Boolean).sort()[0];
+  const q = new URLSearchParams();
+  if (ids.length) q.set('changed', ids.join(','));
+  if (day) q.set('day', day);
+  const qs = q.toString();
+  return `/trips/${tripId}/itinerary${qs ? `?${qs}` : ''}`;
+}
+
+/**
  * A change to the trip that the Assistant proposed, under the answer that
  * proposed it.
  *
@@ -110,7 +126,7 @@ export default function AskChanges({
           {`Applied${n === 1 ? '' : ` ${n} changes`}`}
           {p.summary ? `: ${p.summary.replace(/\.$/, '')}.` : '.'}
         </span>
-        <Link className={s.changesLink} href={`/trips/${tripId}/itinerary`}>
+        <Link className={s.changesLink} href={itineraryAt(tripId, p.touched)}>
           Itinerary <ArrowRight size={13} aria-hidden="true" />
         </Link>
       </div>
@@ -127,8 +143,13 @@ export default function AskChanges({
   }
 
   async function apply() {
-    const done = await changes.apply(p);
-    if (done != null) onMark(message.id, { state: 'applied', done, at: new Date().toISOString() });
+    const touched = [];
+    const done = await changes.apply(p, { touched });
+    if (done != null) {
+      onMark(message.id, {
+        state: 'applied', done, at: new Date().toISOString(), touched: touched.slice(0, 40),
+      });
+    }
   }
 
   // The apply waiting on this choice saves and marks the proposal itself.

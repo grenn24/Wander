@@ -191,6 +191,13 @@ export default function Itinerary({
   // carries it in the address.
   const urlFocus = params.get('focus');
   const [flash, setFlash] = useState(null);
+  // Arriving from a change applied elsewhere (the Assistant): the stops it
+  // touched, to go to and mark for a moment, and its day to fall back on.
+  const urlChanged = params.get('changed') || '';
+  const urlDay = params.get('day') || '';
+  const changeKey = urlChanged || urlDay ? `${urlChanged}@${urlDay}` : null;
+  const [glow, setGlow] = useState(() => new Set());
+  const tookChange = useRef(null);
   // Re-read on a timer so the marked row moves with the day rather than with
   // whenever the page last happened to render.
   const [clock, setClock] = useState(() => new Date());
@@ -431,6 +438,62 @@ export default function Itinerary({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantKey, focusHere]);
 
+  /*
+   * Arriving from an applied change: go to its day and mark what changed.
+   * The whole of it when it fits on screen under the day's heading, else the
+   * first changed row. Unlike a search, nothing opens. Carried out once, the
+   * same way as above, once the trip's stops are here; a stop deleted since
+   * is skipped, and with none left it goes to the day.
+   */
+  const hasActs = activities.length > 0;
+  useEffect(() => {
+    // Wiped from the address once done, so the same link followed again is a new request.
+    if (!changeKey) { tookChange.current = null; return undefined; }
+    if (!hasActs || tookChange.current === changeKey) return undefined;
+    tookChange.current = changeKey;
+    jumpedFor.current = trip.id;
+    const ids = urlChanged.split(',').map((x) => x.trim())
+      .filter((id) => id && actsRef.current.some((a) => String(a.id) === id));
+    ids.forEach((id) => {
+      const holder = groupOf(actsRef.current, id);
+      if (holder) keepOpen(holder);
+    });
+
+    let alive = true;
+    let done = false;
+    let frames = 0;
+    const run = () => {
+      if (!alive) return;
+      const rows = ids.map((id) => document.getElementById(`act-${id}`)).filter(Boolean);
+      // A row can be a paint behind its data, or behind its group opening.
+      if (rows.length < ids.length && frames < 20) { frames += 1; requestAnimationFrame(run); return; }
+      done = true;
+      rows.sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top);
+      const first = rows[0];
+      const dayEl = (first && first.closest('.day')) || (urlDay && document.getElementById(`day-${urlDay}`));
+      const clear = () => {
+        if (window.history && window.history.replaceState) window.history.replaceState(null, '', pathname);
+      };
+      if (!dayEl) { clear(); return; }
+      pinned.current = true;
+      if (dayEl.id.startsWith('day-')) setActiveDay(dayEl.id.slice(4));
+      const head = stickyOffset();
+      const top = dayEl.getBoundingClientRect().top;
+      const bottom = rows.length ? rows[rows.length - 1].getBoundingClientRect().bottom : top;
+      const fits = bottom - top + 24 <= window.innerHeight - head;
+      (fits || !first ? scrollToTopOf(dayEl, head) : scrollToRow(first, head)).then(() => {
+        clear();
+        if (!rows.length) return;
+        setGlow(new Set(ids));
+        // Not tied to this run: clearing the address re-renders without it.
+        setTimeout(() => setGlow(new Set()), 3400);
+      });
+    };
+    requestAnimationFrame(run);
+    return () => { alive = false; if (!done) tookChange.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeKey, hasActs]);
+
   useEffect(() => {
     const t = setInterval(() => setClock(new Date()), 30000);
     return () => clearInterval(t);
@@ -449,7 +512,7 @@ export default function Itinerary({
    * about the time of day.
    */
   useEffect(() => {
-    if (jumpedFor.current === trip.id || wantKey) return undefined;
+    if (jumpedFor.current === trip.id || wantKey || changeKey) return undefined;
     if (!onToday && todayIndex <= 0) return undefined;
     if (!activities.length) return undefined;
 
@@ -470,7 +533,7 @@ export default function Itinerary({
     requestAnimationFrame(go);
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trip.id, todayIndex, today, liveId, onToday, activities.length, wantKey]);
+  }, [trip.id, todayIndex, today, liveId, onToday, activities.length, wantKey, changeKey]);
 
   function jumpTo(day) {
     const el = document.getElementById(`day-${day}`);
@@ -657,6 +720,7 @@ export default function Itinerary({
                         + `${inside ? ' is-inside' : ''}`
                         + `${open ? ' is-holding' : ''}`
                         + `${flash === String(a.id) ? ' is-found' : ''}`
+                        + `${glow.has(String(a.id)) ? ' is-new' : ''}`
                         + `${liveId === String(a._entryId || a.id) ? ' is-live' : ''}`
                         + `${opening === String(a.id) ? ' is-opening' : ''}`}
                       role="button" tabIndex={0}
@@ -860,7 +924,7 @@ export default function Itinerary({
           </p>
           <div className="acts">
             {stray.map((a) => (
-              <div className={`act${flash === String(a.id) ? ' is-found' : ''}`} key={a._entryId || a.id}
+              <div className={`act${flash === String(a.id) ? ' is-found' : ''}${glow.has(String(a.id)) ? ' is-new' : ''}`} key={a._entryId || a.id}
                 id={`act-${a._entryId || a.id}`}
                 role="button" tabIndex={0} onClick={() => onEdit(a._source || a)}
                 onKeyDown={(e) => {
@@ -959,7 +1023,15 @@ export default function Itinerary({
 function scrollToRow(el, head) {
   const box = el.getBoundingClientRect();
   const room = window.innerHeight - head;
-  const want = window.scrollY + box.top - head - Math.max(12, (room - box.height) / 2);
+  return scrollAndSettle(window.scrollY + box.top - head - Math.max(12, (room - box.height) / 2));
+}
+
+/** A day's section put just under the sticky bars, resolving when it has arrived. */
+function scrollToTopOf(el, head) {
+  return scrollAndSettle(window.scrollY + el.getBoundingClientRect().top - head - 8);
+}
+
+function scrollAndSettle(want) {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   window.scrollTo({ top: Math.max(0, want), behavior: still ? 'auto' : 'smooth' });
 

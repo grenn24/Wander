@@ -16,7 +16,8 @@ import {
  * several plausible ones stop here (`placeReview`) for the person to choose,
  * the same pause the planner uses (usePlaceChoice), and nothing is saved
  * until they have. `apply` resolves to the number of changes made once they
- * are saved, or null when nothing was (they went back, or it failed).
+ * are saved, or null when nothing was (they went back, or it failed); an array
+ * passed as `touched` is filled with where they landed (applyChanges).
  * `continueReview` and `cancelReview` answer the pause; `apply` carries on.
  */
 export default function useApplyChanges() {
@@ -41,7 +42,7 @@ export default function useApplyChanges() {
   };
 
   /** Write a fully reviewed proposal. No trip mutation happens before this. */
-  async function commit(plan, expanded, resolved) {
+  async function commit(plan, expanded, resolved, touched) {
     setBusy(true); setError('');
     try {
       const done = await applyChanges({
@@ -50,6 +51,7 @@ export default function useApplyChanges() {
         activities: now.current.activities,
         trip: now.current.trip,
         api: now.current.api,
+        touched,
       });
       await appendAgentMessage({
         role: 'assistant', kind: 'applied',
@@ -70,11 +72,11 @@ export default function useApplyChanges() {
    * Resolve every new or changed place before saving. Certain matches proceed
    * automatically; plausible alternatives wait for a human decision.
    */
-  async function apply(plan) {
+  async function apply(plan, { touched = null } = {}) {
     if (!plan || busy) return null;
     const expanded = expandAll(plan.ops, activities);
     const { targets, destination } = placesToLookUp(expanded, activities, trip);
-    if (!targets.length) return commit(plan, expanded, {});
+    if (!targets.length) return commit(plan, expanded, {}, touched);
 
     setBusy(true); setError('');
     let places;
@@ -102,7 +104,7 @@ export default function useApplyChanges() {
       if (!selected) return null;
       resolved = withChosenPlaces(resolved, places.uncertain, selected);
     }
-    return commit(plan, expanded, resolved);
+    return commit(plan, expanded, resolved, touched);
   }
 
   /** Back to nothing pending: no choice of places open, no error showing. */
