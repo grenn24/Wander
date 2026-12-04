@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
-  Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup,
+  Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup, History,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
 import QuickAdd from '@/components/QuickAdd';
@@ -72,6 +72,8 @@ export default function Itinerary({
   onTransitPick = null,
   // Putting a stop inside another, or back on its own (TripProvider setActivityGroup).
   onGroup = null,
+  // Opening the version history; null where the database keeps none.
+  onHistory = null,
 }) {
   const today = clockAt(trip.timezone).day;
   const todayIndex = days.indexOf(today);
@@ -627,6 +629,11 @@ export default function Itinerary({
               for it (the top bar has none, and the command bar has it too). */}
           <button className="btn sm wide-only" onClick={onPrint}
             data-tip="Print or save PDF"><Printer size={15} /> Print</button>
+          {/* On a phone it is in the ✦ bar ("Version history"), like Print. */}
+          {onHistory ? (
+            <button className="btn sm wide-only" type="button" onClick={onHistory}
+              data-tip="Version history"><History size={15} /> History</button>
+          ) : null}
           <button className="btn sm" onClick={onEditTrip}
             data-tip="Details, travellers and offline"><Settings size={15} /> Trip settings</button>
         </div>

@@ -6,8 +6,9 @@ import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Sparkles, Loader2, X, Check, Plus, Settings,
-  Search, ArrowLeft, ArrowUp, RotateCcw, Backpack, Printer, ImagePlus, Image as ImageIcon,
+  Search, ArrowLeft, ArrowUp, RotateCcw, Backpack, Printer, ImagePlus, Image as ImageIcon, History,
 } from 'lucide-react';
+import { historyKnown } from '@/components/useHistoryAvailable';
 import GrowArea from '@/components/GrowArea';
 import { focusCommandField, holdCommandPage } from '@/lib/commandFocus';
 import { shrinkAll, pickImages, MAX_SHOTS } from '@/lib/image';
@@ -65,6 +66,7 @@ const ACTIONS = {
   packing: { icon: Backpack, label: 'New packing item' },
   trip: { icon: Settings, label: 'Trip settings' },
   cover: { icon: ImageIcon, label: 'Change trip cover' },
+  history: { icon: History, label: 'Version history' },
   print: { icon: Printer, label: 'Print or save as PDF' },
 };
 
@@ -260,6 +262,7 @@ function CommandBar({ onClose }) {
         { id: 'new-pack', kind: 'start', arg: 'packing' },
         { id: 'trip', kind: 'start', arg: 'trip' },
         { id: 'cover', kind: 'start', arg: 'cover' },
+        ...(historyKnown() ? [{ id: 'history', kind: 'start', arg: 'history' }] : []),
         { id: 'print', kind: 'print' },
       ];
     }

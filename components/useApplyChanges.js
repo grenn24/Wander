@@ -25,7 +25,25 @@ export default function useApplyChanges() {
     trip, activities, addActivities, saveActivity, moveActivity, deleteActivity, updateTrip,
     setActivityGroup, appendAgentMessage,
   } = useTrip();
-  const { pushToast, fail } = useApp();
+  const { supabase, pushToast, fail } = useApp();
+
+  /*
+   * The version history sets the change apart: the version being written is
+   * closed before it, and the one it made is closed after it and marked as the
+   * Assistant's, so it can be looked at and undone on its own. A database
+   * without the history answers with an error, which is no reason to stop.
+   */
+  async function closeVersion(source, since) {
+    if (!supabase || !now.current.trip) return null;
+    try {
+      const { data, error: e } = await supabase.rpc('close_itinerary_version', {
+        p_trip: now.current.trip.id, p_source: source || null, p_since: since || null,
+      });
+      return e ? null : data;
+    } catch {
+      return null;
+    }
+  }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const choice = usePlaceChoice();
@@ -45,6 +63,7 @@ export default function useApplyChanges() {
   async function commit(plan, expanded, resolved, touched) {
     setBusy(true); setError('');
     try {
+      const since = await closeVersion();
       const done = await applyChanges({
         expanded,
         resolved,
@@ -53,6 +72,7 @@ export default function useApplyChanges() {
         api: now.current.api,
         touched,
       });
+      await closeVersion('assistant', since);
       await appendAgentMessage({
         role: 'assistant', kind: 'applied',
         content: `${done} change${done === 1 ? '' : 's'} applied.`,

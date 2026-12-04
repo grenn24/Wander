@@ -126,6 +126,7 @@ export default function AppProvider({ children }) {
   }, []);
   const asked = askShown.value ? (
     <ConfirmModal title={askShown.value.title} confirmLabel={askShown.value.confirmLabel || 'Delete'}
+      tone={askShown.value.tone}
       leaving={askShown.leaving} onClose={() => answer(false)} onConfirm={() => answer(true)}>
       {askShown.value.body ? <p>{askShown.value.body}</p> : null}
     </ConfirmModal>

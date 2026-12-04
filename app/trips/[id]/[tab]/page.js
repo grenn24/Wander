@@ -36,7 +36,9 @@ const TripNotifications = dynamic(() => retryImport(() => import('@/components/T
 const ActivityModal = dynamic(() => retryImport(() => import('@/components/ActivityModal')));
 const TripModal = dynamic(() => retryImport(() => import('@/components/TripModal')));
 const TripCoverDialog = dynamic(() => retryImport(() => import('@/components/TripCoverDialog')));
+const VersionHistory = dynamic(() => retryImport(() => import('@/components/VersionHistory')));
 import useKept from '@/components/useKept';
+import useHistoryAvailable from '@/components/useHistoryAvailable';
 import { retryImport } from '@/lib/chunkRetry';
 import { tripPayload } from '@/lib/tripCopy';
 import { placeDetails } from '@/lib/geo';
@@ -67,6 +69,10 @@ export default function TripTabPage({ params }) {
   // The cover on its own, opened from the itinerary's header or the command bar.
   const [coverOpen, setCoverOpen] = useState(false);
   const coverShown = useKept(coverOpen || null);
+  // The itinerary's version history, from its header or the command bar.
+  const historyOn = useHistoryAvailable(supabase, id);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyShown = useKept(historyOpen || null);
 
   /*
    * Open the editor with the place already in hand.
@@ -118,6 +124,9 @@ export default function TripTabPage({ params }) {
       clearIntent();
     } else if (intent.kind === 'cover' && trip) {
       setCoverOpen(true);
+      clearIntent();
+    } else if (intent.kind === 'history' && trip) {
+      setHistoryOpen(true);
       clearIntent();
     }
   }, [intent, days, trip, clearIntent]);
@@ -187,7 +196,8 @@ export default function TripTabPage({ params }) {
           onEditTrip={() => setTripDraft({ ...trip })}
           onUpdateTrip={updateTrip}
           onOpenSharing={() => { setTripSection('people'); setTripDraft({ ...trip }); }}
-          onEditCover={() => setCoverOpen(true)} />
+          onEditCover={() => setCoverOpen(true)}
+          onHistory={historyOn ? () => setHistoryOpen(true) : null} />
       ) : null}
 
       {tab === 'map' ? (
@@ -233,6 +243,10 @@ export default function TripTabPage({ params }) {
         <TripCoverDialog trip={trip} leaving={coverShown.leaving}
           onChange={(patch) => setTrip((prev) => (prev ? { ...prev, ...patch } : prev))}
           onClose={() => setCoverOpen(false)} />
+      ) : null}
+
+      {historyShown.value ? (
+        <VersionHistory leaving={historyShown.leaving} onClose={() => setHistoryOpen(false)} />
       ) : null}
 
       {tripShown.value ? (
