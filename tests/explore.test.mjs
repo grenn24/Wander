@@ -74,9 +74,23 @@ test('server sends viewport searches and returns in-view results from every dist
   });
   const results = await nearbyPlaces(22.6, 114.1, 'hotels', 900, city);
   assert.equal(calls.length, 4);
-  assert.ok(calls.every((c) => c.rankPreference === 'POPULARITY' && c.includedTypes.includes('hotel')));
+  assert.ok(calls.every((c) => c.rankPreference === 'POPULARITY' && c.includedPrimaryTypes.includes('hotel')));
   assert.equal(results.length, 4);
   assert.ok(results.every((p) => p.category === 'lodging' && p.place_id && p.location.startsWith('Address') && containsPoint(city, p)));
+});
+
+test('food matches what a place mainly is, so a hotel with a restaurant stays out', async (t) => {
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    bodies.push(JSON.parse(options.body));
+    return Response.json({ places: [] });
+  });
+  await nearbyPlaces(22.6, 114.1, 'food', 900, local);
+  await nearbyPlaces(22.6, 114.1, 'transit', 900, local);
+  assert.deepEqual(bodies[0].includedPrimaryTypes, ['restaurant', 'cafe', 'bakery', 'bar']);
+  assert.equal(bodies[0].includedTypes, undefined);
+  assert.ok(bodies[1].includedTypes.includes('train_station'));
+  assert.equal(bodies[1].includedPrimaryTypes, undefined);
 });
 
 test('server preserves close-up behaviour, validates categories and propagates provider failures', async (t) => {
