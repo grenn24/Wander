@@ -1344,12 +1344,13 @@ function GoogleMapCanvas({
     /*
      * Names for the best few, in the order they came: twenty names in one
      * market are a smear, so one that would sit on a name already written is
-     * left to its tooltip and its card.
+     * left to its tooltip and its card. Not a bookmark's: it is one of the
+     * trip's own places, and like a stop it says its name when pointed at.
      */
     const named = [];
     if (latest.current.placeNames) {
       list.forEach((p) => {
-        if (named.length >= 8 || !p.name) return;
+        if (named.length >= 8 || !p.name || p.saved) return;
         if (named.some((q) => haversine(q.lat, q.lng, p.lat, p.lng) * 1000 < 120)) return;
         named.push(p);
       });
@@ -1396,6 +1397,9 @@ function GoogleMapCanvas({
       });
       mark.__id = p.id;
       mark.__el = el;
+      // Under the pointer it comes up over its neighbours, as a stop's pin does.
+      el.addEventListener('pointerenter', () => { mark.zIndex = 1000; });
+      el.addEventListener('pointerleave', () => { mark.zIndex = el.classList.contains('is-hover') ? 900 : null; });
       mark.addListener('click', () => {
         if (latest.current.cards !== true) { latest.current.onPlaceFocus?.(p.id); return; }
         if (shownFor.current === mark) { closeInfo(); return; }
