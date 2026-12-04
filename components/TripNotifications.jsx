@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert, UserCog } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import Switch from '@/components/Switch';
 import { SettingsGroup, SettingRow } from '@/components/SettingRow';
@@ -72,36 +72,46 @@ export default function TripNotifications({ trip }) {
     try { if (channel.current) channel.current.postMessage({ kind: 'trip', tripId, notify, uid }); } catch { /* Settings loads it afresh anyway */ }
   }
 
+  // Named for where it goes: inside Trip settings, a bare "Settings" reads as
+  // this same window. The icon is the account menu's Settings icon.
+  const open = (
+    <Link className="btn sm" href={SETTINGS}>
+      <UserCog size={14} aria-hidden="true" /> Account settings
+    </Link>
+  );
   const problem = error ? <p className="err" role="alert"><TriangleAlert size={14} /> {error}</p> : null;
-  const open = <Link className="btn sm" href={SETTINGS}>Open Settings</Link>;
   const loading = !error && (!s || (s.available && s.enabled && mine === null));
+  // The switch's label is its accessible name, so it says what and to whom.
+  const NAME = 'Email me for this trip';
 
   let row;
   if (loading) {
     row = (
-      <SettingRow name="Send for this trip"
-        sub={<Waiting label="Loading"><Skel className="skel-line" w="min(200px, 70%)" /></Waiting>}>
-        <Skel className="skel-switch" />
-      </SettingRow>
+      <>
+        <SettingRow name={NAME}><Skel className="skel-switch" /></SettingRow>
+        <SettingRow name="Delivery"
+          sub={<Waiting label="Loading"><Skel className="skel-line" w="min(200px, 70%)" /></Waiting>} />
+      </>
     );
   } else if (!s) {
-    row = <SettingRow name="Send for this trip" more={problem} />;
+    row = <SettingRow name={NAME} more={problem} />;
   } else if (!s.available) {
-    row = <SettingRow name="Send for this trip" sub="Not available yet." />;
+    row = <SettingRow name={NAME} sub="Not available yet." />;
   } else if (!s.enabled || s.briefing === 'off') {
-    row = <SettingRow name="Send for this trip" sub="Turned off in Settings.">{open}</SettingRow>;
+    row = <SettingRow name={NAME} sub="Off for all trips.">{open}</SettingRow>;
   } else if (s.pending) {
-    row = <SettingRow name="Send for this trip" sub="Confirm your email first.">{open}</SettingRow>;
+    row = <SettingRow name={NAME} sub="Confirm your email first.">{open}</SettingRow>;
   } else {
+    // The account's day and time, on their own row: Settings' word for them,
+    // shown here and changed there.
     const day = (BRIEFING_DAYS.find((d) => d.value === s.briefing) || BRIEFING_DAYS[0]).label;
     const at = fmtTime(`${two(s.briefing_hour)}:${two(s.briefing_minute || 0)}`);
     row = (
       <>
-        <SettingRow name="Send for this trip" nameId="notify-this-trip" more={problem}
-          sub={mine ? `${day}, ${at}.` : 'Off.'}>
+        <SettingRow name={NAME} nameId="notify-this-trip" more={problem}>
           {mine === null ? null : <Switch checked={mine} labelledBy="notify-this-trip" onChange={turn} />}
         </SettingRow>
-        <SettingRow name="Time and contents" sub="Same for all your trips.">{open}</SettingRow>
+        <SettingRow name="Delivery" sub={`${day}, ${at}, for all trips.`}>{open}</SettingRow>
       </>
     );
   }
