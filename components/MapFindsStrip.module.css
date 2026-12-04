@@ -16,6 +16,10 @@
   display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain;
   scrollbar-width: none; padding: 2px;
 }
+/* The last results, while the moved map's come: still there, plainly not
+   current. What is on the cards fades, not the cards, so the map stays behind them. */
+.open, .add { transition: opacity .15s ease; }
+.dim .open, .dim .add { opacity: .45; }
 .row::-webkit-scrollbar { display: none; }
 .card {
   flex: none; width: 188px; padding: 0; overflow: hidden;

@@ -149,6 +149,15 @@ export default function MapView({
   const [pickedPlace, setPickedPlace] = useState(null);
   const [searchedAt, setSearchedAt] = useState(null); // where the results came from
   const [epoch, setEpoch] = useState(0); // bumped to ask again
+  // Asking again for a map that has moved, with the last results still up.
+  const [refreshing, setRefreshing] = useState(false);
+  // The kind whose next search is that kind of asking again, not a new one.
+  const follow = useRef(null);
+  // The words last searched for: what a moved map searches again, not half-typed ones.
+  const asked = useRef('');
+  // Counts free-text searches, so an answer that comes back after another
+  // search, a kind or Clear does not put its results back.
+  const askId = useRef(0);
   /*
    * Where the map was sent to look around (a stop's or a place's Nearby):
    * { lat, lng } until the map has arrived there, so the search is of the view
@@ -569,34 +578,37 @@ export default function MapView({
    * map's own centre is both closer to what they meant and impossible to get
    * wrong, and panning is the natural way to say "over there instead".
    */
-  const anchor = view;
   viewRef.current = view;
 
   /*
-   * Results are fetched when asked for, not whenever the map moves.
-   *
-   * Re-searching on every idle meant a Places call for each pan, a list that
-   * rearranged itself under the reader's hand, and — because new results
-   * rebuild the markers — an info window that closed the moment panning to it
-   * finished opening it. Maps that show results while you move them offer to
-   * search again instead, and this does the same.
+   * A kind's places for what the map shows. A new kind starts from empty
+   * cards; the same kind asked again for a moved map (see "Results follow the
+   * map" below) keeps its cards and pins up until the new ones come, so
+   * nothing blinks out from under the hand that is moving the map.
    */
   useEffect(() => {
-    if (!kind || !mapsReady) { setPlaces([]); setSearchedAt(null); setPlacesBusy(false); return undefined; }
+    if (!kind || !mapsReady) {
+      setPlaces([]); setSearchedAt(null); setPlacesBusy(false); setRefreshing(false); follow.current = null;
+      return undefined;
+    }
     // Still on its way to a stop: the search waits for the view it is going to.
     if (goingTo.current) return undefined;
     const at = viewRef.current;
     if (!at) return undefined; // the map has not settled yet; the kick below retries
+    const again = follow.current === kind;
+    follow.current = null;
     let alive = true;
-    setPlacesBusy(true);
+    setPlacesBusy(!again);
+    setRefreshing(again);
     setErr('');
-    setPlaces([]);
+    if (!again) setPlaces([]);
     nearby(at.lat, at.lng, kind, at.radius, at.bounds)
       .then((list) => { if (alive) setPlaces(list); })
       .catch((e) => { if (alive) { setPlaces([]); setErr(e.message); } })
       .finally(() => {
         if (!alive) return;
         setPlacesBusy(false);
+        setRefreshing(false);
         // Recorded even on failure, so a failed search cannot spin the retry.
         setSearchedAt(at);
       });
@@ -618,15 +630,23 @@ export default function MapView({
   }, [kind, view, searchedAt, placesBusy]);
 
 
-  /** Free text: whatever they are actually after, biased to the same view. */
-  async function runSearch(e) {
+  /*
+   * Free text: whatever they are actually after, biased to the same view.
+   * `again` is the same words asked for a moved map: the cards stay up while
+   * it looks, and whatever place is open stays open.
+   */
+  async function runSearch(e, again = false) {
     if (e) e.preventDefault();
-    const q = query.trim();
+    const q = again ? asked.current : query.trim();
     if (!q || !mapsReady) return;
-    setSearching(true); setErr(''); setKind(null); setPickedPlace(null); closePlace();
-    const around = anchor;
+    const id = ++askId.current;
+    asked.current = q;
+    if (again) setRefreshing(true);
+    else { setSearching(true); setErr(''); setKind(null); setPickedPlace(null); closePlace(); }
+    const around = viewRef.current;
     try {
       const found = await searchPlaces(q, around);
+      if (id !== askId.current) return;
       const withDistance = found.map((h, i) => ({
         id: h.place_id || `${h.lat},${h.lng},${i}`,
         place_id: h.place_id,
@@ -638,18 +658,30 @@ export default function MapView({
         photo_ref: h.photo_ref,
         km: around ? haversine(around.lat, around.lng, h.lat, h.lng) : null,
       }));
+      setErr('');
       setHits(withDistance);
       setPlaces(withDistance);
-      setSearchedAt(around);
     } catch (e2) {
+      if (id !== askId.current) return;
       setHits([]); setPlaces([]);
       setErr('Something went wrong. Please try again later.');
+    } finally {
+      if (id === askId.current) {
+        setSearching(false); setRefreshing(false);
+        // Recorded even on failure, so a failed search cannot spin the retry.
+        setSearchedAt(around);
+      }
     }
-    setSearching(false);
+  }
+
+  /** A kind of place picked from the chips, or none: free-text results give way to it. */
+  function pickKind(k) {
+    askId.current += 1;
+    setSearching(false); setRefreshing(false); setHits(null); setQuery(''); setPickedPlace(null); setKind(k);
   }
 
   function clearFinds() {
-    setKind(null); setHits(null); setPlaces([]); setQuery(''); setPickedPlace(null);
+    pickKind(null); setPlaces([]);
   }
 
   /* ------------------------------------------------------------- a place --- */
@@ -848,15 +880,35 @@ export default function MapView({
   const showingFinds = !!kind || hits !== null;
   const findsBusy = placesBusy || searching;
 
-  /** Far enough from where these results came from to be worth asking again. */
-  const strayed = !!(showingFinds && searchedAt && view && !findsBusy
+  /*
+   * Results follow the map. Once it settles far enough from where they came
+   * from (viewportChanged: about a third of a screen, or a zoom step), what
+   * is there now is asked for, half a second after the last move so a run of
+   * pans is one search rather than one each. The words or kind stay the same.
+   *
+   * Not while a place is open: opening one pans and zooms the map to it, and
+   * the list it was picked from should still be there to go back to. Closing
+   * it takes the map as it is then as where the results are from, so they
+   * change when the map is next moved, not the moment the place is put away.
+   */
+  const placeOpen = !!shown;
+  const strayed = !!(showingFinds && searchedAt && view && !findsBusy && !refreshing
+    && !trainHop && streetState !== 'open' && !placeOpen
     && viewportChanged(searchedAt, view));
-
-  /** Ask again for wherever the map is now, in whichever mode is running. */
-  function redo() {
-    if (query.trim()) runSearch();
-    else if (kind) setEpoch((n) => n + 1);
-  }
+  useEffect(() => {
+    if (!strayed) return undefined;
+    const t = setTimeout(() => {
+      if (goingTo.current) return; // Nearby's own search is on its way
+      if (hits !== null) runSearch(null, true);
+      else if (kind) { follow.current = kind; setEpoch((n) => n + 1); }
+    }, 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [strayed, view]);
+  useEffect(() => {
+    if (!placeOpen && view) setSearchedAt((at) => (at ? view : at));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeOpen]);
 
   // A card under the pointer, picked out on the map.
   const [hovered, setHovered] = useState(null);
@@ -1064,7 +1116,7 @@ export default function MapView({
         <MapExploreBar query={query} onQuery={setQuery} searching={searching}
           /* What is found shows on the map and in the cards over it; on a phone the sheet would cover both. */
           onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}
-          kind={kind} onKind={(k) => { setHits(null); setQuery(''); setPickedPlace(null); setKind(k); if (k) setSheetOpen(false); }}
+          kind={kind} onKind={(k) => { pickKind(k); if (k) setSheetOpen(false); }}
           showingFinds={showingFinds} onClear={clearFinds}
           disabled={!mapsReady} />
       ) : null}
@@ -1077,9 +1129,7 @@ export default function MapView({
             : 'Nothing like that in this view.'}
           addLabel={`Add to Day ${Math.max(1, days.indexOf(targetDay) + 1)}`}
           onOpen={openPlace} onHover={setHovered} onAdd={addPlace}
-          /* Offered rather than done: results that rearrange themselves
-             while you move the map are worse than results that wait. */
-          redo={strayed ? redo : null} />
+          refreshing={refreshing} />
       ) : null}
 
       {floatCard.value}

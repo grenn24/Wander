@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import PlacePhoto from '@/components/PlacePhoto';
 import Waiting, { Skel } from '@/components/Waiting';
 import useWheelScrollX from '@/components/useWheelScrollX';
@@ -17,11 +17,19 @@ import s from './MapFindsStrip.module.css';
  *
  * The cards sit over the map rather than in the panel, so the plan stays in
  * the panel and what was found stays beside the pins it belongs to.
+ *
+ * `refreshing` is the map asking again after it moved: the cards it has stay,
+ * dimmed, until the new ones come, rather than blinking out at every pan.
  */
 export default function MapFindsStrip({
-  title, finds, busy, empty, picked, addLabel, onOpen, onHover, onAdd, redo = null,
+  title, finds, busy, refreshing = false, empty, picked, addLabel, onOpen, onHover, onAdd,
 }) {
   const row = useRef(null);
+
+  // A new set of results starts from its first card, not where the last set was scrolled to.
+  useEffect(() => {
+    if (row.current) row.current.scrollLeft = 0;
+  }, [finds]);
 
   // The picked card comes into view, whether it was picked here or on the map.
   useEffect(() => {
@@ -39,14 +47,9 @@ export default function MapFindsStrip({
   };
 
   return (
-    <section className={`mapfinds-strip ${s.strip}`} aria-label={title}>
+    <section className={`mapfinds-strip ${s.strip}`} aria-label={title} aria-busy={busy || refreshing}>
       <div className={`card ${s.head}`}>
         <span className={`small ${s.title}`}>{title}</span>
-        {redo ? (
-          <button type="button" className="btn sm" onClick={redo}>
-            <Search size={14} aria-hidden="true" /> Search this area
-          </button>
-        ) : null}
         {finds.length > 2 && !busy ? (
           <span className={s.steps}>
             <button type="button" className="btn ghost sm icon-btn" aria-label="Earlier results" onClick={() => step(-1)}>
@@ -78,7 +81,7 @@ export default function MapFindsStrip({
       ) : !finds.length ? (
         <p className={`card small muted ${s.note}`}>{empty}</p>
       ) : (
-        <div className={s.row} ref={row} onMouseLeave={() => onHover(null)}>
+        <div className={`${s.row}${refreshing ? ` ${s.dim}` : ''}`} ref={row} onMouseLeave={() => onHover(null)}>
           {finds.map((pl) => {
             const now = pl.hours ? openState(pl.hours, pl.utcOffset) : null;
             const today = pl.utcOffset != null ? placeNow(pl.utcOffset).day : new Date().getDay();

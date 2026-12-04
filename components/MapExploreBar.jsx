@@ -13,7 +13,7 @@ import s from './MapExploreBar.module.css';
  * panel that also has to hold the plan.
  *
  * Searches are always of what the map is showing: move the map to look
- * somewhere else, and "Search this area" over the results asks again.
+ * somewhere else, and the results follow it there.
  */
 export default function MapExploreBar({
   query, onQuery, onSubmit, searching, kind, onKind, showingFinds, onClear,
