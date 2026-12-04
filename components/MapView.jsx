@@ -42,7 +42,7 @@ import BookmarkButton, { EditCategoryButton, NewCategoryButton, removeBookmarkQu
 import { useApp } from '@/components/AppProvider';
 import MapFilter from '@/components/MapFilter';
 import {
-  showsStop, showsBookmark, readFilter, writeFilter, bmKey,
+  showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
 import m from './MapView.module.css';
 
@@ -107,6 +107,14 @@ export default function MapView({
    * the address is rewritten below, and the stops may arrive after the page.
    */
   const [wantFocus] = useState(() => params.get('focus'));
+  /*
+   * A day's Map button sends ?show=stops: its stops are what was asked for,
+   * so they are shown whatever the filter hid, and framed afresh rather than
+   * at the view kept for that day (which, with them hidden, was the world).
+   * A stop to focus on is asked for the same way. Read once; the address is
+   * rewritten below.
+   */
+  const [wantStops] = useState(() => params.get('show') === 'stops' || !!params.get('focus'));
   const focusStop = (list) => (wantFocus
     ? list.find((a) => String(a.id) === wantFocus && a.lat != null && a.lng != null) || null
     : null);
@@ -344,7 +352,13 @@ export default function MapView({
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
   } = useTrip();
   const tripId = trip && trip.id;
-  const [hidden, setHiddenNow] = useState(() => readFilter(tripId));
+  const [hidden, setHiddenNow] = useState(() => {
+    const kept = readFilter(tripId);
+    if (!wantStops) return kept;
+    const next = withStops(kept);
+    if (next.length !== kept.length) writeFilter(tripId, next);
+    return next;
+  });
   const setHidden = useCallback((next) => { setHiddenNow(next); writeFilter(tripId, next); }, [tripId]);
   const filtering = hidden.length > 0;
   const shownStops = useMemo(() => (filtering ? stops.filter((a) => showsStop(hidden, a)) : stops), [stops, hidden, filtering]);
@@ -1089,8 +1103,8 @@ export default function MapView({
       <div className="mapcanvas">
         {mapsReady ? (
           <GoogleMap
-            /* A reload opens where you left off on that day; a link to a stop opens on the stop. */
-            rememberView={{ key: `wander:map-view:${trip.id}`, tag: String(day), fresh: !!wantFocus }}
+            /* A reload opens where you left off on that day; a link to a stop or a day opens on it. */
+            rememberView={{ key: `wander:map-view:${trip.id}`, tag: String(day), fresh: wantStops }}
             allow3D
             showAppearance={streetState !== 'open'}
             stops={mapStops}

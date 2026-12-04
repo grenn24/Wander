@@ -502,6 +502,96 @@ export default function Itinerary({
   }, []);
 
   /*
+   * Where the page was, kept for this browser tab: back from the map, another
+   * tab or a reload, it opens on the same rows instead of at the top. Kept as
+   * the row at the top of the screen and where it sat, not as pixels: groups
+   * opening, calendar rows and the cover all land after the first paint and
+   * push everything down.
+   *
+   * Read before anything here can save over it. A search or an applied change
+   * still goes where it was asked to; on a trip under way, a place kept more
+   * than half an hour ago gives way to the jump to now below.
+   */
+  const scrollKey = `wander:itinerary-scroll:${trip.id}`;
+  const [kept] = useState(() => ({ key: scrollKey, at: readScroll(scrollKey) }));
+  const restoredFor = useRef(null);
+  useEffect(() => {
+    const was = kept.key === scrollKey ? kept.at : null;
+    if (!was || restoredFor.current === trip.id) return undefined;
+    // Decided once: a request wipes itself from the address when done, and must not be undone then.
+    if (wantKey || changeKey) { restoredFor.current = trip.id; return undefined; }
+    if (!hasActs) return undefined;
+    restoredFor.current = trip.id;
+    if (onToday && Date.now() - was.at > 30 * 60 * 1000) return undefined;
+    const jumped = jumpedFor.current;
+    jumpedFor.current = trip.id; // the jump to today stands down
+
+    let alive = true;
+    let done = false;
+    let frames = 0;
+    let stop = null;
+    const place = (first) => {
+      const el = was.id ? document.getElementById(was.id) : null;
+      if (!el && !first) return;
+      const want = Math.max(0, el ? window.scrollY + el.getBoundingClientRect().top - was.off : was.y);
+      if (Math.abs(want - window.scrollY) > 1) window.scrollTo({ top: want, behavior: 'instant' });
+    };
+    const go = () => {
+      if (!alive) return;
+      // The row can be a paint behind its data, or behind its group opening.
+      if (was.id && !document.getElementById(was.id) && frames < 20) {
+        frames += 1; requestAnimationFrame(go); return;
+      }
+      done = true;
+      place(true);
+      // Held there while what loads above it lands, until the reader moves.
+      const root = itineraryRef.current;
+      const ro = root && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place(false)) : null;
+      if (ro) ro.observe(root);
+      const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+      let cap = 0;
+      const quit = () => {
+        stop = null;
+        if (ro) ro.disconnect();
+        clearTimeout(cap);
+        inputs.forEach((t) => window.removeEventListener(t, quit, true));
+      };
+      stop = quit;
+      cap = setTimeout(quit, 3000);
+      inputs.forEach((t) => window.addEventListener(t, quit, { capture: true, passive: true }));
+    };
+    requestAnimationFrame(go);
+    return () => {
+      alive = false;
+      if (stop) stop();
+      if (!done) { restoredFor.current = null; jumpedFor.current = jumped; }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollKey, hasActs, wantKey, changeKey]);
+
+  useEffect(() => {
+    let timer = 0;
+    const save = () => {
+      clearTimeout(timer);
+      timer = 0;
+      const root = itineraryRef.current;
+      // Leaving, the page is cleared or clamped under these rows: nothing to keep.
+      if (!root || !root.isConnected) return;
+      writeScroll(scrollKey, topRow(root, stickyOffset()));
+    };
+    const onScroll = () => { if (!timer) timer = setTimeout(save, 150); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // A click can leave the page before the timer comes round.
+    document.addEventListener('pointerdown', save, true);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('pointerdown', save, true);
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scrollKey]);
+
+  /*
    * Opening a trip already under way should land where the day has got to, not
    * on day one and not at the top of today — the useful thing is the row you
    * are in the middle of. Falls back to the day when nothing is running.
@@ -836,7 +926,7 @@ export default function Itinerary({
                   with nothing but a gate. */}
               {activities.some((a) => a.day === d
                 && ((a.lat != null && a.lng != null) || (a.location || '').trim())) ? (
-                <Link className="btn ghost sm" href={`/trips/${trip.id}/map?day=${d}`}
+                <Link className="btn ghost sm" href={`/trips/${trip.id}/map?day=${d}&show=stops`}
                   data-tip={`See Day ${i + 1}'s stops on the map`}>
                   <MapIcon size={15} aria-hidden="true" /> Map
                 </Link>
@@ -1031,6 +1121,41 @@ function scrollToRow(el, head) {
   const box = el.getBoundingClientRect();
   const room = window.innerHeight - head;
   return scrollAndSettle(window.scrollY + box.top - head - Math.max(12, (room - box.height) / 2));
+}
+
+/*
+ * The first row not yet scrolled under the sticky bars, and how far down the
+ * screen it sits, or just the top of the page. A day stands in where it has
+ * no rows.
+ */
+function topRow(root, head) {
+  const y = Math.round(window.scrollY);
+  if (y < 4) return { id: null, off: 0, y: 0 };
+  for (const sel of ['[id^="act-"]', '.day[id^="day-"]']) {
+    for (const el of root.querySelectorAll(sel)) {
+      const box = el.getBoundingClientRect();
+      if (box.height && box.bottom > head) return { id: el.id, off: Math.round(box.top), y };
+    }
+  }
+  return { id: null, off: 0, y };
+}
+
+function readScroll(key) {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const v = JSON.parse(sessionStorage.getItem(key) || 'null');
+    return v && Number.isFinite(v.y) && Number.isFinite(v.off) && Number.isFinite(v.at) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeScroll(key, mark) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ ...mark, at: Date.now() }));
+  } catch {
+    // Private mode or a full store: it opens at the top, as before.
+  }
 }
 
 /** A day's section put just under the sticky bars, resolving when it has arrived. */
