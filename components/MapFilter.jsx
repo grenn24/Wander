@@ -1,9 +1,9 @@
 'use client';
 import { useId, useMemo, useState } from 'react';
-import { ArrowLeft, Bookmark, ListFilter, Plus, SquarePen, Trash2 } from 'lucide-react';
+import { Bookmark, ListFilter } from 'lucide-react';
 import Popover from '@/components/Popover';
 import Switch from '@/components/Switch';
-import { CategoryForm } from '@/components/BookmarkButton';
+import { CategoryManager } from '@/components/BookmarkButton';
 import { CATEGORIES } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import { actKey, bmKey, hiddenCount, toggleKey } from '@/lib/mapFilter';
@@ -31,9 +31,8 @@ export default function MapFilter({
   const [anchor, setAnchor] = useState(null);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('filter'); // filter | categories
-  const [editing, setEditing] = useState(null); // a category's id, or 'new'
   const id = useId();
-  const close = () => { setOpen(false); setView('filter'); setEditing(null); };
+  const close = () => { setOpen(false); setView('filter'); };
 
   // The kinds of activity this trip has, in the app's own order.
   const actCats = useMemo(() => {
@@ -63,7 +62,7 @@ export default function MapFilter({
     <li key={key}>
       <label className="set-check">
         <input type="checkbox" checked={!hidden.includes(key)} onChange={(e) => set(key, e.target.checked)} />
-        <span className={s.row}>
+        <span className={s.row} data-empty={n ? undefined : ''}>
           <span className={s.mark} aria-hidden="true">{mark}</span>
           <span className={s.rowName}>{label}</span>
           <span className="small muted">{n || 0}</span>
@@ -132,65 +131,9 @@ export default function MapFilter({
             </div>
           </div>
         ) : (
-          <div className={`date-panel ${s.panel}`} role="dialog" aria-label="Bookmark categories">
-            <div className={s.viewHead}>
-              <button type="button" className="btn ghost sm icon-btn" aria-label="Back to the filter"
-                onClick={() => { setView('filter'); setEditing(null); }}>
-                <ArrowLeft size={15} />
-              </button>
-              <span className={s.groupName}>Bookmark categories</span>
-            </div>
-            {categories.length ? (
-              <ul className={s.cats}>
-                {categories.map((c) => (
-                  <li key={c.id}>
-                    {editing === c.id ? (
-                      <CategoryForm initial={c} submitLabel="Save" autoFocus onCancel={() => setEditing(null)}
-                        onSubmit={async (draft) => {
-                          const ok = await onUpdateCategory(c.id, draft);
-                          if (ok) setEditing(null);
-                          return ok;
-                        }} />
-                    ) : (
-                      <div className={s.catRow}>
-                        <span className={s.mark} aria-hidden="true">{c.emoji || <Bookmark size={15} />}</span>
-                        <span className={s.rowName}>{c.name}</span>
-                        <span className="small muted">{bmCounts[c.id] || 0}</span>
-                        <button type="button" className="btn ghost sm icon-btn" data-tip="Edit"
-                          aria-label={`Edit ${c.name}`} onClick={() => setEditing(c.id)}>
-                          <SquarePen size={14} />
-                        </button>
-                        <button type="button" className="btn ghost sm icon-btn" data-tip="Delete"
-                          aria-label={`Delete ${c.name}`} onClick={() => { setEditing(null); onRemoveCategory(c.id); }}>
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className={`small muted ${s.hint}`}>
-                No categories yet. A category groups bookmarks, and its emoji marks them on the map.
-              </p>
-            )}
-            {editing === 'new' ? (
-              <div className={s.newCat}>
-                <CategoryForm submitLabel="Add" autoFocus onCancel={() => setEditing(null)}
-                  onSubmit={async (draft) => {
-                    const made = await onAddCategory(draft);
-                    if (made) setEditing(null);
-                    return !!made;
-                  }} />
-              </div>
-            ) : (
-              <div className={s.foot}>
-                <button type="button" className="btn sm" onClick={() => setEditing('new')}>
-                  <Plus size={14} aria-hidden="true" /> New category
-                </button>
-              </div>
-            )}
-          </div>
+          <CategoryManager categories={categories} counts={bmCounts} onAdd={onAddCategory}
+            onUpdate={onUpdateCategory} onRemove={onRemoveCategory}
+            onBack={() => setView('filter')} backLabel="Back to the filter" />
         )}
       </Popover>
     </>

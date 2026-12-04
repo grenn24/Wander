@@ -482,6 +482,10 @@ function GoogleMapCanvas({
       if (mine.current) mine.current.map = null;
       if (mapRef.current) window.google.maps.event.clearInstanceListeners(mapRef.current);
       mapRef.current = null;
+      // Torn down and built again (a hot reload): not ready until the new map is,
+      // so everything is drawn on it once it is. The effects check the map too,
+      // as they can run once more before this render lands.
+      setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -494,12 +498,12 @@ function GoogleMapCanvas({
   }, [ready, mapType]);
 
   useEffect(() => {
-    if (ready) drawStops();
+    if (ready && mapRef.current) drawStops();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, stops, look]);
 
   useEffect(() => {
-    if (ready) drawLines();
+    if (ready && mapRef.current) drawLines();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, routeLines]);
 
@@ -513,7 +517,7 @@ function GoogleMapCanvas({
    * redrawing on every click.
    */
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !mapRef.current) return;
     stopMarks.current.forEach((m) => {
       if (m.__pin) m.__pin.set({ active: m.__id === focused });
       m.zIndex = m.__id === focused ? 500 : null;
@@ -523,17 +527,17 @@ function GoogleMapCanvas({
   }, [ready, focused, stops]);
 
   useEffect(() => {
-    if (ready) drawPlaces();
+    if (ready && mapRef.current) drawPlaces();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, places]);
 
   useEffect(() => {
-    if (ready) drawPath();
+    if (ready && mapRef.current) drawPath();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, path, pathDrawn, pathStyle]);
 
   useEffect(() => {
-    if (ready) drawHere();
+    if (ready && mapRef.current) drawHere();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, here]);
 
@@ -543,7 +547,7 @@ function GoogleMapCanvas({
    * anchored to, closing it the instant it appeared.
    */
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !mapRef.current) return;
     placeMarks.current.forEach((m) => {
       if (m.__el) m.__el.classList.toggle('is-on', m.__id === focusedPlace);
     });
@@ -552,7 +556,7 @@ function GoogleMapCanvas({
   // A place pointed at from a list beside the map (its card hovered): lifted, not panned to.
   // Only the marks it touches: a map that never points at one is left as it was.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !mapRef.current) return;
     placeMarks.current.forEach((m) => {
       const on = m.__id === hoverPlace;
       if (!on && !(m.__el && m.__el.classList.contains('is-hover'))) return;
@@ -565,7 +569,7 @@ function GoogleMapCanvas({
   // cluster of them: twenty restaurants on one street are indistinguishable as
   // pins, but the list can say which one you meant.
   useEffect(() => {
-    if (!ready || !focusedPlace) return;
+    if (!ready || !mapRef.current || !focusedPlace) return;
     const at = (places || []).find((p) => p.id === focusedPlace);
     if (!at) return;
     mapRef.current.panTo({ lat: at.lat, lng: at.lng });
@@ -580,7 +584,7 @@ function GoogleMapCanvas({
    * key says when it is a new set, so a re-render does not pull the view back.
    */
   useEffect(() => {
-    if (!ready || !fitTo || !(fitTo.points || []).length) return;
+    if (!ready || !mapRef.current || !fitTo || !(fitTo.points || []).length) return;
     const bounds = new libs.current.LatLngBounds();
     fitTo.points.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
     owedFit.current = { bounds, most: 16 };
@@ -594,7 +598,7 @@ function GoogleMapCanvas({
    * back, and says so.
    */
   useEffect(() => {
-    if (!ready) return undefined;
+    if (!ready || !mapRef.current) return undefined;
     const map = mapRef.current;
     const pano = map.getStreetView();
     if (!streetView) {
@@ -639,7 +643,7 @@ function GoogleMapCanvas({
 
   // Pan to a stop chosen from the list beside the map.
   useEffect(() => {
-    if (!ready || !focused) return;
+    if (!ready || !mapRef.current || !focused) return;
     const at = stops.find((s) => s.id === focused);
     if (!at) return;
     mapRef.current.panTo({ lat: at.lat, lng: at.lng });
@@ -652,7 +656,7 @@ function GoogleMapCanvas({
 
   // Switching it on aims the map at you and moves in.
   useEffect(() => {
-    if (!ready || !follow) return;
+    if (!ready || !mapRef.current || !follow) return;
     const map = mapRef.current;
     const at = latest.current.here;
     if (!at) return;
@@ -663,7 +667,7 @@ function GoogleMapCanvas({
 
   // ...and it stays aimed at you as you walk.
   useEffect(() => {
-    if (!ready || !follow || !here) return;
+    if (!ready || !mapRef.current || !follow || !here) return;
     mapRef.current.panTo(here);
   }, [ready, follow, here]);
 
@@ -677,7 +681,7 @@ function GoogleMapCanvas({
    * rather than needing to know which kind of map it was given.
    */
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !mapRef.current) return;
     const map = mapRef.current;
     if (typeof map.setHeading !== 'function') return;
     map.setHeading(follow && heading != null ? heading : 0);
@@ -686,7 +690,7 @@ function GoogleMapCanvas({
   // Restore after the initial marker/route/focus effects too: changing only
   // appearance must not zoom back to a selected stop or the whole route.
   useEffect(() => {
-    if (!ready || !restoreCamera.current) return;
+    if (!ready || !mapRef.current || !restoreCamera.current) return;
     const saved = restoreCamera.current;
     restoreCamera.current = null;
     if (latest.current.follow) return;

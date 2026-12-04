@@ -38,7 +38,7 @@ import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
 import useSheetDrag from '@/components/useSheetDrag';
 import { useTrip } from '@/components/TripProvider';
-import BookmarkButton from '@/components/BookmarkButton';
+import BookmarkButton, { EditCategoryButton } from '@/components/BookmarkButton';
 import MapFilter from '@/components/MapFilter';
 import {
   showsStop, showsBookmark, readFilter, writeFilter,
@@ -1316,7 +1316,8 @@ export default function MapView({
                       if (made) setDropped((d) => (d && d.lat === dropped.lat && d.lng === dropped.lng ? { ...d, bookmarkId: made.id } : d));
                     }}
                     onRemove={() => { if (dropped.bookmarkId) removeBookmark(dropped.bookmarkId); }}
-                    onAddCategory={addBookmarkCategory} />
+                    onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
+                    onRemoveCategory={removeBookmarkCategory} />
                 ) : null}
               </div>
             </div>
@@ -1356,7 +1357,8 @@ export default function MapView({
                       photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
                     }, categoryId)}
                     onRemove={() => { if (shownSaved) removeBookmark(shownSaved.id); }}
-                    onAddCategory={addBookmarkCategory} />
+                    onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
+                    onRemoveCategory={removeBookmarkCategory} />
                 ) : null} />
             )}
           </div>
@@ -1564,11 +1566,18 @@ export default function MapView({
                     return (
                       <section key={g.key} aria-labelledby={headId}>
                         {bookmarkCategories.length ? (
-                          <div className={m.dayTitle}>
-                            <h4 id={headId} className={m.dayName}>
-                              {g.category ? [g.category.emoji, g.category.name].filter(Boolean).join(' ') : 'No category'}
+                          <div className={m.markHead}>
+                            <span className={m.markEmoji} aria-hidden="true">
+                              {g.category && g.category.emoji ? g.category.emoji : <Bookmark size={15} />}
+                            </span>
+                            <h4 id={headId} className={m.markName}>
+                              {g.category ? g.category.name : 'No category'}
                             </h4>
-                            <span className={m.daySub}>{g.items.length} place{g.items.length === 1 ? '' : 's'}</span>
+                            <span className={m.markCount}>{g.items.length}</span>
+                            {g.category ? (
+                              <EditCategoryButton category={g.category} className={`btn ghost sm icon-btn ${m.markEdit}`}
+                                onUpdate={updateBookmarkCategory} onRemove={removeBookmarkCategory} />
+                            ) : <span className={m.markEditSpace} aria-hidden="true" />}
                           </div>
                         ) : null}
                         <ul className={m.stops}>

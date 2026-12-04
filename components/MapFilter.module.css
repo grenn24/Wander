@@ -30,15 +30,10 @@
 .row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
 .mark { flex: none; display: inline-grid; place-items: center; width: 20px; font-size: var(--fs-md); line-height: 1; color: var(--text-2); }
 .rowName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Nothing of that kind on the day shown: still there to switch, quieter. */
+.row[data-empty] .rowName, .row[data-empty] .mark { color: var(--text-3); }
 .hint { margin: 6px 0 0; line-height: 1.45; }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-
-.viewHead { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
-.cats { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.cats > li + li { border-top: 1px solid var(--border); }
-.catRow { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--fs-sm); }
-.cats :global(form) { padding: 8px 0; }
-.newCat { padding-top: 8px; border-top: 1px solid var(--border); }
 
 @media (max-width: 1000px) {
   /* With the other controls in the row along the foot: round, the icon alone. */

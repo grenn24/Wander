@@ -42,20 +42,27 @@ export default function Popover({
     if (!anchorEl || !el) return;
     const box = anchorEl.getBoundingClientRect();
     const w = match ? box.width : (width || el.offsetWidth || 214);
-    const h = el.offsetHeight || 0;
+    // The height it wants, not the height it was given: the panel inside
+    // scrolls once it reaches max-height, so the box alone would never say it
+    // needs more room than it already has (a menu that becomes a taller form).
+    const panel = el.firstElementChild;
+    const h = Math.max(el.offsetHeight || 0,
+      panel ? panel.scrollHeight + panel.offsetHeight - panel.clientHeight : 0);
     const below = window.innerHeight - box.bottom - GAP - MARGIN;
     const above = box.top - GAP - MARGIN;
     const flip = h > below && above > below;
 
-    setPos({
-      top: flip ? Math.max(MARGIN, box.top - GAP - h) : box.bottom + GAP,
+    const next = {
+      top: flip ? Math.max(MARGIN, box.top - GAP - Math.min(h, above)) : box.bottom + GAP,
       left: Math.min(
         Math.max(MARGIN, align === 'end' ? box.right - w : box.left),
         Math.max(MARGIN, window.innerWidth - w - MARGIN),
       ),
       width: w,
       maxHeight: Math.max(140, flip ? above : below),
-    });
+    };
+    setPos((prev) => (prev && prev.top === next.top && prev.left === next.left && prev.width === next.width
+      && prev.maxHeight === next.maxHeight ? prev : next));
   }, [anchorEl, align, match, width]);
 
   // Measure before the browser paints, so it never shows up at the wrong place
@@ -65,6 +72,12 @@ export default function Popover({
     if (!mounted || !ready) { setPos(null); return; }
     place();
   }, [mounted, ready, place]);
+
+  // And whenever what is inside changes: one view swapped for another can keep
+  // the box the same size while the content wants far more (or less) room.
+  useLayoutEffect(() => {
+    if (mounted && ready) place();
+  });
 
   // Follow the trigger, and re-measure when the contents change size.
   useEffect(() => {
@@ -116,6 +129,10 @@ export default function Popover({
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (!stack.length || stack[stack.length - 1].node() !== ref.current) return;
+      // A form inside that has a step back of its own (data-own-escape) takes
+      // Escape for that, and the layer stays.
+      const own = e.target instanceof Element && e.target.closest('[data-own-escape]');
+      if (own && ref.current && ref.current.contains(own)) return;
       e.stopPropagation();
       onClose();
     };

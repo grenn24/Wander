@@ -345,6 +345,21 @@
 
 /* Under the stops, set off from them as one day is from the next. */
 .marks { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+/* A category's heading: its emoji, name and count on one line, and a pencil to change them. */
+.markHead { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 8px; }
+.markEmoji { flex: none; display: inline-grid; place-items: center; width: 20px; color: var(--text-3); font-size: var(--fs-md); line-height: 1; }
+.markName {
+  flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--text-1); font-size: var(--fs-md); font-weight: 650; line-height: 1.3;
+}
+.markCount { flex: none; color: var(--text-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.markHead > .markEdit.markEdit {
+  flex: none; width: 30px; min-width: 30px; min-height: 30px; padding: 0;
+  border-color: transparent; background: transparent; color: var(--text-3);
+}
+.markHead > .markEdit.markEdit:hover { background: var(--surface-2); color: var(--text-1); }
+/* Where there is nothing to change (No category): the pencil's room, so the counts line up. */
+.markEditSpace { flex: none; width: 30px; }
 /* A bookmark's pin, in the list: the map's white circle with its emoji. */
 .saved {
   flex: none; display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box;

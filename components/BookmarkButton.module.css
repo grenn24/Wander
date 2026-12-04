@@ -1,6 +1,7 @@
 /*
- * The bookmark menu and the category form. Layout only: the menu is the app's
- * .act-menu, the fields its .input, the buttons its .btn.
+ * The bookmark menu, the category form and the list of categories. Layout
+ * only: the menu is the app's .act-menu, the panels its .date-panel, the
+ * fields its .input, the buttons its .btn.
  */
 .emoji { font-size: var(--fs-sm); line-height: 1; }
 .menu { width: 100%; box-sizing: border-box; }
@@ -8,15 +9,32 @@
 .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tick { flex: none; color: var(--accent); }
 
-.panelHead { margin: 0 0 8px; }
-.form { display: grid; gap: 8px; }
+/* A panel's title row, with a step back where there is one. */
+.viewHead { display: flex; align-items: center; gap: 6px; min-height: 32px; margin-bottom: 8px; }
+.viewName { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); }
+
+.form { display: grid; gap: 10px; }
 .fields { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px; }
-.emojiIn { padding-left: 0; padding-right: 0; text-align: center; }
-.emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 2px; }
+.emojiIn { padding-left: 0; padding-right: 0; text-align: center; font-size: var(--fs-lg); }
+/* Nine across, four down: the 36 choices fill the grid with no row left over. */
+.emojis { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 2px; }
 .emojiPick {
   display: grid; place-items: center; height: 30px; padding: 0; border: 0; border-radius: 8px;
-  background: transparent; color: var(--text-2); font-size: var(--fs-md); line-height: 1; cursor: pointer;
+  background: transparent; color: var(--text-2); font-size: var(--fs-lg); line-height: 1; cursor: pointer;
 }
 .emojiPick:hover { background: var(--surface-2); }
+.emojiPick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .emojiPick[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.formFoot { display: flex; justify-content: flex-end; gap: 6px; }
+.formFoot { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.aside { margin-right: auto; }
+
+.manage { display: grid; }
+.cats { display: grid; margin: 0; padding: 0; list-style: none; }
+.cats > li + li { border-top: 1px solid var(--border); }
+.catRow { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--fs-sm); }
+.catRow > .mark { width: 22px; color: var(--text-2); }
+.count { flex: none; color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.cats form { padding: 10px 0; }
+.hint { margin: 0 0 4px; }
+.newCat { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.manageFoot { display: flex; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
