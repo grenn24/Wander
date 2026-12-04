@@ -41,7 +41,7 @@ export default function ShotStrip({ shots, onRemove, disabled = false, className
       </div>
 
       {at >= 0 && shots[at] ? (
-        <Lightbox photos={shots} index={at} alt="Attached picture"
+        <Lightbox photos={shots.map((s) => (s.full ? { ...s, url: s.full } : s))} index={at} alt="Attached picture"
           onIndex={setAt} onClose={() => setAt(-1)} />
       ) : null}
     </>

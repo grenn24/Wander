@@ -129,7 +129,12 @@ const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
     searching, proposing, files, ...m
-  }) => (Array.isArray(m.steps) ? { ...m, steps: settledSteps(m.steps) } : m));
+  }) => {
+    // The original photo is a blob: address that dies with the page.
+    const kept = Array.isArray(m.attachments)
+      ? { ...m, attachments: m.attachments.map(({ full, ...a }) => a) } : m;
+    return Array.isArray(kept.steps) ? { ...kept, steps: settledSteps(kept.steps) } : kept;
+  });
 
 export async function loadChats(tripId) {
   const client = getClient();
@@ -210,10 +215,13 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
       role: 'user',
       content: question,
       at: new Date().toISOString(),
-      // What is shown and kept: kind, name and a small thumbnail.
-      attachments: attachments.map(({ kind, name, thumb }) => ({ kind, name, ...(thumb ? { thumb } : {}) })),
+      // What is shown and kept: kind, name and a small thumbnail (and, until
+      // the page is left, the photo as it was picked, for the viewer).
+      attachments: attachments.map(({
+        kind, name, thumb, full,
+      }) => ({ kind, name, ...(thumb ? { thumb } : {}), ...(full ? { full } : {}) })),
       // What is sent: the files themselves, for this request (and Ask again) only.
-      files: attachments.map(({ thumb, ...a }) => a),
+      files: attachments.map(({ thumb, full, ...a }) => a),
     }];
   }
   const asked = messages[messages.length - 1];

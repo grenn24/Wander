@@ -65,7 +65,9 @@ export async function attach(files, current) {
         // eslint-disable-next-line no-await-in-loop
         const url = await shrink(file);
         // eslint-disable-next-line no-await-in-loop
-        list.push({ kind: 'image', name: file.name || 'photo', url, thumb: await thumbOf(url) });
+        const thumb = await thumbOf(url);
+        // `full` is the photo as it was picked, for the viewer: never sent or saved.
+        list.push({ kind: 'image', name: file.name || 'photo', url, thumb, full: URL.createObjectURL(file) });
       } else if (type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
         if (docs >= MAX_FILES) { why = `${MAX_FILES} files is the most one question can carry.`; continue; }
         if (file.size > MAX_PDF_BYTES) { why = 'That PDF is too big. Try one under 2.5 MB, or a screenshot of the page that matters.'; continue; }

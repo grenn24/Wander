@@ -234,6 +234,21 @@ export default function TripAsk({ trip, days, activities }) {
   const listening = voice.state === 'listening';
   const box = (
     <div className={s.composer}>
+      {files.length ? (
+        <div className={s.attached}>
+          <ShotStrip shots={photos} onRemove={(i) => setFiles((was) => was.filter((a) => a !== photos[i]))} />
+          {docs.map((a) => (
+            <span key={`${a.name}-${files.indexOf(a)}`} className={s.fileChip}>
+              <FileText size={14} aria-hidden="true" />
+              <span className={s.fileName}>{a.name}</span>
+              <button type="button" aria-label={`Remove ${a.name}`} data-tip="Remove"
+                onClick={() => setFiles((was) => was.filter((x) => x !== a))}>
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <form className={`planbox-field${over ? ' is-over' : ''}`}
         onSubmit={(e) => { e.preventDefault(); send(text); }}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
@@ -289,21 +304,6 @@ export default function TripAsk({ trip, days, activities }) {
           </button>
         )}
       </form>
-      {files.length ? (
-        <div className={s.attached}>
-          <ShotStrip shots={photos} onRemove={(i) => setFiles((was) => was.filter((a) => a !== photos[i]))} />
-          {docs.map((a) => (
-            <span key={`${a.name}-${files.indexOf(a)}`} className={s.fileChip}>
-              <FileText size={14} aria-hidden="true" />
-              <span className={s.fileName}>{a.name}</span>
-              <button type="button" aria-label={`Remove ${a.name}`} data-tip="Remove"
-                onClick={() => setFiles((was) => was.filter((x) => x !== a))}>
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 
@@ -311,14 +311,17 @@ export default function TripAsk({ trip, days, activities }) {
   const sentWith = (m) => {
     const had = m.attachments || [];
     if (!had.length) return null;
-    const shots = had.filter((a) => a.kind === 'image' && a.thumb).map((a) => ({ url: a.thumb, name: a.name }));
+    const shots = had.filter((a) => a.kind === 'image' && a.thumb);
+    // The viewer shows the photo as it was picked while this page still has
+    // it; a chat reopened later has only the thumbnail.
+    const big = shots.map((a) => ({ url: a.full || a.thumb, name: a.name }));
     return (
       <div className={s.sent}>
         {shots.map((p, i) => (
           // eslint-disable-next-line react/no-array-index-key
           <button key={i} type="button" className={s.sentShot} aria-label={`Attached photo ${i + 1}`}
-            onClick={() => setViewing({ photos: shots, index: i })}>
-            <img src={p.url} alt="" />
+            onClick={() => setViewing({ photos: big, index: i })}>
+            <img src={p.thumb} alt="" />
           </button>
         ))}
         {had.filter((a) => a.kind !== 'image').map((a, i) => (
