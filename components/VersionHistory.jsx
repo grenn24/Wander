@@ -43,8 +43,14 @@ export default function VersionHistory({ onClose, leaving = false }) {
   const [busy, setBusy] = useState('');
 
   const asking = () => !!document.querySelector('[role="alertdialog"]');
+  // Escape puts away the name being typed first, then the dialog. React's own
+  // listener is on the document too, so the field cannot stop it reaching here.
   useModalChrome({
-    onEscape: () => { if (!asking()) onClose(); },
+    onEscape: () => {
+      if (asking()) return;
+      if (naming) { setNaming(null); return; }
+      onClose();
+    },
     onSubmit: () => {},
   });
   const pull = useSheetDismiss({ ref: dialog, onClose });
@@ -257,8 +263,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
                                 <form className={s.actions} onSubmit={(e) => { e.preventDefault(); saveName(v); }}>
                                   <input className={`input ${s.name}`} value={nameDraft} maxLength={60} autoFocus
                                     aria-label="Version name" placeholder="e.g. Before Kyoto changes"
-                                    onChange={(e) => setNameDraft(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
+                                    onChange={(e) => setNameDraft(e.target.value)} />
                                   <button type="submit" className="btn sm primary">Save</button>
                                   <button type="button" className="btn sm ghost" onClick={() => setNaming(null)}>Cancel</button>
                                 </form>

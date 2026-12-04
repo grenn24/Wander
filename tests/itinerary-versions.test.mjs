@@ -83,6 +83,7 @@ test('rows are grouped by day and named for who made them', () => {
   assert.equal(versionHeadline({ kind: 'start' }), 'Starting point');
   assert.equal(versionHeadline({ kind: 'edit', name: 'Final plan' }), 'Final plan');
   assert.equal(versionHeadline({ kind: 'restore', restored_from: 'zz' }, new Map()), 'Restored an earlier version');
+  assert.equal(versionHeadline({ kind: 'restore', restored_from: 'v1' }, new Map([['v1', { name: 'Original plan' }]])), 'Restored Original plan');
 });
 
 test('a database without the migration is recognised', () => {
