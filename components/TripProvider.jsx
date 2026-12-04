@@ -184,11 +184,16 @@ export default function TripProvider({ tripId, children }) {
     if (!supabase || !id) return;
     const mine = bookmarkToken.current + 1;
     bookmarkToken.current = mine;
-    const [c, b] = await Promise.all([
-      supabase.from('trip_bookmark_categories').select('*').eq('trip_id', id)
-        .order('sort_order').order('created_at'),
-      supabase.from('trip_bookmarks').select('*').eq('trip_id', id).order('created_at'),
-    ]);
+    let c; let b;
+    try {
+      [c, b] = await readWithSessionRecovery(supabase, () => Promise.all([
+        supabase.from('trip_bookmark_categories').select('*').eq('trip_id', id)
+          .order('sort_order').order('created_at'),
+        supabase.from('trip_bookmarks').select('*').eq('trip_id', id).order('created_at'),
+      ]));
+    } catch {
+      return; // asked again when the session comes back (sessionRevision, below)
+    }
     if (mine !== bookmarkToken.current) return;
     const error = c.error || b.error;
     if (error) {
@@ -206,6 +211,14 @@ export default function TripProvider({ tripId, children }) {
     if (userId) loadBookmarks(tripId);
     return () => { bookmarkToken.current += 1; };
   }, [tripId, userId, loadBookmarks]);
+
+  // A session restored after the tab slept: read them again, without clearing what is shown.
+  const seenRevision = useRef(sessionRevision);
+  useEffect(() => {
+    if (seenRevision.current === sessionRevision) return;
+    seenRevision.current = sessionRevision;
+    if (userId) loadBookmarks(tripId);
+  }, [sessionRevision, tripId, userId, loadBookmarks]);
 
   const bookmarkLoad = useRef(loadBookmarks);
   bookmarkLoad.current = loadBookmarks;
@@ -264,13 +277,17 @@ export default function TripProvider({ tripId, children }) {
     setBookmarks((prev) => [...prev, { ...row, note: '', created_by: userId, created_at: now, updated_at: now }]);
     const { data, error } = await supabase.from('trip_bookmarks').insert(row).select().single();
     if (error) {
-      fail(error);
       setBookmarks((prev) => prev.filter((b) => b.id !== row.id));
+      // Someone else on the trip bookmarked it a moment before: theirs is the one.
+      if (error.code === '23505') {
+        pushToast(`Someone on this trip has just bookmarked “${row.name}”.`);
+        loadBookmarks(tripId);
+      } else fail(error);
       return null;
     }
     setBookmarks((prev) => prev.map((b) => (b.id === row.id ? data : b)));
     return data;
-  }, [supabase, tripId, userId, bookmarks, fail]);
+  }, [supabase, tripId, userId, bookmarks, fail, pushToast, loadBookmarks]);
 
   const removeBookmark = useCallback(async (id) => {
     if (!supabase) return;
