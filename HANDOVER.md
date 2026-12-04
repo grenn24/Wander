@@ -316,6 +316,7 @@ code. Nothing is removed — rows, covers and members all stay.
 | Google OAuth verification | **rejected** — `vercel.app` cannot be verified as owned. Needs a custom domain, or stay in Testing mode (refresh tokens then expire every 7 days) |
 | Vector Map ID for compass rotation | optional |
 | `SERPAPI_API_KEY` in `.env.local` + Vercel (flights and hotels on planned trips) | set in `.env.local` (29 November 2026); Vercel not checked |
+| Map bookmarks: `supabase/migrations/20261204090000_trip_bookmarks.sql` on prod (two tables, RLS, realtime) | not done (4 December 2026). Until then the map's Filter works but offers no bookmarks: TripProvider reads the missing tables as "not there" (PGRST205) and hides the Bookmark buttons |
 | Email notifications: `supabase/migrations/20261203100000_email_notifications.sql` on prod; `wander.hoodiheng.com` verified in Resend; `RESEND_API_KEY`, `MAIL_FROM`, `CRON_SECRET` in Vercel; pg_cron + pg_net enabled, the Vault secret made and `supabase/notify-cron.sql` run | not done (3 December 2026). Until then Settings → Notifications says "Not available yet" |
 
 ---

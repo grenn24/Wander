@@ -60,6 +60,8 @@ export function whenOf(a, days) {
 export default function PlacePanel({
   place, details, failed, days, inTrip, onBack, backLabel,
   onDirections, onNearby, onStreetView, street, onAdd, onOpenStop, onPhotos,
+  // The trip map's Bookmark button (components/BookmarkButton), beside Add to trip.
+  bookmark = null,
 }) {
   const [week, setWeek] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -152,6 +154,7 @@ export default function PlacePanel({
             <Plus size={14} aria-hidden="true" /> Add to trip
           </button>
         )}
+        {bookmark}
         <button type="button" className="btn sm" onClick={onNearby} disabled={!located}>
           <Compass size={14} aria-hidden="true" /> Nearby
         </button>

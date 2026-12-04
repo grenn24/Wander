@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
-  Footprints, Car,
+  Footprints, Car, Bookmark,
 } from 'lucide-react';
 import {
   fmtDay, fmtDayTiny, fmtTime, fmtDuration, money, shortPlace, sortActs, zonedNow, clockMinutes,
@@ -37,6 +37,12 @@ import { useMapPreferences } from '@/components/MapAppearance';
 import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
 import useSheetDrag from '@/components/useSheetDrag';
+import { useTrip } from '@/components/TripProvider';
+import BookmarkButton from '@/components/BookmarkButton';
+import MapFilter from '@/components/MapFilter';
+import {
+  showsStop, showsBookmark, readFilter, writeFilter,
+} from '@/lib/mapFilter';
 import m from './MapView.module.css';
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
@@ -317,12 +323,36 @@ export default function MapView({
   );
 
   /* Every activity with coordinates is a stop. There is no other kind. */
-  const stops = useMemo(() => activities
-    .filter((a) => a.lat != null && a.lng != null)
+  const located = useMemo(() => activities.filter((a) => a.lat != null && a.lng != null), [activities]);
+  const stops = useMemo(() => located
     .filter(inDay)
     .slice()
     .sort((a, b) => (a.day === b.day ? sortActs(a, b) : (a.day < b.day ? -1 : 1))),
-  [activities, inDay]);
+  [located, inDay]);
+
+  /*
+   * The filter (components/MapFilter, lib/mapFilter): which of the trip's own
+   * places the map shows, by kind and by category. It only takes pins and
+   * rows away. `stops` stays the whole day, so the numbers, the legs between
+   * stops and the routes fetched for them are the day's own whatever is
+   * hidden; a stop keeps its number, and a line is drawn only where both of
+   * its ends are shown.
+   */
+  const {
+    bookmarks, bookmarkCategories, bookmarksOn,
+    saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
+  } = useTrip();
+  const tripId = trip && trip.id;
+  const [hidden, setHiddenNow] = useState(() => readFilter(tripId));
+  const setHidden = useCallback((next) => { setHiddenNow(next); writeFilter(tripId, next); }, [tripId]);
+  const filtering = hidden.length > 0;
+  const shownStops = useMemo(() => (filtering ? stops.filter((a) => showsStop(hidden, a)) : stops), [stops, hidden, filtering]);
+  const shownIds = useMemo(() => new Set(shownStops.map((a) => a.id)), [shownStops]);
+  const shownBookmarks = useMemo(
+    () => (bookmarksOn ? bookmarks.filter((b) => showsBookmark(hidden, b)) : []),
+    [bookmarks, bookmarksOn, hidden],
+  );
+  const categoryById = useMemo(() => new Map(bookmarkCategories.map((c) => [c.id, c])), [bookmarkCategories]);
 
   /* Has a place written down, but we have not worked out where that is yet. */
   const unresolved = useMemo(
@@ -469,10 +499,13 @@ export default function MapView({
   const openFrom = openTrain[0] ? openTrain[0].fromId : null;
   const openTo = openTrain[0] ? openTrain[0].toId || openTrain[0].key : null;
   const mapStops = useMemo(() => {
-    const shown = showingPicks ? pickedStops.map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : stops;
-    return openFrom ? shown.filter((a) => a.id === openFrom || a.id === openTo)
-      .map((a) => ({ ...a, pinLabel: a.pinLabel ?? numberOf.get(a.id) })) : shown;
-  }, [showingPicks, pickedStops, stops, numberOf, openFrom, openTo]);
+    // Filtered, a stop keeps the number it has in the day.
+    const shown = showingPicks ? pickedStops.map((a) => ({ ...a, pinLabel: numberOf.get(a.id) }))
+      : filtering ? shownStops.map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : stops;
+    // A hop's train options show its two ends whatever the filter says.
+    return openFrom ? stops.filter((a) => a.id === openFrom || a.id === openTo)
+      .map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : shown;
+  }, [showingPicks, pickedStops, stops, filtering, shownStops, numberOf, openFrom, openTo]);
   function togglePick(a) {
     setPicked((current) => {
       const next = new Set(current);
@@ -500,9 +533,15 @@ export default function MapView({
       const open = trainHop ? linesFor(hops, travel, { trains: true }) : null;
       return open && open.length === 1 && open[0].train ? open : null;
     }
-    return linesFor(hops, travel, { trains: true });
+    if (trainHop) {
+      const open = linesFor(hops, travel, { trains: true });
+      if (open.length === 1 && open[0].train) return open;
+    }
+    // Filtered, only the hops between two stops that are both still shown.
+    return linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
+      travel, { trains: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();
@@ -516,6 +555,24 @@ export default function MapView({
     });
     return [...groups.values()];
   }, [stops]);
+  // The list as the filter leaves it: each stop with its number in the day, and no empty days.
+  const listGroups = useMemo(() => (filtering
+    ? stopGroups.map((g) => ({ ...g, stops: g.stops.filter(({ activity }) => shownIds.has(activity.id)) }))
+      .filter((g) => g.stops.length)
+    : stopGroups), [stopGroups, filtering, shownIds]);
+
+  /*
+   * The bookmarks in the panel, under the stops: by category in the trip's
+   * order, then those in none. Only what the filter shows.
+   */
+  const bookmarkGroups = useMemo(() => {
+    const groups = bookmarkCategories
+      .map((c) => ({ key: c.id, category: c, items: shownBookmarks.filter((b) => b.category_id === c.id) }))
+      .filter((g) => g.items.length);
+    const loose = shownBookmarks.filter((b) => !b.category_id || !categoryById.has(b.category_id));
+    if (loose.length) groups.push({ key: 'none', category: null, items: loose });
+    return groups;
+  }, [bookmarkCategories, shownBookmarks, categoryById]);
 
   /* ------------------------------------------------- resolve locations --- */
   const resolving = useRef(false);
@@ -705,7 +762,8 @@ export default function MapView({
 
   /** One of Google's own places, tapped on the map. */
   function openPoi({ placeId, lat, lng }) {
-    const known = places.find((p) => p.place_id === placeId);
+    // Through the map's places, so a bookmarked one opens as its bookmark.
+    const known = mapPlaces.find((p) => p.place_id === placeId);
     openPlace(known || { id: `poi-${placeId}`, place_id: placeId, lat, lng });
   }
 
@@ -766,14 +824,49 @@ export default function MapView({
     return () => window.removeEventListener('keydown', key);
   }, [place, placeMode, street, streetState]);
 
-  // The map draws the opened place, even one that is in no list.
+  /*
+   * The map's places: what was searched for, then the bookmarks the filter
+   * shows, then the opened place, even one that is in no list.
+   *
+   * A result that is bookmarked is drawn as its bookmark, under the result's
+   * own id, so its card still points at it. A bookmarked place already shown
+   * as a stop (added to a day since) is left to the stop's pin.
+   */
   const mapPlaces = useMemo(() => {
-    if (!shown || shown.lat == null || shown.lng == null || places.some((p) => p.id === shown.id)) return places;
-    return [...places, {
+    const savedMark = (b) => ({ emoji: (categoryById.get(b.category_id) || {}).emoji || '' });
+    const byPlace = new Map(shownBookmarks.filter((b) => b.place_id).map((b) => [b.place_id, b]));
+    const list = places.map((p) => (p.place_id && byPlace.has(p.place_id)
+      ? { ...p, bookmarkId: byPlace.get(p.place_id).id, saved: savedMark(byPlace.get(p.place_id)) } : p));
+    const listed = new Set(list.map((p) => p.place_id).filter(Boolean));
+    const asStops = new Set(mapStops.map((a) => a.place_id).filter(Boolean));
+    shownBookmarks.forEach((b) => {
+      if (b.place_id && (listed.has(b.place_id) || asStops.has(b.place_id))) return;
+      list.push({
+        id: `bm:${b.id}`, bookmarkId: b.id, name: b.name, lat: Number(b.lat), lng: Number(b.lng),
+        place_id: b.place_id, photo_ref: b.photo_ref, location: b.address, saved: savedMark(b),
+      });
+    });
+    if (!shown || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return list;
+    return [...list, {
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
     }];
-  }, [places, shown]);
+  }, [places, shown, shownBookmarks, categoryById, mapStops]);
+
+  /* The bookmark of the place open in the panel, found by its place, or by the bookmark it was opened from. */
+  const openBookmarkId = shown && String(shown.id).startsWith('bm:') ? String(shown.id).slice(3) : null;
+  const shownSaved = !shown ? null
+    : bookmarks.find((b) => (openBookmarkId ? b.id === openBookmarkId : !!shown.place_id && b.place_id === shown.place_id)) || null;
+
+  /** A bookmark from the list, opened as its pin on the map is. */
+  function openBookmark(b) {
+    const pin = mapPlaces.find((p) => p.bookmarkId === b.id);
+    openPlace(pin || {
+      id: `bm:${b.id}`, place_id: b.place_id, name: b.name, lat: Number(b.lat), lng: Number(b.lng),
+      photo_ref: b.photo_ref, location: b.address,
+    });
+  }
+  const pinOfBookmark = (b) => (mapPlaces.find((p) => p.bookmarkId === b.id) || {}).id || null;
 
   /* Results nobody can see are not results. Asking for some opens the panel. */
   function openPanel(view = 'explore') {
@@ -1121,6 +1214,15 @@ export default function MapView({
           disabled={!mapsReady} />
       ) : null}
 
+      {/* What of the trip's own places the map shows: beside Map appearance, over the map. */}
+      {mapsReady && streetState !== 'open' ? (
+        <MapFilter className={m.filter} hidden={hidden} onChange={setHidden}
+          tripStops={located} dayStops={stops}
+          bookmarks={bookmarks} categories={bookmarkCategories} bookmarksOn={bookmarksOn}
+          onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
+          onRemoveCategory={removeBookmarkCategory} />
+      ) : null}
+
       {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (
         <MapFindsStrip
           title={findsTitle}
@@ -1152,9 +1254,9 @@ export default function MapView({
         ) : (
           <div className="mappanel-compact">
             <button type="button" className="map-stops-trigger" onClick={() => openPanel('stops')}
-              aria-label={`${stops.length} ${stops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
+              aria-label={`${shownStops.length} ${shownStops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
               <List size={15} aria-hidden="true" />
-              {stops.length}
+              {shownStops.length}
               <ChevronUp size={15} aria-hidden="true" />
             </button>
           </div>
@@ -1178,7 +1280,7 @@ export default function MapView({
           <span className="mappanel-bar" aria-hidden="true" />
           <span className="mappanel-grab-label">
             {sheetOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-            {sheetOpen ? 'Show the map' : `${stops.length} stop${stops.length === 1 ? '' : 's'}`
+            {sheetOpen ? 'Show the map' : `${shownStops.length} stop${shownStops.length === 1 ? '' : 's'}`
               + (showingFinds && finds.length ? ` · ${finds.length} found` : '')}
           </span>
         </button>
@@ -1194,13 +1296,29 @@ export default function MapView({
                 <button className="btn ghost sm icon-btn" data-tip="Dismiss" aria-label="Dismiss"
                   onClick={() => setDropped(null)}><X size={14} /></button>
               </div>
-              <button className="btn primary sm" style={{ width: '100%', marginTop: 10 }}
-                onClick={() => newAt({
-                  title: dropped.name, location: dropped.label,
-                  lat: dropped.lat, lng: dropped.lng,
-                })}>
-                <Plus size={15} /> Add a stop here
-              </button>
+              <div className={m.dropActions}>
+                <button className="btn primary sm"
+                  onClick={() => newAt({
+                    title: dropped.name, location: dropped.label,
+                    lat: dropped.lat, lng: dropped.lng,
+                  })}>
+                  <Plus size={15} /> Add a stop here
+                </button>
+                {bookmarksOn ? (
+                  <BookmarkButton categories={bookmarkCategories}
+                    bookmark={dropped.bookmarkId ? bookmarks.find((b) => b.id === dropped.bookmarkId) || null : null}
+                    disabled={dropped.label === 'Looking up'}
+                    onSave={async (categoryId) => {
+                      const made = await saveBookmark({
+                        bookmarkId: dropped.bookmarkId || null,
+                        name: dropped.name || dropped.label, address: dropped.label, lat: dropped.lat, lng: dropped.lng,
+                      }, categoryId);
+                      if (made) setDropped((d) => (d && d.lat === dropped.lat && d.lng === dropped.lng ? { ...d, bookmarkId: made.id } : d));
+                    }}
+                    onRemove={() => { if (dropped.bookmarkId) removeBookmark(dropped.bookmarkId); }}
+                    onAddCategory={addBookmarkCategory} />
+                ) : null}
+              </div>
             </div>
           ) : null}
 
@@ -1228,7 +1346,18 @@ export default function MapView({
                   photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
                 })}
                 onOpenStop={onEdit}
-                onPhotos={(photos, index, name) => setShots({ photos, index, title: name })} />
+                onPhotos={(photos, index, name) => setShots({ photos, index, title: name })}
+                bookmark={bookmarksOn ? (
+                  <BookmarkButton bookmark={shownSaved} categories={bookmarkCategories}
+                    disabled={shown.lat == null || shown.lng == null}
+                    onSave={(categoryId) => saveBookmark({
+                      bookmarkId: shownSaved ? shownSaved.id : null,
+                      name: shown.name, address: shown.address, lat: shown.lat, lng: shown.lng, place_id: shown.place_id,
+                      photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
+                    }, categoryId)}
+                    onRemove={() => { if (shownSaved) removeBookmark(shownSaved.id); }}
+                    onAddCategory={addBookmarkCategory} />
+                ) : null} />
             )}
           </div>
         ) : null}
@@ -1280,10 +1409,12 @@ export default function MapView({
             <span className={m.titleEnd}>
               <span className="tiny dim">
                 {picking ? `${pickedStops.length} of ${stops.length} picked`
-                  : `${stops.length} stop${stops.length === 1 ? '' : 's'}`}
+                  : filtering && shownStops.length < stops.length
+                    ? `${shownStops.length} of ${stops.length} shown`
+                    : `${stops.length} stop${stops.length === 1 ? '' : 's'}`}
                 {locating ? ` · locating ${locating.done}/${locating.total}` : ''}
               </span>
-              {stops.length > 1 ? (
+              {shownStops.length > 1 ? (
                 <button type="button" className={`btn sm ${m.pickToggle}`} aria-pressed={picking}
                   data-tip={picking ? 'Show every stop again' : 'Pick stops to see the way between them'}
                   onClick={() => setPickingMode(!picking)}>
@@ -1302,9 +1433,9 @@ export default function MapView({
             )
           ) : null}
 
-          {stops.length ? (
+          {shownStops.length ? (
             <div className={m.days}>
-              {stopGroups.map((group) => {
+              {listGroups.map((group) => {
                 const colour = dayColor(days.indexOf(group.day), days.length);
                 const dayId = `map-day-${group.day || 'undated'}`;
                 return (
@@ -1320,7 +1451,8 @@ export default function MapView({
                     </div> : null}
                     <ol className={m.stops}>
                       {group.stops.map(({ activity: a, number }) => {
-                        const leg = legs[a.id];
+                        // The way here from the stop before, while that stop is shown too.
+                        const leg = !filtering || (prevOf[a.id] && shownIds.has(prevOf[a.id].id)) ? legs[a.id] : null;
                         const sub = [a.start_time ? fmtTime(a.start_time) : 'Time not set', shortPlace(a.location)]
                           .filter(Boolean).join(' · ');
                         return (
@@ -1388,6 +1520,12 @@ export default function MapView({
                 </p>
               ) : null}
             </div>
+          ) : stops.length ? (
+            // There are stops; the filter is hiding them all.
+            <p className={m.pickHint}>
+              The filter is hiding {stops.length === 1 ? 'this day’s stop' : `all ${stops.length} stops`}.{' '}
+              <button type="button" className="linkbtn" onClick={() => setHidden([])}>Show everything</button>
+            </p>
           ) : (
             <div className="map-stops-empty">
               <TravelArt kind="places" className="travel-art-places" />
@@ -1397,6 +1535,86 @@ export default function MapView({
           )}
 
           </div>
+
+          {/*
+            * The bookmarks, under the stops: the trip's places kept for later,
+            * on every day. A row opens the place as its pin does.
+            */}
+          {bookmarksOn && !picking ? (
+            <div className={m.marks}>
+              <div className="mappanel-title">
+                <h3 className="mapside-h">Bookmarks</h3>
+                <span className="tiny dim">
+                  {shownBookmarks.length < bookmarks.length
+                    ? `${shownBookmarks.length} of ${bookmarks.length} shown`
+                    : `${bookmarks.length} place${bookmarks.length === 1 ? '' : 's'}`}
+                </span>
+              </div>
+              {!bookmarks.length ? (
+                <p className={m.pickHint}>Open a place on the map and press Bookmark to keep it here, with or without a category.</p>
+              ) : !shownBookmarks.length ? (
+                <p className={m.pickHint}>
+                  The filter is hiding them.{' '}
+                  <button type="button" className="linkbtn" onClick={() => setHidden([])}>Show everything</button>
+                </p>
+              ) : (
+                <div className={m.days}>
+                  {bookmarkGroups.map((g) => {
+                    const headId = `map-marks-${g.key}`;
+                    return (
+                      <section key={g.key} aria-labelledby={headId}>
+                        {bookmarkCategories.length ? (
+                          <div className={m.dayTitle}>
+                            <h4 id={headId} className={m.dayName}>
+                              {g.category ? [g.category.emoji, g.category.name].filter(Boolean).join(' ') : 'No category'}
+                            </h4>
+                            <span className={m.daySub}>{g.items.length} place{g.items.length === 1 ? '' : 's'}</span>
+                          </div>
+                        ) : null}
+                        <ul className={m.stops}>
+                          {g.items.map((b) => {
+                            const pin = pinOfBookmark(b);
+                            const stop = b.place_id ? activities.find((a) => a.place_id === b.place_id) : null;
+                            const emoji = g.category && g.category.emoji;
+                            return (
+                              <li key={b.id}>
+                                <div className={m.stop} role="button" tabIndex={0}
+                                  aria-current={pin && pickedPlace === pin ? 'true' : undefined}
+                                  data-tip="Show on map"
+                                  onClick={() => openBookmark(b)}
+                                  onMouseEnter={() => { if (pin) setHovered(pin); }}
+                                  onMouseLeave={() => setHovered(null)}
+                                  onKeyDown={(e) => {
+                                    if (e.target !== e.currentTarget) return;
+                                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBookmark(b); }
+                                  }}>
+                                  <span className={m.saved} aria-hidden="true">
+                                    {emoji || <Bookmark size={13} fill="currentColor" />}
+                                  </span>
+                                  <span className={m.text}>
+                                    <span className={m.name}>{b.name}</span>
+                                    <span className={m.sub}>
+                                      {stop ? `In your trip · ${days.includes(stop.day) ? `Day ${days.indexOf(stop.day) + 1}` : fmtDayTiny(stop.day)}`
+                                        : shortPlace(b.address) || 'Dropped point'}
+                                    </span>
+                                  </span>
+                                  <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
+                                    data-tip="What's nearby" aria-label={`What's near ${b.name}`}
+                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: b.lat, lng: b.lng, name: b.name }); }}>
+                                    <Compass size={14} />
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
         )}
         </div>

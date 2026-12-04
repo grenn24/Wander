@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { Bookmark } from 'lucide-react';
 import map3dStyles from './PhotorealisticMap.module.css';
 import { haversine } from '@/lib/geo';
 import { NEARBY_KINDS } from '@/lib/explore';
@@ -1333,13 +1334,24 @@ function GoogleMapCanvas({
       // different kind of thing from a stop that is already in the plan, and
       // the map should not make you read a label to tell them apart.
       const cat = p.category || catForKind(p.kind);
-      el.className = `gmk-place${sel === p.id ? ' is-on' : ''}`;
-      el.style.setProperty('--mk', colour(cat));
+      el.className = `gmk-place${p.saved ? ' gmk-saved' : ''}${sel === p.id ? ' is-on' : ''}`;
+      if (!p.saved) el.style.setProperty('--mk', colour(cat));
 
-      // What kind of place it is, readable without clicking it.
-      const glyph = glyphs.current
-        && glyphs.current.querySelector(`[data-cat="${cat}"] svg`);
-      if (glyph) el.appendChild(glyph.cloneNode(true));
+      /*
+       * What kind of place it is, readable without clicking it. A bookmark
+       * (p.saved) says which of the trip's categories it is in, by that
+       * category's emoji, or is a bookmark and nothing more.
+       */
+      if (p.saved && p.saved.emoji) {
+        const mark = document.createElement('span');
+        mark.className = 'gmk-emoji';
+        mark.textContent = p.saved.emoji;
+        el.appendChild(mark);
+      } else {
+        const glyph = glyphs.current
+          && glyphs.current.querySelector(`[data-cat="${p.saved ? 'bookmark' : cat}"] svg`);
+        if (glyph) el.appendChild(glyph.cloneNode(true));
+      }
 
       el.dataset.tip = p.name;
       el.setAttribute('aria-label', p.name);
@@ -1373,6 +1385,7 @@ function GoogleMapCanvas({
           const Glyph = categoryIcon(c);
           return <span key={c} data-cat={c}><Glyph size={12} strokeWidth={2.75} /></span>;
         })}
+        <span data-cat="bookmark"><Bookmark size={12} strokeWidth={2.75} fill="currentColor" /></span>
       </div>
       <div className="map-el" ref={elRef} />
       {trainTip ? (

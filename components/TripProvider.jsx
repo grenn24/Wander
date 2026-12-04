@@ -17,6 +17,9 @@ import { authHeader } from '@/lib/supabase';
 
 const Ctx = createContext(null);
 
+/** A table the database does not have yet: Postgres' own code, or PostgREST's. */
+const missingTable = (e) => /42P01|PGRST205/.test(`${e && e.code} ${e && e.message}`);
+
 export function useTrip() {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error('useTrip must be used inside <TripProvider>');
@@ -45,6 +48,10 @@ export default function TripProvider({ tripId, children }) {
   const historyScope = useRef(null);
   historyScope.current = `${tripId}:${user?.id || ''}`;
   const [online, setOnline] = useState([]);
+  // The map's bookmarks and their categories (see "bookmarks" below).
+  const [bookmarks, setBookmarks] = useState([]);
+  const [bookmarkCategories, setBookmarkCategories] = useState([]);
+  const [bookmarksOn, setBookmarksOn] = useState(false);
   const [loadedId, setLoadedId] = useState(null);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -158,6 +165,201 @@ export default function TripProvider({ tripId, children }) {
 
     return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); setOnline([]); };
   }, [supabase, tripId, userId, displayName]);
+
+  /* --------------------------------------------------------- bookmarks --- */
+  /*
+   * Places someone on the trip wants to keep on the map without giving them a
+   * day yet, each in one of the trip's own categories or in none. They belong
+   * to the trip, as activities do: everyone on it sees them and can change them.
+   *
+   * Optional, as the agent history is: a database that has not had
+   * migrations/20261204090000_trip_bookmarks.sql run answers that the tables
+   * are not there, and the map then offers no bookmarks rather than failing
+   * the whole trip. Loaded and kept live on their own, for the same reason: a
+   * realtime binding to a table that does not exist fails the channel it is
+   * on, and the trip's own channel carries presence and every other change.
+   */
+  const bookmarkToken = useRef(0);
+  const loadBookmarks = useCallback(async (id) => {
+    if (!supabase || !id) return;
+    const mine = bookmarkToken.current + 1;
+    bookmarkToken.current = mine;
+    const [c, b] = await Promise.all([
+      supabase.from('trip_bookmark_categories').select('*').eq('trip_id', id)
+        .order('sort_order').order('created_at'),
+      supabase.from('trip_bookmarks').select('*').eq('trip_id', id).order('created_at'),
+    ]);
+    if (mine !== bookmarkToken.current) return;
+    const error = c.error || b.error;
+    if (error) {
+      if (missingTable(error)) { setBookmarksOn(false); setBookmarks([]); setBookmarkCategories([]); }
+      // Anything else (offline, a session being restored) keeps what is shown.
+      return;
+    }
+    setBookmarkCategories(c.data || []);
+    setBookmarks(b.data || []);
+    setBookmarksOn(true);
+  }, [supabase]);
+
+  useEffect(() => {
+    setBookmarks([]); setBookmarkCategories([]); setBookmarksOn(false);
+    if (userId) loadBookmarks(tripId);
+    return () => { bookmarkToken.current += 1; };
+  }, [tripId, userId, loadBookmarks]);
+
+  const bookmarkLoad = useRef(loadBookmarks);
+  bookmarkLoad.current = loadBookmarks;
+  useEffect(() => {
+    if (!supabase || !tripId || !userId || !bookmarksOn) return undefined;
+    const filter = `trip_id=eq.${tripId}`;
+    let timer = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { bookmarkLoad.current(tripId); }, 250);
+    };
+    const ch = supabase.channel(`trip-bookmarks-${tripId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmarks', filter }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmark_categories', filter }, refresh)
+      .subscribe();
+    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+  }, [supabase, tripId, userId, bookmarksOn]);
+
+  /**
+   * Bookmark a place, or move one already bookmarked to another category.
+   * `place` is { name, address, lat, lng, place_id, photo_ref }; a place with a
+   * place_id is found by it, so the same place is never bookmarked twice.
+   * `categoryId` null is no category. Resolves to the bookmark, or null.
+   */
+  const saveBookmark = useCallback(async (place, categoryId = null) => {
+    if (!supabase || !tripId || !place) return null;
+    const known = place.bookmarkId
+      ? bookmarks.find((b) => b.id === place.bookmarkId)
+      : place.place_id ? bookmarks.find((b) => b.place_id === place.place_id) : null;
+    if (known) {
+      if ((known.category_id || null) === (categoryId || null)) return known;
+      const patch = { category_id: categoryId || null, updated_at: new Date().toISOString() };
+      setBookmarks((prev) => prev.map((b) => (b.id === known.id ? { ...b, ...patch } : b)));
+      const { error } = await supabase.from('trip_bookmarks').update(patch).eq('id', known.id);
+      if (error) {
+        fail(error);
+        setBookmarks((prev) => prev.map((b) => (b.id === known.id ? known : b)));
+        return null;
+      }
+      return { ...known, ...patch };
+    }
+    const lat = Number(place.lat);
+    const lng = Number(place.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    const row = {
+      id: crypto.randomUUID(),
+      trip_id: tripId,
+      category_id: categoryId || null,
+      name: String(place.name || place.address || 'Dropped point').slice(0, 200),
+      address: String(place.address || ''),
+      lat, lng,
+      place_id: place.place_id || null,
+      photo_ref: place.photo_ref || null,
+    };
+    const now = new Date().toISOString();
+    setBookmarks((prev) => [...prev, { ...row, note: '', created_by: userId, created_at: now, updated_at: now }]);
+    const { data, error } = await supabase.from('trip_bookmarks').insert(row).select().single();
+    if (error) {
+      fail(error);
+      setBookmarks((prev) => prev.filter((b) => b.id !== row.id));
+      return null;
+    }
+    setBookmarks((prev) => prev.map((b) => (b.id === row.id ? data : b)));
+    return data;
+  }, [supabase, tripId, userId, bookmarks, fail]);
+
+  const removeBookmark = useCallback(async (id) => {
+    if (!supabase) return;
+    const snapshot = bookmarks.find((b) => b.id === id);
+    if (!snapshot) return;
+    setBookmarks((prev) => prev.filter((b) => b.id !== id));
+    const { error } = await supabase.from('trip_bookmarks').delete().eq('id', id);
+    if (error) { fail(error); loadBookmarks(tripId); return; }
+    pushToast(`Removed the bookmark for “${snapshot.name}”.`, {
+      action: {
+        label: 'Undo',
+        run: async () => {
+          const { created_at: _c, updated_at: _u, created_by: _b, ...row } = snapshot;
+          const { data, error: e2 } = await supabase.from('trip_bookmarks').insert(row).select().single();
+          if (e2) { fail(e2); return; }
+          if (data) setBookmarks((prev) => (prev.some((b) => b.id === data.id) ? prev : [...prev, data]));
+        },
+      },
+    });
+  }, [supabase, tripId, bookmarks, fail, loadBookmarks, pushToast]);
+
+  /** A new category, written before it is resolved so a bookmark can go straight into it. */
+  const addBookmarkCategory = useCallback(async ({ name, emoji = '' }) => {
+    if (!supabase || !tripId) return null;
+    const clean = String(name || '').trim().slice(0, 40);
+    if (!clean) return null;
+    const row = {
+      id: crypto.randomUUID(),
+      trip_id: tripId,
+      name: clean,
+      emoji: String(emoji || ''),
+      sort_order: bookmarkCategories.reduce((n, c) => Math.max(n, c.sort_order || 0), 0) + 1,
+    };
+    setBookmarkCategories((prev) => [...prev, { ...row, created_at: new Date().toISOString() }]);
+    const { data, error } = await supabase.from('trip_bookmark_categories').insert(row).select().single();
+    if (error) {
+      fail(error);
+      setBookmarkCategories((prev) => prev.filter((c) => c.id !== row.id));
+      return null;
+    }
+    setBookmarkCategories((prev) => prev.map((c) => (c.id === row.id ? data : c)));
+    return data;
+  }, [supabase, tripId, bookmarkCategories, fail]);
+
+  const updateBookmarkCategory = useCallback(async (id, patch) => {
+    if (!supabase) return false;
+    const before = bookmarkCategories.find((c) => c.id === id);
+    if (!before) return false;
+    setBookmarkCategories((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+    const { error } = await supabase.from('trip_bookmark_categories').update(patch).eq('id', id);
+    if (error) {
+      fail(error);
+      setBookmarkCategories((prev) => prev.map((c) => (c.id === id ? before : c)));
+      return false;
+    }
+    return true;
+  }, [supabase, bookmarkCategories, fail]);
+
+  /*
+   * Deleting a category keeps its bookmarks, without one (the database does
+   * that itself: on delete set null). Undo puts the category back and moves
+   * those same bookmarks into it again.
+   */
+  const removeBookmarkCategory = useCallback(async (id) => {
+    if (!supabase) return;
+    const snapshot = bookmarkCategories.find((c) => c.id === id);
+    if (!snapshot) return;
+    const members = bookmarks.filter((b) => b.category_id === id).map((b) => b.id);
+    setBookmarkCategories((prev) => prev.filter((c) => c.id !== id));
+    setBookmarks((prev) => prev.map((b) => (b.category_id === id ? { ...b, category_id: null } : b)));
+    const { error } = await supabase.from('trip_bookmark_categories').delete().eq('id', id);
+    if (error) { fail(error); loadBookmarks(tripId); return; }
+    const label = [snapshot.emoji, snapshot.name].filter(Boolean).join(' ');
+    pushToast(`Deleted “${label}”.${members.length ? ` Its ${members.length === 1 ? 'bookmark stays' : `${members.length} bookmarks stay`}, without a category.` : ''}`, {
+      action: {
+        label: 'Undo',
+        run: async () => {
+          const { created_at: _c, ...row } = snapshot;
+          const { error: e2 } = await supabase.from('trip_bookmark_categories').insert(row);
+          if (e2) { fail(e2); return; }
+          if (members.length) {
+            const { error: e3 } = await supabase.from('trip_bookmarks').update({ category_id: id }).in('id', members);
+            if (e3) fail(e3);
+          }
+          loadBookmarks(tripId);
+        },
+      },
+    });
+  }, [supabase, tripId, bookmarks, bookmarkCategories, fail, loadBookmarks, pushToast]);
 
   /* -------------------------------------------------------- activities --- */
   /*
@@ -514,6 +716,8 @@ export default function TripProvider({ tripId, children }) {
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
+    bookmarks, bookmarkCategories, bookmarksOn,
+    saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
   }), [
     tripId, trip, days, activities, packing, members, agentHistory, online, ready, notFound, loadError, isOwner, load,
     focusReq, requestFocus, clearFocus,
@@ -521,6 +725,8 @@ export default function TripProvider({ tripId, children }) {
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
+    bookmarks, bookmarkCategories, bookmarksOn,
+    saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
   ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

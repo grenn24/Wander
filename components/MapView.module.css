@@ -329,3 +329,27 @@
 
 /* A problem is said under the search, not over it. */
 .stage :global(.mapalert) { top: calc(var(--explore-bottom, 106px) + 8px); }
+
+/* ------------------------------------------------- filter and bookmarks */
+/*
+ * The filter is the control under Map appearance on a wide screen (an open
+ * Map appearance lies over it, as a menu does), and on a phone one more round
+ * control in the row along the foot, between Map appearance and the day.
+ */
+.filter.filter { position: absolute; z-index: 7; left: 12px; top: calc(var(--explore-bottom, 106px) + 60px); }
+@media (max-width: 1000px) {
+  .filter.filter { top: auto; left: 64px; z-index: 6; bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 8px); }
+  /* Up to the stops' count on the right (12px in, about 100px wide, 8px apart). */
+  .dayPick { left: 116px; max-width: calc(100% - 236px); }
+}
+
+/* Under the stops, set off from them as one day is from the next. */
+.marks { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+/* A bookmark's pin, in the list: the map's white circle with its emoji. */
+.saved {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box;
+  border: 2px solid var(--accent); border-radius: 50%; background: #fff; color: var(--accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / .35); font-size: var(--fs-sm); line-height: 1;
+}
+.dropActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dropActions > :first-child { flex: 1; }

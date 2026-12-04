@@ -10,6 +10,9 @@ import styles from './PhotorealisticMap.module.css';
 
 const EMPTY = [];
 const DEFAULT_COLOUR = () => '#cd806a';
+// The page's accent, for a bookmark's ring: markers here carry inline styles only.
+const accentColour = () => (typeof document === 'undefined' ? '#a34f35'
+  : getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#a34f35');
 
 export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
@@ -384,10 +387,14 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
        * stop sharing its spot with others is moved by the anchor, box and all,
        * so it neither gets clipped nor lays an invisible box over its neighbours.
        */
-      const size = kind === 'stop' ? 26 : 20;
+      // A bookmark is white with its category's emoji, or the bookmark mark, as on the flat map.
+      const saved = kind === 'place' && point.saved ? point.saved : null;
+      const size = kind === 'stop' ? 26 : saved ? 24 : 20;
       const pin = createPin({
-        label: kind === 'stop' ? point.pinLabel ?? index + 1 : '',
-        colour,
+        label: kind === 'stop' ? point.pinLabel ?? index + 1 : saved ? saved.emoji || '' : '',
+        colour: saved ? '#ffffff' : colour,
+        edge: saved ? accentColour() : undefined,
+        glyph: saved ? 'bookmark' : null,
         size,
         name: kind === 'stop' ? `${point.pinLabel ?? index + 1}. ${point.title}` : point.name,
       });

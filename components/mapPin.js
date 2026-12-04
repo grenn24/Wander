@@ -69,12 +69,15 @@ const BADGE_SVG = {
  *   lift     true on Google's flat map, which stands a marker above its point:
  *            it is moved down half its height to sit centred on it instead
  *   onHover  called with true and false as a pointer arrives and leaves
+ *   edge     the colour of its ring, white unless asked
+ *   glyph    'bookmark': the bookmark mark in the ring's colour, where there is no label
  *
  * Returns the element, `set` to change its state, and `wake` to start its
  * photograph loading, which is left until the pin is first shown.
  */
 export function createPin({
   label = '', colour = PIN_BROWN, photo = null, size = 26, badge = null, name = '', lift = false, onHover = null,
+  edge = WHITE, glyph = null,
 } = {}) {
   const rgb = rgbOf(colour);
   const ring = `rgba(${rgb.join(', ')}, 0.45)`;
@@ -84,11 +87,16 @@ export function createPin({
     + 'transition:transform .25s cubic-bezier(.2,.7,.2,1);cursor:pointer;';
 
   const pin = document.createElement('div');
-  pin.style.cssText = `box-sizing:border-box;width:100%;height:100%;border-radius:50%;border:2px solid ${WHITE};`
+  pin.style.cssText = `box-sizing:border-box;width:100%;height:100%;border-radius:50%;border:2px solid ${edge};`
     + `background:${colour} center / cover no-repeat;color:${inkOn(rgb)};display:grid;place-items:center;`
     + `font:700 ${Math.round(size * 0.44)}px/1 var(--font-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;`
     + `box-shadow:${shadow};opacity:.92;transition:box-shadow .25s ease, opacity .25s ease, background-color .25s ease;`;
   if (label !== '' && label != null) pin.textContent = String(label);
+  else if (glyph === 'bookmark') {
+    const w = Math.round(size * 0.48);
+    pin.innerHTML = `<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true">`
+      + `<path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" fill="${edge}" stroke="${edge}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+  }
   holder.append(pin);
 
   let wake = () => {};

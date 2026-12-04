@@ -104,6 +104,45 @@ create table if not exists public.plan_drafts (
 );
 create index if not exists plan_drafts_user_idx on public.plan_drafts (user_id, created_at);
 
+-- Bookmarks on the trip map: places someone on the trip wants to keep in view
+-- without putting them on a day yet, optionally in one of the trip's own
+-- categories, each with an emoji to mark its pins ("🍜 Ramen"). They belong to
+-- the trip, like activities. A person's own places stay on the globe
+-- (saved_places). The app treats both tables as optional.
+-- See migrations/20261204090000_trip_bookmarks.sql.
+create table if not exists public.trip_bookmark_categories (
+  id          uuid primary key default gen_random_uuid(),
+  trip_id     uuid not null references public.trips(id) on delete cascade,
+  name        text not null check (char_length(btrim(name)) between 1 and 40),
+  -- One emoji, or none. A flag or a family is several code points.
+  emoji       text not null default '' check (char_length(emoji) <= 16),
+  sort_order  integer not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index if not exists trip_bookmark_categories_trip_idx
+  on public.trip_bookmark_categories (trip_id, sort_order, created_at);
+
+create table if not exists public.trip_bookmarks (
+  id          uuid primary key default gen_random_uuid(),
+  trip_id     uuid not null references public.trips(id) on delete cascade,
+  -- Deleting a category keeps its bookmarks, without one.
+  category_id uuid references public.trip_bookmark_categories(id) on delete set null,
+  name        text not null check (char_length(name) between 1 and 200),
+  address     text not null default '',
+  lat         double precision not null check (lat between -90 and 90),
+  lng         double precision not null check (lng between -180 and 180),
+  place_id    text,
+  photo_ref   text,
+  note        text not null default '' check (char_length(note) <= 2000),
+  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists trip_bookmarks_trip_idx on public.trip_bookmarks (trip_id, created_at);
+-- One bookmark per place in a trip: saving it again moves it to another category.
+create unique index if not exists trip_bookmarks_trip_place_idx
+  on public.trip_bookmarks (trip_id, place_id) where place_id is not null;
+
 -- ------------------------------------------------- v1 -> v2 column adds ----
 alter table public.trip_members add column if not exists display_name text;
 alter table public.trips        add column if not exists share_code   text;
@@ -528,7 +567,8 @@ drop table if exists public.trip_invites cascade;
 -- sign-ins switched off on the project a real boundary rather than a setting.
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete
-  on public.trip_members, public.activities, public.packing_items
+  on public.trip_members, public.activities, public.packing_items,
+     public.trip_bookmarks, public.trip_bookmark_categories
   to authenticated;
 -- A trip is never deleted for good: public.delete_trip() hides it. Not granted,
 -- and revoked for a database that was given the grant before this was written
@@ -560,6 +600,8 @@ alter table public.packing_items enable row level security;
 alter table public.trip_agent_messages enable row level security;
 alter table public.trip_chats enable row level security;
 alter table public.plan_drafts enable row level security;
+alter table public.trip_bookmark_categories enable row level security;
+alter table public.trip_bookmarks enable row level security;
 
 -- Deleted trips are invisible, and cannot be changed by a plain UPDATE either:
 -- the WITH CHECK is what stops a member deleting a trip by setting deleted_at
@@ -608,6 +650,22 @@ create policy packing_all on public.packing_items for all to authenticated
   using (public.is_trip_member(trip_id))
   with check (public.is_trip_member(trip_id));
 
+drop policy if exists bookmark_categories_all on public.trip_bookmark_categories;
+create policy bookmark_categories_all on public.trip_bookmark_categories for all to authenticated
+  using (public.is_trip_member(trip_id))
+  with check (public.is_trip_member(trip_id));
+
+-- A bookmark's category must be one of its own trip's.
+drop policy if exists bookmarks_all on public.trip_bookmarks;
+create policy bookmarks_all on public.trip_bookmarks for all to authenticated
+  using (public.is_trip_member(trip_id))
+  with check (
+    public.is_trip_member(trip_id)
+    and (category_id is null or exists (
+      select 1 from public.trip_bookmark_categories c
+      where c.id = category_id and c.trip_id = trip_bookmarks.trip_id))
+  );
+
 drop policy if exists agent_messages_select on public.trip_agent_messages;
 create policy agent_messages_select on public.trip_agent_messages for select to authenticated
   using (public.is_trip_member(trip_id));
@@ -633,11 +691,14 @@ alter table public.trip_members  replica identity full;
 alter table public.activities    replica identity full;
 alter table public.packing_items replica identity full;
 alter table public.trip_agent_messages replica identity full;
+alter table public.trip_bookmark_categories replica identity full;
+alter table public.trip_bookmarks replica identity full;
 
 do $do$
 declare t text;
 begin
-  foreach t in array array['trips','trip_members','activities','packing_items','trip_agent_messages'] loop
+  foreach t in array array['trips','trip_members','activities','packing_items','trip_agent_messages',
+                           'trip_bookmark_categories','trip_bookmarks'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when others then null;
