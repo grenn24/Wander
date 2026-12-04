@@ -195,7 +195,7 @@ export default function NotificationSettings({ trip = null }) {
     const { data, error: err } = await supabase.from('trip_members')
       .select('notify').eq('trip_id', tripId).eq('user_id', uid).maybeSingle();
     if (err || !data) {
-      setMsg({ at: 'trip', error: 'Could not load this trip’s switch. Close and open Trip settings again.', note: '' });
+      setMsg({ at: 'trip', error: 'Could not load. Reopen Trip settings.', note: '' });
       return;
     }
     setMine(data.notify !== false);
@@ -249,7 +249,7 @@ export default function NotificationSettings({ trip = null }) {
     setS(json);
     tell({ kind: 'settings', settings: json });
     setMsg({ at: what, error: json.error || '',
-      note: json.sent ? `Sent to ${json.email}. Open it and press Yes, send them.` : '' });
+      note: json.sent ? `Check ${json.email} to confirm.` : '' });
   }
 
   // Previews asked for in a row (a trip, then a day of it, quickly) show the
@@ -295,8 +295,7 @@ export default function NotificationSettings({ trip = null }) {
 
 
   const head = tripId
-    ? { id: 'notifications', title: 'Email',
-      hint: 'The same settings as Settings → Notifications: a change here is a change there, for all your trips. Only the switch for this trip is this trip’s alone.' }
+    ? { id: 'notifications', title: 'Email', hint: 'Shared across all your trips.' }
     : { id: 'notifications', title: 'Notifications', hint: 'Emails about your upcoming trips.' };
 
   if (!s) {
@@ -318,16 +317,16 @@ export default function NotificationSettings({ trip = null }) {
     return (
       <SettingsGroup {...head}>
         <SettingRow name="Email notifications"
-          sub="Not available yet. Wander cannot send email from here until it is set up." />
+          sub="Not available yet." />
       </SettingsGroup>
     );
   }
 
   const spin = (what) => (busy === what ? <Loader2 size={15} className="spin" aria-hidden="true" /> : null);
   const status = !s.enabled
-    ? `Off. Turn on to get them at ${s.email}.`
+    ? 'Off.'
     : s.pending
-      ? `Confirm ${s.email} first: open the link Wander sent it. Nothing else is sent until then.`
+      ? `Confirm ${s.email} first. Check your inbox.`
       : `Sent to ${s.email}.`;
   const briefingOn = s.briefing !== 'off';
   // The preview's pickers: your trips with dates, and the days of the one shown.
@@ -355,9 +354,7 @@ export default function NotificationSettings({ trip = null }) {
 
         {s.enabled && tripId ? (
           <SettingRow name="This trip" nameId="notify-this-trip" more={said('trip')}
-            sub={mine === false
-              ? 'Off: nothing about this trip comes to you. Other travellers choose for themselves.'
-              : 'Its daily briefings come to you. Other travellers choose for themselves.'}>
+            sub="Only affects you.">
             {mine === null ? (msg.at === 'trip' ? null : <Skel className="skel-switch" />) : (
               <Switch checked={mine} labelledBy="notify-this-trip"
                 onChange={(next) => muteTrip(tripId, next)} />
@@ -368,8 +365,8 @@ export default function NotificationSettings({ trip = null }) {
         {s.enabled && !tripId ? (
           <SettingRow name="Trips" nameId="notify-trips"
             sub={trips && !trips.length
-              ? 'No upcoming trips. New ones send email unless you turn them off here.'
-              : 'Which trips email you. Other people on a trip are not affected.'}
+              ? 'No upcoming trips.'
+              : 'Only affects you.'}
             more={trips && trips.length ? (
               <>
                 <ul className="set-checks" aria-labelledby="notify-trips">
@@ -397,9 +394,7 @@ export default function NotificationSettings({ trip = null }) {
 
       {s.enabled ? (
         <SettingsGroup id="notify-briefing" title="Daily briefing"
-          hint={tripId
-            ? 'One email for each day of a trip, with the day’s plan in it. The same for all your trips.'
-            : 'One email for each day of a trip, with the day’s plan in it.'}>
+          hint="The day’s plan, by email.">
           <SettingRow name="Send a daily briefing" nameId="notify-briefing-on" more={said('briefing')}>
             {spin('briefing')}
             <Switch checked={briefingOn} labelledBy="notify-briefing-on"
@@ -409,7 +404,7 @@ export default function NotificationSettings({ trip = null }) {
           {briefingOn ? (
             <>
               <SettingRow name="Delivery" nameId="notify-when"
-                sub="In the trip’s local time, within 15 minutes."
+                sub="Trip’s local time."
                 more={said('when')}>
                 <Select id="notify-day-pick" label="Which day the daily briefing comes" value={s.briefing}
                   options={MODES} align="end"
@@ -425,7 +420,7 @@ export default function NotificationSettings({ trip = null }) {
               </SettingRow>
 
               <SettingRow name="Include" nameId="notify-include"
-                sub="The day’s stops and times are always included."
+                sub="Stops and times always included."
                 more={(
                   <>
                     <ul className="set-checks" aria-labelledby="notify-include">
@@ -453,18 +448,14 @@ export default function NotificationSettings({ trip = null }) {
                   </>
                 )} />
 
-              <SettingRow name="Email theme" nameId="notify-theme"
-                sub="Paper and Night are Wander’s own light and dark. In a mail app’s dark mode, a light theme turns dark too."
-                more={said('theme')}>
+              <SettingRow name="Email theme" nameId="notify-theme" more={said('theme')}>
                 <Select id="notify-theme-pick" label="Email theme" value={s.email_theme}
                   options={THEME_OPTIONS} align="end"
                   onChange={(v) => change({ email_theme: v }, 'theme')} />
               </SettingRow>
 
               <SettingRow name="Preview"
-                sub={tripId
-                  ? 'Any day of this trip, as the email shows it, starting on the fullest one. It follows the settings above as you change them.'
-                  : 'Any day of your trips, as the email shows it, starting on the fullest one. It follows the settings above as you change them.'}
+                sub={tripId ? 'See any day of this trip.' : 'See any day of your trips.'}
                 more={(
                   <>
                     {said('preview', 'pick', 'test')}
