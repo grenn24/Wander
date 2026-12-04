@@ -14,6 +14,7 @@ import GrowArea from '@/components/GrowArea';
 import MonthStrip from '@/components/MonthStrip';
 import Popover from '@/components/Popover';
 import Lightbox from '@/components/Lightbox';
+import { warmOn, warmPhoto } from '@/lib/photoViewer';
 import {
   MONTHS, WHO, PACES, SAFETY_LEVELS, monthFit, daysLabel, costLabel, placeLine,
   suggestedMonth, composeBrief, briefTitle, clampDays,
@@ -355,7 +356,8 @@ export default function GuideJournal({ guide: doc, hero = null }) {
             markup so they stay on top and keep their own clicks, and is skipped by the keyboard
             because the count button does the same thing. */}
         {gallery.length ? (
-          <button type="button" className={s.heroOpen} tabIndex={-1} aria-hidden="true" onClick={openCover} />
+          <button type="button" className={s.heroOpen} tabIndex={-1} aria-hidden="true"
+            onPointerDown={() => warmPhoto(gallery[0])} onClick={openCover} />
         ) : null}
         <div className={s.heroText}>
           <span className={s.heroKicker}><Flag code={doc.flag} className={s.flag} />{placeLine(doc)}</span>
@@ -376,7 +378,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
           <span className={s.heroCredit}>Photo: {hero.author}</span>
         ) : null}
         {gallery.length ? (
-          <button type="button" className={s.heroPhotos} onClick={openCover}>
+          <button type="button" className={s.heroPhotos} {...warmOn(gallery[0])} onClick={openCover}>
             <Camera size={15} aria-hidden="true" /> {gallery.length} {gallery.length === 1 ? 'photo' : 'photos'}
           </button>
         ) : null}
@@ -595,7 +597,7 @@ function PhotoBlock({ block: b, tilt = 0, onOpen }) {
         {photos.map((m) => (
           <button key={m.id} type="button" className={s.bFrame}
             style={m.color ? { backgroundColor: m.color } : undefined}
-            aria-label={`Open photograph${m.alt ? `: ${m.alt}` : ''}`} onClick={() => onOpen(m.id)}>
+            aria-label={`Open photograph${m.alt ? `: ${m.alt}` : ''}`} {...warmOn(forViewer(m))} onClick={() => onOpen(m.id)}>
             <img src={imageURL(m, pair ? 900 : 1400)}
               srcSet={srcSet(m, pair ? [480, 720, 960, 1400] : [640, 960, 1400, 2000, 2800])}
               sizes={sizes} alt={m.alt || ''} loading="lazy" decoding="async" />
@@ -649,7 +651,7 @@ function PlaceCard({ place, anchor, kept, onToggle, onClose, onPhotos }) {
     <Popover anchorEl={anchor} open onClose={onClose} align="start" width={300}>
       <div className={s.placeCard} role="dialog" aria-label={place.name}>
         {first ? (
-          <button type="button" className={s.placeShot} onClick={() => onPhotos(info.photos, 0)}
+          <button type="button" className={s.placeShot} {...warmOn(first)} onClick={() => onPhotos(info.photos, 0)}
             aria-label={`See photographs of ${place.name}`}>
             <img src={`/api/places/photo?ref=${encodeURIComponent(first.ref)}&w=800`} alt="" />
             <span className={s.placeCount}><Camera size={13} aria-hidden="true" /> {info.photos.length}</span>

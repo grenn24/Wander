@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
 import PlacePhoto from '@/components/PlacePhoto';
+import { warmOn } from '@/lib/photoViewer';
 import Select from '@/components/Select';
 import { routeBetween, decodePath, haversine, fmtKm } from '@/lib/geo';
 import {
@@ -106,7 +107,7 @@ export default function PlacePanel({
           {photos.slice(0, 5).map((ph, i) => (
             <button key={ph.ref} type="button" className={x.shot}
               aria-label={i === 0 ? `Photos of ${name}` : `Photo ${i + 1} of ${name}`}
-              onClick={() => onPhotos(photos, i, name)}>
+              {...warmOn(ph)} onClick={() => onPhotos(photos, i, name)}>
               <img src={photoUrl(ph.ref, i === 0 ? 720 : 360)} alt="" loading="lazy"
                 onError={(e) => { e.currentTarget.parentElement.hidden = true; }} />
             </button>

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Lightbox from '@/components/Lightbox';
+import { warmOn } from '@/lib/photoViewer';
 
 /**
  * What the place looks like.
@@ -33,7 +34,7 @@ export default function ActivityPhotos({ photos = [], title, preview = false }) 
           <button key={p.ref} type="button" className="aphoto"
             data-tip={p.author ? `Photo by ${p.author}` : 'Full size'}
             aria-label={`Photo ${i + 1} of ${shown.length}${title ? ` — ${title}` : ''}`}
-            onClick={() => setAt(i)}>
+            {...warmOn(p)} onClick={() => setAt(i)}>
             <img src={`/api/places/photo?ref=${encodeURIComponent(p.ref)}&w=420`} alt=""
               loading="lazy"
               onError={() => setBroken((b) => ({ ...b, [p.ref]: true }))} />

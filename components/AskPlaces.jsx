@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Lightbox from '@/components/Lightbox';
+import { warmOn } from '@/lib/photoViewer';
 import { centreOf, categoryOf, located, lookup, useSeen } from '@/components/askLookup';
 import { dayColor, googleMapsAvailable } from '@/components/GoogleMap';
 import { activityIcon, categoryIcon } from '@/lib/icons';
@@ -79,7 +80,7 @@ export default function AskPlaces({
     if (pic) {
       return (
         <button type="button" className={s.shot} aria-label={`Photos of ${it.title}`}
-          onClick={() => setShots({ photos: pic.photos, index: 0, title: it.title })}>
+          {...warmOn(pic.photos[0])} onClick={() => setShots({ photos: pic.photos, index: 0, title: it.title })}>
           <img src={photoUrl(pic.ref, w)} alt="" loading="lazy" />
         </button>
       );

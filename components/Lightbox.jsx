@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { imageURL, sourceOf, zoomWidth, QUALITY, ZOOM_WIDTH } from '@/lib/guideFormat';
+import { sourceOf, zoomWidth, ZOOM_WIDTH } from '@/lib/guideFormat';
+import { THUMB, sized, fullWidth, photoSrc as src, warmPhoto } from '@/lib/photoViewer';
 import {
   X, ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut, Check,
 } from 'lucide-react';
@@ -24,38 +25,15 @@ const MAX = 6;
 const STEP = 1.6;
 
 /*
- * The width the strip already asked for. Reusing the exact number means the
- * small copy of the next photo is in the browser's cache before anyone clicks
- * next — it was fetched to draw the thumbnail.
+ * How long the small copy stays out of sight while the full one may still
+ * arrive. A photo warmed on hover usually lands inside this, and is then the
+ * first thing drawn — no soft copy that sharpens a moment later. Past it, the
+ * small copy stands in rather than leave the frame empty.
  */
-const THUMB = 420;
+const GRACE = 250;
 
 /** Whatever identifies this picture: a Google reference, a library link, or a data URL. */
 const idOf = (p) => (p && (p.ref || p.url || p.raw)) || '';
-
-/**
- * A library photograph at a width, in whichever way its library asks for one.
- * The strip's small copies stay at the page's quality; anything bigger is what
- * the viewer is for, so it is the best there is. The picture on screen and the
- * one fetched ahead for its neighbour both come through here at the same
- * width, which is what keeps them the same cached file.
- */
-const sized = (photo, w) => imageURL(photo, w, w > THUMB ? QUALITY.best : QUALITY.page);
-
-/**
- * How big the full copy needs to be, snapped to a few sizes.
- *
- * A phone was being sent a 1600-pixel image to show in 375 points, which is
- * most of the wait for no visible gain. A large screen, though, was being sent
- * the same 1600 pixels to fill 2500 — which is what made photographs look soft
- * at full screen. Snapped rather than exact so that two devices a few pixels
- * apart share one cached image instead of each warming their own.
- */
-function fullWidth() {
-  if (typeof window === 'undefined') return 1200;
-  const want = window.innerWidth * Math.min(2, window.devicePixelRatio || 1);
-  return want <= 800 ? 800 : want <= 1200 ? 1200 : want <= 1600 ? 1600 : want <= 2400 ? 2400 : 3200;
-}
 
 /*
  * What a photo may carry beyond where to find it, all optional:
@@ -67,7 +45,13 @@ function fullWidth() {
 export default function Lightbox({ photos, index, alt = '', onIndex, onClose, strip = false }) {
   const [mounted, setMounted] = useState(false);
   const stripRef = useRef(null);
-  const [loaded, setLoaded] = useState(false);
+  // Which photo's full copy has arrived, and which has waited long enough for
+  // its small copy to be shown. By photo rather than a flag reset on each
+  // step, so a new photo never inherits the last one's "arrived".
+  const [loadedId, setLoadedId] = useState(null);
+  const [thumbId, setThumbId] = useState(null);
+  // The full copy last on screen, and at which place in the list.
+  const [shown, setShown] = useState({ index: -1, src: '' });
   // The photo that has been zoomed past its pixels, and whether its bigger copy has arrived.
   const [sharpFor, setSharpFor] = useState('');
   const [sharpOn, setSharpOn] = useState(false);
@@ -91,6 +75,41 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
   liveScale.current = view.scale;
   const wide = fullWidth();
   const shot = photos[index] || {};
+  const id = idOf(shot);
+  const full = src(shot, wide);
+  const loaded = loadedId === id;
+  const thumbOn = thumbId === id;
+
+  /*
+   * The photo under the current place in the list can change while it is on
+   * screen: the map opens on the reference a stop saved, and when the place's
+   * details land, Google has renamed the same picture. The sharp copy already
+   * showing stays up until the new one is ready, rather than dropping back to
+   * a blank and a soft copy for a picture that has not changed.
+   */
+  useEffect(() => {
+    if (loaded) setShown({ index, src: full });
+  }, [loaded, index, full]);
+  const carry = !loaded && shown.index === index && shown.src && shown.src !== full ? shown.src : '';
+  // The soft copy only ever shows when nothing better is on screen.
+  const soft = thumbOn && !carry;
+
+  /*
+   * A full copy the browser already holds — warmed on hover, fetched ahead as
+   * a neighbour, or seen before — is complete the moment its <img> is made.
+   * Marking it here, before the first paint, is what puts it on screen in the
+   * same frame as the click; waiting for onLoad showed the small copy first.
+   */
+  const fullRef = useCallback((el) => {
+    imgRef.current = el;
+    if (el && el.complete && el.naturalWidth) setLoadedId(id);
+  }, [id]);
+
+  useEffect(() => {
+    if (loaded) return undefined;
+    const t = setTimeout(() => setThumbId(id), GRACE);
+    return () => clearTimeout(t);
+  }, [id, loaded]);
 
   useEffect(() => { setMounted(true); }, []);
   // Keep the thumbnail for this photo in view, wherever the strip has been scrolled to.
@@ -100,7 +119,7 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
   }, [index, mounted, photos.length]);
   // A new photo starts where the last one did, not wherever you had dragged to.
   useEffect(() => {
-    setLoaded(false); setSharpFor(''); setSharpOn(false);
+    setSharpFor(''); setSharpOn(false);
     setView({ scale: 1, x: 0, y: 0 });
   }, [index]);
 
@@ -188,13 +207,8 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
     if (!mounted || photos.length < 2) return;
     [1, -1].forEach((by) => {
       const at = (index + by + photos.length) % photos.length;
-      if (at === index) return;
-      // An attached picture is already here; there is nothing to fetch early.
-      if (photos[at].url) return;
-      const img = new Image();
-      img.src = photos[at].raw
-        ? sized(photos[at], fullWidth())
-        : `/api/places/photo?ref=${encodeURIComponent(photos[at].ref)}&w=${fullWidth()}`;
+      // An attached picture is already here; warmPhoto leaves those alone.
+      if (at !== index) warmPhoto(photos[at]);
     });
   }, [mounted, index, photos]);
 
@@ -288,20 +302,6 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
 
   if (!mounted) return null;
 
-  /*
-   * Two kinds of picture end up in here.
-   *
-   * A place photograph is a Google reference and has to be fetched at a size;
-   * a picture someone attached is already a data URL in this tab's memory and
-   * has no size to ask for. Both are just a src by the time they reach an
-   * <img>, so the difference stops here.
-   */
-  const src = (p, w) => {
-    if (p && p.url) return p.url;
-    if (p && p.raw) return sized(p, w);
-    return `/api/places/photo?ref=${encodeURIComponent((p && p.ref) || '')}&w=${w}`;
-  };
-
   return createPortal((
     <div className={`lightbox${zoomed ? ' is-zoomed' : ''}${strip && many ? ` ${s.withStrip}` : ''}`}
       role="dialog" aria-modal="true" aria-label={alt || 'Photo'}
@@ -332,25 +332,36 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
         {/*
           * Two copies of the same picture, one on top of the other.
           *
-          * The small one is already in the cache — the strip drew it — so it
-          * paints in the same frame as the click and the viewer never shows
-          * the previous photo, or a blank, while the big one is on its way.
-          * The big one fades in over it once it has decoded.
+          * The big one is drawn at once if the browser already has it. If
+          * not, the frame stays dark for a beat in case it lands, and only
+          * then does the small one — usually cached, the strip drew it — stand
+          * in, with the big one fading in over it once it arrives. A fade only
+          * then: with nothing under it, a fade would just be a slower reveal.
           *
           * Keyed on the reference so React builds a new element per photo: a
           * reused <img> keeps the old picture on screen until the new source
           * decodes, which is most of what "slow to switch" was.
           */}
-        {loaded ? null : <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />}
+        {loaded || !soft ? null : <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />}
         <div className="lb-stack">
-          <img className="lb-thumb" key={`t-${idOf(shot)}`} aria-hidden="true"
+          {carry ? (
+            <img key={`c-${carry}`} aria-hidden="true" src={carry} alt="" draggable={false}
+              style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />
+          ) : null}
+          <img className="lb-thumb" key={`t-${id}`} aria-hidden="true"
             src={src(shot, THUMB)} alt="" draggable={false}
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} />
-          <img ref={imgRef} className={`lb-full${loaded ? ' is-on' : ''}`}
-            key={idOf(shot)}
-            src={src(shot, wide)} alt={alt} draggable={false}
-            style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-            onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} />
+            style={{
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+              visibility: soft ? undefined : 'hidden',
+            }} />
+          <img ref={fullRef} className={`lb-full${loaded ? ' is-on' : ''}`}
+            key={id}
+            src={full} alt={alt} draggable={false}
+            style={{
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+              transition: soft ? undefined : 'none',
+            }}
+            onLoad={() => setLoadedId(id)} onError={() => setLoadedId(id)} />
           {shot.raw && sharpFor === idOf(shot) ? (
             <img className={`lb-full${sharpOn ? ' is-on' : ''}`} key={`z-${idOf(shot)}`}
               src={sized(shot, ZOOM_WIDTH)} alt="" aria-hidden="true" draggable={false}
