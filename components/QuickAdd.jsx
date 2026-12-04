@@ -126,7 +126,7 @@ export default function QuickAdd({
             value={text}
             disabled={busy}
             aria-label={`Add something to ${label}`}
-            placeholder="Describe what you want to add…"
+            placeholder="Describe what to add or get ideas for…"
             onChange={(e) => { setText(e.target.value); setError(''); }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') { setText(''); e.currentTarget.blur(); }
@@ -139,7 +139,11 @@ export default function QuickAdd({
           onClick={() => onSuggest(text.trim())}>
           <Sparkles size={15} /> Suggest
         </button>
-        <button className="btn sm" type="button" onClick={() => { onManual(day, text.trim()); setText(''); }}>
+        {/* Reads the line the way Enter does; pasting the sentence into the
+            editor as a title was never what anyone meant. Empty, it is the
+            way in to a blank entry. */}
+        <button className="btn sm" type="button" disabled={busy}
+          onClick={() => (text.trim() ? submit() : onManual(day, ''))}>
           <Plus size={15} /> Add
         </button>
       </form>
