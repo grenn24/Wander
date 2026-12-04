@@ -126,10 +126,54 @@ export const loadMaps = createMapsLoader(KEY);
  * order, a dashed route per day, a separate layer for nearby results, and a
  * click anywhere to drop a new stop.
  */
-export default function GoogleMap({ showAppearance = true, allow3D = false, allowRoutes = false, ...props }) {
+/*
+ * Where a map was last looking, kept in this browser so a reload opens there
+ * rather than framing the whole trip again. `tag` is what the view was of (the
+ * trip map's day): a view of another day is not where this one left off.
+ */
+function readView(remember) {
+  if (!remember || remember.fresh || typeof window === 'undefined') return null;
+  try {
+    const v = JSON.parse(window.localStorage.getItem(remember.key) || 'null');
+    if (!v || v.tag !== remember.tag || !v.center) return null;
+    const { lat, lng } = v.center;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+    if (!Number.isFinite(v.zoom)) return null;
+    return {
+      center: { lat, lng }, zoom: v.zoom, heading: Number.isFinite(v.heading) ? v.heading : 0,
+      ...(Number.isFinite(v.range) ? { range: v.range } : {}),
+      ...(Number.isFinite(v.tilt) ? { tilt: v.tilt } : {}),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeView(remember, camera) {
+  if (!remember || !camera || !camera.center) return;
+  try {
+    window.localStorage.setItem(remember.key, JSON.stringify({ ...camera, tag: remember.tag }));
+  } catch (e) { /* private window or full storage: it just won't be remembered */ }
+}
+
+export default function GoogleMap({
+  showAppearance = true, allow3D = false, allowRoutes = false,
+  // { key, tag }: remember where this map was looking (see readView). Off unless asked.
+  rememberView = null,
+  ...props
+}) {
   const appScheme = useMapScheme();
   const [preferences, updatePreferences, preferencesReady] = useMapPreferences();
-  const camera = useRef(null);
+  // Read once, before either renderer mounts: both start from camera.current.
+  const [seed] = useState(() => readView(rememberView));
+  const camera = useRef(seed);
+  const remember = useRef(rememberView);
+  remember.current = rememberView;
+  // Both renderers note the camera just before they report a settled view.
+  const onViewport = (v) => {
+    props.onViewport?.(v);
+    writeView(remember.current, camera.current);
+  };
   const [notice, setNotice] = useState('');
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -165,9 +209,9 @@ export default function GoogleMap({ showAppearance = true, allow3D = false, allo
   }
   return (
     <>
-      {type === '3d' ? <PhotorealisticMap {...props} camera={camera} loadLibrary={load3D}
+      {type === '3d' ? <PhotorealisticMap {...props} onViewport={onViewport} camera={camera} loadLibrary={load3D}
         onFallback={fallback} />
-        : <GoogleMapCanvas {...props} key={`${scheme}:${attempt}`} scheme={scheme}
+        : <GoogleMapCanvas {...props} onViewport={onViewport} key={`${scheme}:${attempt}`} scheme={scheme}
           mapType={type} camera={camera} onError={failed} onReady={loaded} />}
       {type !== '3d' && loadError ? <div className={loadStyles.status}>
         <div className={loadStyles.card} role="alert">
@@ -362,9 +406,12 @@ function GoogleMapCanvas({
     loadMaps().then((L) => {
       if (dead || !elRef.current || mapRef.current) return;
       libs.current = L;
+      // Built where it was last looking, if anywhere: a zoom set later is rounded to a whole one.
+      const was = initialCamera.current;
       mapRef.current = new L.Map(elRef.current, {
-        center: { lat: 35.68, lng: 139.76 },
-        zoom: 4,
+        center: was ? was.center : { lat: 35.68, lng: 139.76 },
+        zoom: was ? was.zoom : 4,
+        isFractionalZoomEnabled: true,
         mapId: MAP_ID,
         colorScheme: scheme,
         mapTypeId: mapType,
@@ -427,7 +474,8 @@ function GoogleMapCanvas({
         soon(untangle);
         const current = mapRef.current;
         const center = current.getCenter();
-        if (center) camera.current = {
+        // Not while a fit is still owed: that is the map's placeholder view, not one anyone chose.
+        if (center && !owedFit.current) camera.current = {
           center: { lat: center.lat(), lng: center.lng() },
           zoom: current.getZoom(), heading: current.getHeading() || 0,
         };

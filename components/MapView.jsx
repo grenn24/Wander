@@ -1087,6 +1087,8 @@ export default function MapView({
       <div className="mapcanvas">
         {mapsReady ? (
           <GoogleMap
+            /* A reload opens where you left off on that day; a link to a stop opens on the stop. */
+            rememberView={{ key: `wander:map-view:${trip.id}`, tag: String(day), fresh: !!wantFocus }}
             allow3D
             showAppearance={streetState !== 'open'}
             stops={mapStops}
