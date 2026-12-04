@@ -1,5 +1,6 @@
 'use client';
 import { Heart } from 'lucide-react';
+import { useApp } from '@/components/AppProvider';
 import s from './FavouriteButton.module.css';
 
 /**
@@ -10,13 +11,23 @@ import s from './FavouriteButton.module.css';
  * button with its words, for a panel with room for them.
  */
 export default function FavouriteButton({ on, name, onToggle, busy = false, compact = false }) {
+  const { askConfirm } = useApp();
   const label = on ? `Remove ${name} from favourites` : `Add ${name} to favourites`;
   return (
     <button type="button" aria-pressed={on} disabled={busy}
       className={compact ? s.compact : `btn ${s.full}`}
       aria-label={compact ? label : undefined}
       data-tip={compact ? (on ? 'Favourited' : 'Favourite') : undefined}
-      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggle(!on); }}>
+      onClick={async (e) => {
+        e.preventDefault(); e.stopPropagation();
+        // Adding is one click; taking it away asks first, as every removal does.
+        if (on && !(await askConfirm({
+          title: 'Remove favourite?',
+          confirmLabel: 'Remove favourite',
+          body: `Remove “${name}” from your favourites?`,
+        }))) return;
+        onToggle(!on);
+      }}>
       <Heart size={compact ? 16 : 15} aria-hidden="true" className={s.heart} />
       {compact ? null : on ? 'Favourited' : 'Favourite'}
     </button>

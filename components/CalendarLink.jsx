@@ -23,7 +23,7 @@ import {
  * guess what the other has done.
  */
 export default function CalendarLink({ mode = 'account', trip = null, synced = false }) {
-  const { supabase, connectCalendar, calendar, pushToast, fail } = useApp();
+  const { supabase, connectCalendar, calendar, pushToast, fail, askConfirm } = useApp();
   const [state, setState] = useState(null); // null while unknown
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -63,6 +63,12 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   }
 
   async function disconnect() {
+    // Revoked at Google, so getting it back means going through Google again.
+    if (!(await askConfirm({
+      title: 'Disconnect Google Calendar?',
+      confirmLabel: 'Disconnect',
+      body: 'Wander loses access to your calendar. Events already added stay there.',
+    }))) return;
     setErr(''); setBusy('drop');
     try {
       await dropCalendar(supabase);
