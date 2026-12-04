@@ -196,11 +196,29 @@ export function createCluster({ count, colours = [], name = '', size = 34, lift 
     holder.dataset.tip = name;
     holder.setAttribute('aria-label', name);
   }
-  const paint = (hover) => {
-    holder.style.transform = `${lift ? `translateY(${size / 2}px) ` : ''}scale(${hover ? 1.12 : 1})`;
+  /*
+   * Under the pointer it grows a little. Named from outside (`set({ hover })`:
+   * one of its stops pointed at in the list beside the map) it lifts as far
+   * as a stop's pin does, with the same ring, since it stands for that stop.
+   */
+  const plain = '0 0 0 1.5px rgba(255,255,255,.9), 0 1px 4px rgba(0,0,0,.4)';
+  const glow = `rgba(${rgbOf(days[0]).join(', ')}, 0.45)`;
+  let pointed = false;
+  let named = false;
+  const paint = () => {
+    const k = named ? 1.4 : pointed ? 1.12 : 1;
+    holder.style.transform = `${lift ? `translateY(${size / 2}px) ` : ''}scale(${k})`;
+    face.style.boxShadow = named ? `0 0 0 1.5px rgba(255,255,255,.9), 0 0 0 6px ${glow}, 0 1px 4px rgba(0,0,0,.4)` : plain;
   };
-  paint(false);
-  holder.addEventListener('pointerenter', () => paint(true));
-  holder.addEventListener('pointerleave', () => paint(false));
-  return { el: holder };
+  paint();
+  holder.addEventListener('pointerenter', () => { pointed = true; paint(); });
+  holder.addEventListener('pointerleave', () => { pointed = false; paint(); });
+  return {
+    el: holder,
+    set({ hover } = {}) {
+      if (named === !!hover) return;
+      named = !!hover;
+      paint();
+    },
+  };
 }

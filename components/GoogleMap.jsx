@@ -288,10 +288,12 @@ function GoogleMapCanvas({
   /*
    * For a map with its results listed beside it (the trip Map tab):
    *   hoverPlace  the place whose card is under the pointer, lifted on the map
+   *   hoverStop   the same for a stop: its row in the list under the pointer
    *   placeNames  names written beside the first few places, apart enough to
    *               be read, so results can be told apart without pointing at each
    */
   hoverPlace = null,
+  hoverStop = null,
   placeNames = false,
   onPoiClick,
   streetView = null,
@@ -352,7 +354,7 @@ function GoogleMapCanvas({
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop,
-    cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel,
+    cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
   };
 
   useEffect(() => {
@@ -564,6 +566,24 @@ function GoogleMapCanvas({
       m.zIndex = on ? 900 : null;
     });
   }, [ready, hoverPlace, places]);
+
+  // A stop's row pointed at: its pin lifts as it does under the pointer, over its neighbours.
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    stopMarks.current.forEach((m) => {
+      const on = m.__id === hoverStop;
+      if (!on && !m.__hover) return;
+      m.__hover = on;
+      if (m.__pin) m.__pin.set({ hover: on });
+      m.zIndex = on ? 1000 : latest.current.focused === m.__id ? 500 : null;
+    });
+    // Gathered into a cluster at this zoom: the cluster stands in for it.
+    clusterMarks.current.forEach((c) => {
+      const on = !!hoverStop && c.__ids.includes(hoverStop);
+      c.__face.set({ hover: on });
+      c.zIndex = on ? 1000 : 400;
+    });
+  }, [ready, hoverStop, stops]);
 
   // Picking a suggestion from the list beside the map is the way through a
   // cluster of them: twenty restaurants on one street are indistinguishable as
@@ -1238,9 +1258,13 @@ function GoogleMapCanvas({
         name: `Stops ${listed}. Zoom in`,
         lift: true,
       });
+      const named = marks.some((m) => m.__id === latest.current.hoverStop);
+      if (named) face.set({ hover: true });
       const cluster = new L.AdvancedMarkerElement({
-        map, position: { lat: g.lat, lng: g.lng }, content: face.el, zIndex: 400, gmpClickable: true,
+        map, position: { lat: g.lat, lng: g.lng }, content: face.el, zIndex: named ? 1000 : 400, gmpClickable: true,
       });
+      cluster.__ids = marks.map((m) => m.__id);
+      cluster.__face = face;
       cluster.addListener('click', () => {
         const box = new L.LatLngBounds();
         marks.forEach((m) => box.extend(m.__at));

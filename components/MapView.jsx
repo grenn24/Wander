@@ -1005,6 +1005,7 @@ export default function MapView({
 
   // A card under the pointer, picked out on the map.
   const [hovered, setHovered] = useState(null);
+  const [hoveredStop, setHoveredStop] = useState(null);
   const kindLabel = (NEARBY_KINDS.find((k) => k.id === kind) || {}).label || '';
   const findsTitle = hits !== null
     ? `${finds.length || 'No'} result${finds.length === 1 ? '' : 's'} for “${query.trim()}”`
@@ -1131,6 +1132,8 @@ export default function MapView({
             pathStyle={route && route.way === 'WALK' ? 'walk' : null}
             here={shown && placeMode === 'route' && route ? route.here : null}
             hoverPlace={hovered}
+            /* Only while the list is there: a row that goes away under the pointer says nothing on leaving. */
+            hoverStop={shown || trainHop ? null : hoveredStop}
             placeNames
             pathFrame={shown && placeMode === 'route' && route
               ? [route.from, { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
@@ -1475,6 +1478,8 @@ export default function MapView({
                               data-tip={picking ? (picked.has(a.id) ? 'Unpick' : 'Pick') : focused === a.id ? 'Open' : 'Show on map'}
                               role="button" tabIndex={0}
                               onClick={() => (picking ? togglePick(a) : focus(a))}
+                              onMouseEnter={() => setHoveredStop(a.id)}
+                              onMouseLeave={() => setHoveredStop(null)}
                               onKeyDown={(e) => {
                                 if (e.target !== e.currentTarget) return;
                                 if (e.key === 'Enter' || e.key === ' ') {
