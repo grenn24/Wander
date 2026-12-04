@@ -22,6 +22,7 @@
 
 .detail { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px 51px; }
 .detail :global(.cmd-ops) { max-height: none; }
+.section { min-width: 0; }
 .wait { display: flex; flex-direction: column; gap: 8px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .name { flex: 1 1 180px; min-width: 0; }

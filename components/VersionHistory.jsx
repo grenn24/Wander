@@ -2,41 +2,55 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  CalendarDays, CalendarRange, ChevronDown, History, Pencil, Plus, RotateCcw, Tag, Trash2, X,
+  Bookmark, CalendarDays, CalendarRange, ChevronDown, History, Pencil, Plus, RotateCcw, Square,
+  SquareCheck, StickyNote, Tag, Trash2, X,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import { Skel } from '@/components/Waiting';
+import { TAB_ICONS } from '@/lib/icons';
 import { colorFor, initials } from '@/lib/util';
 import {
-  VERSION_LIST_COLUMNS, groupVersions, restoreEffect, restoredTouches, versionAuthor,
-  versionChanges, versionHeadline, versionTime, versionsMissing,
+  VERSION_LIST_COLUMNS, groupChanges, groupVersions, restoreEffect, restoredTouches, tripChanges,
+  versionAuthor, versionCounts, versionHeadline, versionTime, versionsMissing,
 } from '@/lib/itineraryVersions';
 import s from './VersionHistory.module.css';
 
-const ICONS = { added: Plus, removed: Trash2, moved: CalendarDays, edited: Pencil, dates: CalendarRange };
+const ICONS = {
+  added: Plus, removed: Trash2, moved: CalendarDays, edited: Pencil, dates: CalendarRange,
+  packed: SquareCheck, unpacked: Square,
+};
+
+const SECTION_ICONS = {
+  trip: TAB_ICONS.settings,
+  activities: TAB_ICONS.itinerary,
+  packing: TAB_ICONS.packing,
+  bookmarks: Bookmark,
+  desk: StickyNote,
+};
 
 /*
- * The itinerary's earlier versions, newest first, under their days.
+ * The trip's earlier versions, newest first, under their days.
  *
  * Each row is who changed it, when, and what in a few words; opening one
- * lists its changes the way the command bar lists a proposal, with Restore
- * and a name to keep it by. The versions are cut by the database as people
- * edit (lib/itineraryVersions.js), so nothing here saves one: restoring is
- * the only write, besides a name.
+ * lists its changes the way the command bar lists a proposal (under the part
+ * of the trip they are in: its details, the itinerary, packing, bookmarks,
+ * the desk), with Restore and a name to keep it by. The versions are cut by
+ * the database as people edit (lib/itineraryVersions.js), so nothing here
+ * saves one: restoring is the only write, besides a name.
  */
 export default function VersionHistory({ onClose, leaving = false }) {
   const { supabase, user, pushToast, fail, askConfirm } = useApp();
-  const { tripId, trip, activities, reload } = useTrip();
+  const { tripId, trip, activities, packing, bookmarks, bookmarkCategories, reload } = useTrip();
   const router = useRouter();
   const dialog = useRef(null);
 
   const [versions, setVersions] = useState(null);
   const [error, setError] = useState('');
   const [openId, setOpenId] = useState(null);
-  // Each version's stops, by id and the time it was last written.
+  // Each version's snapshot of the trip, by id and the time it was last written.
   const [snaps, setSnaps] = useState({});
   const [naming, setNaming] = useState(null);
   const [nameDraft, setNameDraft] = useState('');
@@ -69,12 +83,13 @@ export default function VersionHistory({ onClose, leaving = false }) {
   useEffect(() => { load(); }, [load]);
 
   // Edits made while it is open (here or by someone else) are history too.
+  // The desk is not in the trip's own state, so its edits show on reopening.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return undefined; }
     const t = setTimeout(load, 700);
     return () => clearTimeout(t);
-  }, [activities, trip && trip.start_date, trip && trip.end_date, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activities, trip, packing, bookmarks, bookmarkCategories, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byId = useMemo(() => new Map((versions || []).map((v) => [String(v.id), v])), [versions]);
   const key = (v) => `${v.id}@${v.updated_at}`;
@@ -82,17 +97,23 @@ export default function VersionHistory({ onClose, leaving = false }) {
     const i = (versions || []).findIndex((x) => x.id === v.id);
     return i >= 0 ? versions[i + 1] || null : null;
   };
+  const latest = versions && versions[0] ? versions[0] : null;
 
-  /* The stops of a version and of the one before it, fetched when it is opened. */
+  /*
+   * Fetched when a version is opened: its snapshot, the one before it (to
+   * say what it changed) and the latest (the trip as it is now, to say what
+   * restoring it would do). Whole rows, so a database that has not recorded
+   * the whole trip yet still answers.
+   */
   useEffect(() => {
     const v = openId && byId.get(String(openId));
     if (!v || !supabase) return;
-    const want = [v, before(v)].filter(Boolean).filter((x) => !snaps[key(x)]);
+    const want = [v, before(v), latest].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i && !snaps[key(x)]);
     if (!want.length) return;
     let alive = true;
     (async () => {
       const { data, error: e } = await supabase.from('itinerary_versions')
-        .select('id, updated_at, activities, start_date, end_date').in('id', want.map((x) => x.id));
+        .select('*').in('id', want.map((x) => x.id));
       if (!alive) return;
       if (e) { setSnaps((m) => ({ ...m, [key(v)]: { failed: true } })); return; }
       setSnaps((m) => {
@@ -106,12 +127,9 @@ export default function VersionHistory({ onClose, leaving = false }) {
 
   async function restore(v) {
     const snap = snaps[key(v)];
-    if (!snap || snap.failed || busy) return;
-    const dates = {
-      beforeDates: { start: trip.start_date, end: trip.end_date },
-      afterDates: { start: snap.start_date, end: snap.end_date },
-    };
-    const effect = restoreEffect(activities, snap.activities, dates);
+    const now = latest ? snaps[key(latest)] : null;
+    if (!snap || snap.failed || !now || now.failed || busy) return;
+    const effect = restoreEffect(now, snap);
     const yes = await askConfirm({
       title: 'Restore this version?',
       body: `${effect.text} The current version stays in history.`,
@@ -119,7 +137,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
       tone: 'primary',
     });
     if (!yes) return;
-    const touched = restoredTouches(activities, snap.activities, dates);
+    const touched = restoredTouches(now, snap);
     setBusy(v.id);
     const { data, error: e } = await supabase.rpc('restore_itinerary_version', { p_version: v.id });
     setBusy('');
@@ -136,6 +154,8 @@ export default function VersionHistory({ onClose, leaving = false }) {
         },
       } : undefined,
     });
+    // Show the stops that came back; a restore that left them alone stays put.
+    if (!effect.stops) return;
     const q = new URLSearchParams();
     if (touched.ids.length) q.set('changed', touched.ids.join(','));
     if (touched.day) q.set('day', touched.day);
@@ -156,6 +176,9 @@ export default function VersionHistory({ onClose, leaving = false }) {
     if (e) { fail(e); load(); }
   }
 
+  // Restoring compares the version with the trip as it is now: both loaded.
+  const ready = (v) => [v, latest].every((x) => x && snaps[key(x)] && !snaps[key(x)].failed);
+
   const now = new Date();
   const groups = groupVersions(versions || [], now);
   const latestId = versions && versions[0] ? versions[0].id : null;
@@ -173,29 +196,32 @@ export default function VersionHistory({ onClose, leaving = false }) {
         </div>
       );
     }
-    if (!prev) {
-      const n = (snap.activities || []).length;
-      return <p className="small muted">{n} {n === 1 ? 'stop' : 'stops'}</p>;
-    }
-    const lines = versionChanges(prevSnap.activities, snap.activities, {
-      beforeDates: { start: prevSnap.start_date, end: prevSnap.end_date },
-      afterDates: { start: snap.start_date, end: snap.end_date },
+    if (!prev) return <p className="small muted">{versionCounts(snap)}</p>;
+    const sections = groupChanges(tripChanges(prevSnap, snap));
+    if (!sections.length) return <p className="small muted">No visible changes</p>;
+    // Headed by the part of the trip, once there is more than one.
+    return sections.map((g) => {
+      const Head = SECTION_ICONS[g.key] || Pencil;
+      return (
+        <div key={g.key} className={s.section}>
+          {sections.length > 1 ? (
+            <p className="small muted cmd-summary"><Head size={13} aria-hidden="true" /> {g.label}</p>
+          ) : null}
+          <ul className="cmd-ops">
+            {g.lines.map((l, i) => {
+              const Icon = ICONS[l.kind] || Pencil;
+              return (
+                <li key={`${l.kind}-${l.id || i}`} className={l.kind === 'removed' ? 'is-destructive' : ''}>
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{l.text}</span>
+                  {l.chip ? <span className="cmd-day">{l.chip}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      );
     });
-    if (!lines.length) return <p className="small muted">No visible changes</p>;
-    return (
-      <ul className="cmd-ops">
-        {lines.map((l, i) => {
-          const Icon = ICONS[l.kind] || Pencil;
-          return (
-            <li key={`${l.kind}-${l.id || i}`} className={l.kind === 'removed' ? 'is-destructive' : ''}>
-              <Icon size={14} aria-hidden="true" />
-              <span>{l.text}</span>
-              {l.chip ? <span className="cmd-day">{l.chip}</span> : null}
-            </li>
-          );
-        })}
-      </ul>
-    );
   }
 
   return (
@@ -230,7 +256,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
                       const author = versionAuthor(v, user && user.id);
                       const headline = versionHeadline(v, byId, now);
                       const stamp = versionTime(v.updated_at || v.created_at, now, { withDay: false });
-                      const system = v.kind === 'start' || !v.author_id;
+                      const system = !author || !v.author_id;
                       return (
                         <li key={v.id} className={`person ${s.item}`}>
                           <button type="button" className={s.row} aria-expanded={open}
@@ -271,7 +297,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
                                 <div className={s.actions}>
                                   {!current ? (
                                     <button type="button" className="btn sm primary" onClick={() => restore(v)}
-                                      aria-busy={busy === v.id || undefined}>
+                                      disabled={!ready(v)} aria-busy={busy === v.id || undefined}>
                                       <RotateCcw size={15} /> {busy === v.id ? 'Restoring…' : 'Restore this version'}
                                     </button>
                                   ) : null}
