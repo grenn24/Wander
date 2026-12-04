@@ -188,6 +188,36 @@ export function CategoryManager({
 }
 
 /**
+ * "New category" beside the title of the map's list of bookmarks: the
+ * category form in a popover, and the new heading in the list once it is kept.
+ */
+export function NewCategoryButton({ onAdd, className = 'btn sm' }) {
+  const [anchor, setAnchor] = useState(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button ref={setAnchor} type="button" className={className}
+        aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Plus size={13} aria-hidden="true" /> New category
+      </button>
+      <Popover anchorEl={anchor} open={open} align="end" width={288} onClose={() => setOpen(false)}>
+        <div className="date-panel" role="dialog" aria-label="New category">
+          <div className={s.viewHead}>
+            <span className={s.viewName}>New category</span>
+          </div>
+          <CategoryForm submitLabel="Add" autoFocus onCancel={() => setOpen(false)}
+            onSubmit={async (draft) => {
+              const made = await onAdd(draft);
+              if (made) setOpen(false);
+              return !!made;
+            }} />
+        </div>
+      </Popover>
+    </>
+  );
+}
+
+/**
  * A pencil beside a category's name (the map's list of bookmarks): its name
  * and emoji changed in place, or the category deleted.
  */

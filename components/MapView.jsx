@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
-  Footprints, Car, Bookmark,
+  Footprints, Car, Bookmark, Trash2,
 } from 'lucide-react';
 import {
   fmtDay, fmtDayTiny, fmtTime, fmtDuration, money, shortPlace, sortActs, zonedNow, clockMinutes,
@@ -38,10 +38,10 @@ import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
 import useSheetDrag from '@/components/useSheetDrag';
 import { useTrip } from '@/components/TripProvider';
-import BookmarkButton, { EditCategoryButton } from '@/components/BookmarkButton';
+import BookmarkButton, { EditCategoryButton, NewCategoryButton } from '@/components/BookmarkButton';
 import MapFilter from '@/components/MapFilter';
 import {
-  showsStop, showsBookmark, readFilter, writeFilter,
+  showsStop, showsBookmark, readFilter, writeFilter, bmKey,
 } from '@/lib/mapFilter';
 import m from './MapView.module.css';
 
@@ -566,13 +566,16 @@ export default function MapView({
    * order, then those in none. Only what the filter shows.
    */
   const bookmarkGroups = useMemo(() => {
+    const marksShown = !hidden.includes('bookmarks');
     const groups = bookmarkCategories
       .map((c) => ({ key: c.id, category: c, items: shownBookmarks.filter((b) => b.category_id === c.id) }))
-      .filter((g) => g.items.length);
+      // An empty category keeps its heading, so one just made is there to see,
+      // unless the filter is hiding it.
+      .filter((g) => g.items.length || (marksShown && !hidden.includes(bmKey(g.category.id))));
     const loose = shownBookmarks.filter((b) => !b.category_id || !categoryById.has(b.category_id));
     if (loose.length) groups.push({ key: 'none', category: null, items: loose });
     return groups;
-  }, [bookmarkCategories, shownBookmarks, categoryById]);
+  }, [bookmarkCategories, shownBookmarks, categoryById, hidden]);
 
   /* ------------------------------------------------- resolve locations --- */
   const resolving = useRef(false);
@@ -1551,15 +1554,18 @@ export default function MapView({
             <div className={m.marks}>
               <div className="mappanel-title">
                 <h3 className="mapside-h">Bookmarks</h3>
-                <span className="tiny dim">
-                  {shownBookmarks.length < bookmarks.length
-                    ? `${shownBookmarks.length} of ${bookmarks.length} shown`
-                    : `${bookmarks.length} place${bookmarks.length === 1 ? '' : 's'}`}
+                <span className={m.titleEnd}>
+                  <span className="tiny dim">
+                    {shownBookmarks.length < bookmarks.length
+                      ? `${shownBookmarks.length} of ${bookmarks.length} shown`
+                      : `${bookmarks.length} place${bookmarks.length === 1 ? '' : 's'}`}
+                  </span>
+                  <NewCategoryButton onAdd={addBookmarkCategory} className={`btn sm ${m.pickToggle}`} />
                 </span>
               </div>
-              {!bookmarks.length ? (
-                <p className={m.pickHint}>Open a place on the map and press Bookmark to keep it here, with or without a category.</p>
-              ) : !shownBookmarks.length ? (
+              {!bookmarks.length && !bookmarkGroups.length ? (
+                <p className={m.pickHint}>Open a place on the map and press Bookmark.</p>
+              ) : !bookmarkGroups.length ? (
                 <p className={m.pickHint}>
                   The filter is hiding them.{' '}
                   <button type="button" className="linkbtn" onClick={() => setHidden([])}>Show everything</button>
@@ -1585,6 +1591,7 @@ export default function MapView({
                             ) : <span className={m.markEditSpace} aria-hidden="true" />}
                           </div>
                         ) : null}
+                        {!g.items.length ? <p className={m.markEmpty}>No places yet</p> : (
                         <ul className={m.stops}>
                           {g.items.map((b) => {
                             const pin = pinOfBookmark(b);
@@ -1617,16 +1624,26 @@ export default function MapView({
                                     onClick={(e) => { e.stopPropagation(); exploreNear({ lat: b.lat, lng: b.lng, name: b.name }); }}>
                                     <Compass size={14} />
                                   </button>
+                                  {/* Gone at once, with Undo in the toast that says so. */}
+                                  <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
+                                    data-tip="Remove bookmark" aria-label={`Remove the bookmark for ${b.name}`}
+                                    onClick={(e) => { e.stopPropagation(); setHovered(null); removeBookmark(b.id); }}>
+                                    <Trash2 size={14} />
+                                  </button>
                                 </div>
                               </li>
                             );
                           })}
                         </ul>
+                        )}
                       </section>
                     );
                   })}
                 </div>
               )}
+              {!bookmarks.length && bookmarkGroups.length ? (
+                <p className={m.pickHint}>Open a place on the map and press Bookmark.</p>
+              ) : null}
             </div>
           ) : null}
         </div>

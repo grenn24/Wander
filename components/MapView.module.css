@@ -360,6 +360,8 @@
 .markHead > .markEdit.markEdit:hover { background: var(--surface-2); color: var(--text-1); }
 /* Where there is nothing to change (No category): the pencil's room, so the counts line up. */
 .markEditSpace { flex: none; width: 30px; }
+/* A category with nothing in it yet, under its name. */
+.markEmpty { margin: 0; padding: 2px 8px 4px 36px; color: var(--text-3); font-size: var(--fs-xs); }
 /* A bookmark's pin, in the list: the map's white circle with its emoji. */
 .saved {
   flex: none; display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box;
