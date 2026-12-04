@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Plus, Sparkles, Loader2 } from 'lucide-react';
 import Select from '@/components/Select';
 import TravelArt from '@/components/TravelArt';
+import { useApp } from '@/components/AppProvider';
 import { cap } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 
@@ -12,6 +13,7 @@ export default function Packing({
   items, onAdd, onUpdate, onDelete, trip, days, activities, onAddMany,
   focusAdd, onFocused,
 }) {
+  const { askConfirm } = useApp();
   const addRef = useRef(null);
 
   // Arrived here to add something, so the cursor is already in the box.
@@ -178,7 +180,14 @@ export default function Packing({
                   {i.qty > 1 ? <span className="tag mono">×{i.qty}</span> : null}
                   <button className="btn ghost sm icon-btn"
                     data-tip="Remove" aria-label={`Remove ${i.label}`}
-                    onClick={() => onDelete(i.id)}><X size={15} /></button>
+                    onClick={async () => {
+                      const yes = await askConfirm({
+                        title: 'Remove item?',
+                        confirmLabel: 'Remove item',
+                        body: `Remove “${i.label}” from the packing list?`,
+                      });
+                      if (yes) onDelete(i.id);
+                    }}><X size={15} /></button>
                 </div>
               ))}
             </div>

@@ -38,7 +38,8 @@ import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
 import useSheetDrag from '@/components/useSheetDrag';
 import { useTrip } from '@/components/TripProvider';
-import BookmarkButton, { EditCategoryButton, NewCategoryButton } from '@/components/BookmarkButton';
+import BookmarkButton, { EditCategoryButton, NewCategoryButton, removeBookmarkQuestion } from '@/components/BookmarkButton';
+import { useApp } from '@/components/AppProvider';
 import MapFilter from '@/components/MapFilter';
 import {
   showsStop, showsBookmark, readFilter, writeFilter, bmKey,
@@ -1007,6 +1008,7 @@ export default function MapView({
   }, [placeOpen]);
 
   // A card under the pointer, picked out on the map.
+  const { askConfirm } = useApp();
   const [hovered, setHovered] = useState(null);
   const [hoveredStop, setHoveredStop] = useState(null);
   const kindLabel = (NEARBY_KINDS.find((k) => k.id === kind) || {}).label || '';
@@ -1629,7 +1631,11 @@ export default function MapView({
                                   {/* Gone at once, with Undo in the toast that says so. */}
                                   <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
                                     data-tip="Remove bookmark" aria-label={`Remove the bookmark for ${b.name}`}
-                                    onClick={(e) => { e.stopPropagation(); setHovered(null); removeBookmark(b.id); }}>
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      setHovered(null);
+                                      if (await askConfirm(removeBookmarkQuestion(b.name))) removeBookmark(b.id);
+                                    }}>
                                     <Trash2 size={14} />
                                   </button>
                                 </div>

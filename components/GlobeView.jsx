@@ -87,7 +87,7 @@ const photoURL = (ref, w) => `/api/places/photo?ref=${encodeURIComponent(ref)}&w
  * into planning the next one.
  */
 export default function GlobeView() {
-  const { supabase, user, sessionRevision, fail, pushToast } = useApp();
+  const { supabase, user, sessionRevision, fail, pushToast, askConfirm } = useApp();
   const router = useRouter();
   const [trips, setTrips] = useState([]);
   const [acts, setActs] = useState([]);
@@ -1038,7 +1038,14 @@ export default function GlobeView() {
                       </Link>
                     )}
                     <button type="button" className="btn ghost" disabled={busy} data-tip="Remove"
-                      aria-label={`Remove ${row.name}`} onClick={() => unsave(row)}>
+                      aria-label={`Remove ${row.name}`} onClick={async () => {
+                        const yes = await askConfirm({
+                          title: 'Remove place?',
+                          confirmLabel: 'Remove place',
+                          body: `Remove “${row.name}” from your globe?`,
+                        });
+                        if (yes) unsave(row);
+                      }}>
                       <Trash2 size={15} />
                     </button>
                   </div>

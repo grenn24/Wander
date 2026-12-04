@@ -67,7 +67,7 @@ export default function PlanningDesk(props) {
 }
 
 function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
-  const { supabase, pushToast } = useApp();
+  const { supabase, pushToast, askConfirm } = useApp();
   const remote = useMemo(() => sharedDesk(supabase, tripId), [supabase, tripId]);
   // The desk as last seen, until the shared copy arrives; read-only till then.
   const [items, setItems] = useState(() => seenDesk(tripId) || []);
@@ -362,7 +362,11 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
               y: Math.max(0, item.y + (event.key === 'ArrowUp' ? -10 : event.key === 'ArrowDown' ? 10 : 0)) });
           }}><Grip size={15} /></button>
         <span>{item.day && days.includes(item.day) ? `Day ${days.indexOf(item.day) + 1}` : 'Trip idea'}</span>
-        <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={() => remove(item)}><Trash2 size={13} /></button>
+        <button type="button" aria-label="Delete item" onPointerDown={event => event.stopPropagation()} onClick={async () => {
+          const what = item.kind === 'photo' ? 'photo' : 'note';
+          const yes = await askConfirm({ title: `Delete ${what}?`, confirmLabel: `Delete ${what}`, body: `Delete this ${what} from the desk?` });
+          if (yes) remove(item);
+        }}><Trash2 size={13} /></button>
       </div>
       {waiting ? <div className={`${styles.picture} ${styles.loading}`} aria-label="Loading picture" /> : null}
       {shown ? <div className={styles.picture} role="button" tabIndex={0} aria-label="Open picture" data-tip="Open picture"

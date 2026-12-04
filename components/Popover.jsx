@@ -111,9 +111,18 @@ export default function Popover({
   useEffect(() => {
     if (!open) return undefined;
 
+    /*
+     * A dialog opened over this layer (Delete? asked from inside it) sits
+     * above it: a click there is not a click outside, and Escape is the
+     * dialog's. One this popover was opened from inside of is below it.
+     */
+    const over = (modal) => !!modal && !(anchorEl && modal.contains(anchorEl))
+      && !(ref.current && ref.current.contains(modal));
+
     const inside = (target) => {
       const el = ref.current;
       if (el && el.contains(target)) return true;
+      if (target instanceof Element && over(target.closest('[aria-modal="true"], .backdrop'))) return true;
       // The trigger handles its own toggle; closing here would fight it.
       if (anchorEl && anchorEl.contains(target)) return true;
       const mine = stack.findIndex((s) => s.node() === el);
@@ -129,6 +138,7 @@ export default function Popover({
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (!stack.length || stack[stack.length - 1].node() !== ref.current) return;
+      if ([...document.querySelectorAll('[aria-modal="true"]')].some(over)) return;
       // A form inside that has a step back of its own (data-own-escape) takes
       // Escape for that, and the layer stays.
       const own = e.target instanceof Element && e.target.closest('[data-own-escape]');

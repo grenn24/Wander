@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, Check, Plus, SquarePen, Tags, Trash2 } from 'lucide-react';
 import Popover from '@/components/Popover';
+import { useApp } from '@/components/AppProvider';
 import { EMOJI_CHOICES, oneEmoji } from '@/lib/mapFilter';
 import s from './BookmarkButton.module.css';
 
@@ -21,10 +22,23 @@ import s from './BookmarkButton.module.css';
  *   onUpdateCategory  (id, { name, emoji }) => Promise<boolean>
  *   onRemoveCategory  (id) => delete it (its bookmarks stay, without one)
  */
+/* What Delete asks first (AppProvider askConfirm). */
+export const removeBookmarkQuestion = (name) => ({
+  title: 'Remove bookmark?',
+  confirmLabel: 'Remove bookmark',
+  body: `Remove “${name}” from this trip’s bookmarks?`,
+});
+const deleteCategoryQuestion = (c) => ({
+  title: 'Delete category?',
+  confirmLabel: 'Delete category',
+  body: `Delete “${[c.emoji, c.name].filter(Boolean).join(' ')}”? Its bookmarks stay, without a category.`,
+});
+
 export default function BookmarkButton({
   bookmark, categories, onSave, onRemove, onAddCategory, onUpdateCategory, onRemoveCategory,
   className = 'btn sm', disabled = false,
 }) {
+  const { askConfirm } = useApp();
   const [anchor, setAnchor] = useState(null);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('menu'); // menu | new | edit
@@ -101,7 +115,10 @@ export default function BookmarkButton({
             </button>
           ) : null}
           {saved ? (
-            <button type="button" role="menuitem" className="danger" onClick={() => { close(); onRemove(); }}>
+            <button type="button" role="menuitem" className="danger" onClick={async () => {
+              close();
+              if (await askConfirm(removeBookmarkQuestion(bookmark.name))) onRemove();
+            }}>
               <span className={s.mark} aria-hidden="true"><Trash2 size={14} /></span>
               Remove bookmark
             </button>
@@ -124,6 +141,7 @@ export default function BookmarkButton({
 export function CategoryManager({
   categories, counts = null, onAdd, onUpdate, onRemove, onBack = null, backLabel = 'Back',
 }) {
+  const { askConfirm } = useApp();
   const [editing, setEditing] = useState(null); // a category's id, or 'new'
   return (
     <div className={`date-panel ${s.manage}`} role="dialog" aria-label="Bookmark categories">
@@ -156,7 +174,10 @@ export function CategoryManager({
                     <SquarePen size={14} />
                   </button>
                   <button type="button" className="btn ghost sm icon-btn" data-tip="Delete"
-                    aria-label={`Delete ${c.name}`} onClick={() => { setEditing(null); onRemove(c.id); }}>
+                    aria-label={`Delete ${c.name}`} onClick={async () => {
+                      setEditing(null);
+                      if (await askConfirm(deleteCategoryQuestion(c))) onRemove(c.id);
+                    }}>
                     <Trash2 size={14} />
                   </button>
                 </div>
@@ -222,6 +243,7 @@ export function NewCategoryButton({ onAdd, className = 'btn sm' }) {
  * and emoji changed in place, or the category deleted.
  */
 export function EditCategoryButton({ category, onUpdate, onRemove, className = 'btn ghost sm icon-btn' }) {
+  const { askConfirm } = useApp();
   const [anchor, setAnchor] = useState(null);
   const [open, setOpen] = useState(false);
   return (
@@ -243,7 +265,11 @@ export function EditCategoryButton({ category, onUpdate, onRemove, className = '
               return ok;
             }}
             aside={onRemove ? (
-              <button type="button" className="btn sm danger" onClick={() => { setOpen(false); onRemove(category.id); }}>
+              <button type="button" className="btn sm danger" onClick={async () => {
+                if (!(await askConfirm(deleteCategoryQuestion(category)))) return;
+                setOpen(false);
+                onRemove(category.id);
+              }}>
                 <Trash2 size={14} aria-hidden="true" /> Delete
               </button>
             ) : null} />

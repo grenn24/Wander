@@ -7,6 +7,8 @@ import { useRouter } from 'next/navigation';
 import { getClient, readConfig, missingEnv, configWarning } from '@/lib/supabase';
 import { humanError } from '@/lib/util';
 import Toasts from '@/components/Toasts';
+import ConfirmModal from '@/components/ConfirmModal';
+import useKept from '@/components/useKept';
 import ConfigError from '@/components/ConfigError';
 import { keepCalendar } from '@/lib/gcal';
 import { clearDownloads, setDownloadOwner } from '@/public/offline-store';
@@ -100,6 +102,34 @@ export default function AppProvider({ children }) {
   const fail = useCallback((err) => {
     pushToast(humanError(err), { kind: 'error' });
   }, [pushToast]);
+
+  /* ------------------------------------------------- asking to be sure --- */
+  /*
+   * Deleting anything asks first: askConfirm({ title, body, confirmLabel })
+   * resolves true for yes and false for no. It is drawn here, at the root,
+   * so it outlives what asked: a menu or popover that closes on the way.
+   */
+  const [asking, setAsking] = useState(null);
+  const askingRef = useRef(null);
+  const askShown = useKept(asking);
+  const askConfirm = useCallback((question) => new Promise((resolve) => {
+    // A second question answers the first with no.
+    if (askingRef.current) askingRef.current.resolve(false);
+    askingRef.current = { ...question, resolve };
+    setAsking(askingRef.current);
+  }), []);
+  const answer = useCallback((yes) => {
+    const open = askingRef.current;
+    askingRef.current = null;
+    setAsking(null);
+    if (open) open.resolve(yes);
+  }, []);
+  const asked = askShown.value ? (
+    <ConfirmModal title={askShown.value.title} confirmLabel={askShown.value.confirmLabel || 'Delete'}
+      leaving={askShown.leaving} onClose={() => answer(false)} onConfirm={() => answer(true)}>
+      {askShown.value.body ? <p>{askShown.value.body}</p> : null}
+    </ConfirmModal>
+  ) : null;
 
   /* -------------------------------------------------------- the session -- */
   useEffect(() => {
@@ -354,12 +384,12 @@ export default function AppProvider({ children }) {
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
     signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
-    pushToast, dismissToast, fail,
+    pushToast, dismissToast, fail, askConfirm,
   }), [
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
     signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
-    pushToast, dismissToast, fail,
+    pushToast, dismissToast, fail, askConfirm,
   ]);
 
   if (phase === 'boot') {
@@ -386,6 +416,7 @@ export default function AppProvider({ children }) {
     <Ctx.Provider value={value}>
       {children}
       <Toasts items={toasts} onDismiss={dismissToast} />
+      {asked}
     </Ctx.Provider>
   );
 }
