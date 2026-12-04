@@ -2,6 +2,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { getClient } from '@/lib/supabase';
 import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAsk';
+import { dropPhotos, keepPhotos, photoPaths } from '@/lib/chatPhotos';
 
 /*
  * The trip Assistant's conversations, kept outside the page.
@@ -32,6 +33,7 @@ const watchers = new Map();
 const running = new Map(); // tripId -> { ctrl, done: Promise }
 const ids = new Map(); // thread key -> saved chat id
 const chains = new Map(); // tripId -> Promise (saves, one at a time)
+const uploads = new Map(); // tripId -> Promise (sent photos still being kept)
 const NO_LIST = Object.freeze({ chats: EMPTY_LIST, ready: false, canSave: true });
 
 function uid() {
@@ -194,6 +196,33 @@ function save(tripId) {
   return next;
 }
 
+/*
+ * Keep the photos a question carried, as they were picked, so the chat can
+ * show them full size when it is reopened (lib/chatPhotos.js). Runs beside
+ * the answer; each stored path lands on its attachment, and the chat is saved
+ * again with it unless an answer is still being written (that save takes it).
+ */
+function keepOriginals(tripId, messageId, attachments) {
+  const urls = attachments.filter((a) => a.kind === 'image' && a.full).map((a) => a.full);
+  // Where chats are not kept, nothing would ever point at (or remove) a photo.
+  if (!urls.length || !(lists.get(tripId) || NO_LIST).canSave) return;
+  const { key } = read(tripId);
+  const job = keepPhotos(getClient(), tripId, urls).then((got) => {
+    if (!Object.keys(got).length) return;
+    const s = read(tripId);
+    if (s.key !== key) return; // signed out, or the page came back from the cache
+    set(tripId, {
+      ...s,
+      messages: s.messages.map((m) => (m.id !== messageId ? m : {
+        ...m,
+        attachments: (m.attachments || []).map((a) => (a.full && got[a.full] ? { ...a, path: got[a.full] } : a)),
+      })),
+    });
+    if (!s.busy) save(tripId);
+  });
+  uploads.set(tripId, Promise.all([uploads.get(tripId), job]).catch(() => {}));
+}
+
 /* --------------------------------------------------------------- asking --- */
 
 /**
@@ -226,6 +255,7 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
   }
   const asked = messages[messages.length - 1];
   if (!asked || asked.role !== 'user') return;
+  if (!again) keepOriginals(tripId, asked.id, attachments);
   // Earlier attachments are named, not sent again; earlier changes say what
   // became of them.
   const history = messages.slice(0, -1)
@@ -363,6 +393,7 @@ function stop(tripId) {
 async function settle(tripId) {
   const r = running.get(tripId);
   if (r) { r.ctrl.abort(); await r.done; }
+  await (uploads.get(tripId) || Promise.resolve());
   await (chains.get(tripId) || Promise.resolve());
 }
 
@@ -424,9 +455,18 @@ function markProposal(tripId, messageId, patch, field = 'proposal') {
 async function removeChat(tripId, chatId) {
   const client = getClient();
   if (!client) return false;
-  if (ids.get(read(tripId).key) === chatId) await settle(tripId);
+  const open = ids.get(read(tripId).key) === chatId;
+  if (open) await settle(tripId);
+  // Its kept photos go with it: what the saved row points at, and (for the
+  // open chat) anything kept since it was last saved.
+  const { data: row } = await client.from('trip_chats').select('messages').eq('id', chatId).maybeSingle();
+  const paths = [...new Set([
+    ...photoPaths(row && row.messages),
+    ...(open ? photoPaths(read(tripId).messages) : []),
+  ])];
   const { error } = await client.from('trip_chats').delete().eq('id', chatId);
   if (error) { console.warn('[assistant] could not delete the chat:', error.message); return false; }
+  dropPhotos(client, paths);
   setList(tripId, { chats: (lists.get(tripId) || NO_LIST).chats.filter((c) => c.id !== chatId) });
   if (ids.get(read(tripId).key) === chatId) set(tripId, fresh());
   return true;

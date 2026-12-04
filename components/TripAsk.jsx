@@ -17,6 +17,7 @@ import useKeyboardInset from '@/components/useKeyboardInset';
 import AskAnswer from '@/components/AskAnswer';
 import { useAskThread } from '@/components/askThread';
 import { askGreetings, askSuggestions } from '@/lib/tripAsk';
+import { photoLinks } from '@/lib/chatPhotos';
 import { zonedNow } from '@/lib/util';
 import g from './Guides.module.css';
 import s from './TripAsk.module.css';
@@ -307,20 +308,33 @@ export default function TripAsk({ trip, days, activities }) {
     </div>
   );
 
+  /*
+   * A sent photo, full size: the file as it was picked while this page still
+   * has it, else the kept original (a signed link, fetched as the viewer
+   * opens, the thumbnail standing in until it comes), else the thumbnail.
+   */
+  async function view(shots, index) {
+    setViewing({ photos: shots.map((a) => ({ url: a.full || a.thumb, name: a.name })), index, of: shots });
+    const kept = shots.map((a) => (!a.full && a.path ? a.path : ''));
+    if (!kept.some(Boolean)) return;
+    const got = await photoLinks(supabase, kept);
+    setViewing((v) => (v && v.of === shots ? {
+      ...v,
+      photos: v.photos.map((p, i) => (got[i] ? { ...p, url: got[i] } : p)),
+    } : v));
+  }
+
   // What a sent question carried, under its words: thumbnails and file names.
   const sentWith = (m) => {
     const had = m.attachments || [];
     if (!had.length) return null;
     const shots = had.filter((a) => a.kind === 'image' && a.thumb);
-    // The viewer shows the photo as it was picked while this page still has
-    // it; a chat reopened later has only the thumbnail.
-    const big = shots.map((a) => ({ url: a.full || a.thumb, name: a.name }));
     return (
       <div className={s.sent}>
         {shots.map((p, i) => (
           // eslint-disable-next-line react/no-array-index-key
           <button key={i} type="button" className={s.sentShot} aria-label={`Attached photo ${i + 1}`}
-            onClick={() => setViewing({ photos: big, index: i })}>
+            onClick={() => view(shots, i)}>
             <img src={p.thumb} alt="" />
           </button>
         ))}

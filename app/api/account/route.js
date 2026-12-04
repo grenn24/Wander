@@ -1,6 +1,7 @@
 import { admin, userFromRequest, notSignedIn, serverConfigured } from '@/lib/supabaseServer';
 import { connection, revoke } from '@/lib/googleCal';
 import { CONFIRM_WORD, describePlan, planDeletion } from '@/lib/accountDeletion';
+import { CHAT_PHOTO_BUCKET } from '@/lib/chatPhotos';
 
 export const runtime = 'nodejs';
 
@@ -12,7 +13,8 @@ export const runtime = 'nodejs';
  * then the account goes and the database takes everything that hangs off it
  * (memberships, chats, saved places, favourites, drafts, the calendar token).
  * Last, Google is told to forget the calendar permission, and the pictures of
- * the trips that went with the account are cleared out of storage.
+ * the trips that went with the account, and the photos they sent the
+ * Assistant, are cleared out of storage.
  *
  * Runs with the service role, after the caller has proved who they are, and
  * only ever on the caller's own account and trips.
@@ -99,6 +101,29 @@ async function clearPictures(db, tripId) {
   }
 }
 
+// The photos they sent the Assistant: one folder for the person, one inside
+// it per trip (lib/chatPhotos.js). Their chats went with the account.
+async function clearChatPhotos(db, userId) {
+  const bucket = db.storage.from(CHAT_PHOTO_BUCKET);
+  try {
+    const { data: trips } = await bucket.list(userId, { limit: 1000 });
+    for (const t of (trips || []).filter((f) => !f.id)) {
+      const folder = `${userId}/${t.name}`;
+      // A page at a time, until the folder is empty (bounded, in case a
+      // remove quietly takes nothing).
+      for (let round = 0; round < 50; round += 1) {
+        const { data } = await bucket.list(folder, { limit: 1000 });
+        const paths = (data || []).filter((f) => f.id).map((f) => `${folder}/${f.name}`);
+        if (!paths.length) break;
+        const { error } = await bucket.remove(paths);
+        if (error) throw error;
+      }
+    }
+  } catch (e) {
+    console.error(`[account] could not clear ${CHAT_PHOTO_BUCKET}/${userId}:`, e.message);
+  }
+}
+
 export async function GET(req) {
   if (!serverConfigured()) return unavailable();
   const user = await userFromRequest(req);
@@ -151,6 +176,7 @@ export async function DELETE(req) {
   // rather than reported to someone who can no longer sign in to see it.
   await revoke(held && held.refresh_token);
   for (const trip of steps.removed) await clearPictures(db, trip.id);
+  await clearChatPhotos(db, user.id);
 
   return Response.json({
     deleted: true,
