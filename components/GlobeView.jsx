@@ -699,6 +699,8 @@ export default function GlobeView() {
       ...card,
       key: `${card.key}:${ref || ''}`,
       photoRef: ref,
+      // What the viewer opens on, so the card warms that picture and not the saved one.
+      photos: photos && photos.length ? photos : null,
       placeId: chosenStop.place_id || null,
       onPhoto: () => {
         const shots = photos && photos.length ? photos : ref ? [{ ref, author: '', authorUri: '' }] : [];
