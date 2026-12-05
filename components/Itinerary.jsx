@@ -23,7 +23,7 @@ import { clockAt, offTripClock, tripNow, zonePlace } from '@/public/trip-time';
 import useCommitments from '@/lib/useCommitments';
 import { useApp } from '@/components/AppProvider';
 import { activityIcon } from '@/lib/icons';
-import { hasStayDates, itineraryEntries, stayOnDay } from '@/lib/lodging';
+import { hasStayDates, itineraryEntries, morningStart, stayName, stayOnDay } from '@/lib/lodging';
 import { activityDistance, activityEnd } from '@/lib/geo';
 import LegLine from '@/components/LegLine';
 import TrainSheet from '@/components/TrainSheet';
@@ -95,20 +95,28 @@ export default function Itinerary({
    * about what the map draws; the itinerary draws no lines, and with Routes
    * off it was left with the one way the app answers for free (a train in
    * Japan), which read as walking and driving having gone missing.
+   *
+   * A day starts where you slept: the way from the night's stay to the first
+   * stop is measured too (`starts`, by day), unless the day opens at the stay
+   * itself or the first stop is in the same building.
    */
   const [mapPrefs] = useMapPreferences();
   const [choices, choose] = useLegChoices(trip && trip.id);
-  const hops = useMemo(() => {
+  const { hops, starts } = useMemo(() => {
     const perDay = {};
     itineraryEntries(activities).forEach((a) => { (perDay[a.day] = perDay[a.day] || []).push(a); });
     const out = [];
-    Object.values(perDay).forEach((list) => {
+    const begin = {};
+    Object.entries(perDay).forEach(([day, list]) => {
       // Walked in the order the page shows: a group's inner stops straight
       // after it. From a group to its own first stop is no journey (you are
       // already in Ginza), so that one is not measured.
       const { tops, flat } = groupDay(list);
       const firstIn = new Set(tops.filter((t) => t.kids.length).map((t) => t.kids[0]));
-      flat.forEach((a, k, all) => {
+      const home = morningStart(activities, day, flat[0]);
+      // Breakfast in the hotel's own restaurant is no journey either.
+      if (home && (activityDistance(home, flat[0]) ?? 0) >= 0.05) begin[day] = home;
+      (begin[day] ? [begin[day], ...flat] : flat).forEach((a, k, all) => {
         const prev = all[k - 1];
         if (firstIn.has(a)) return;
         const km = activityDistance(prev, a);
@@ -125,7 +133,7 @@ export default function Itinerary({
         });
       });
     });
-    return out;
+    return { hops: out, starts: begin };
   }, [activities]);
   const travel = useLegs(hops, mapPrefs.routes && mapPrefs.routes !== 'off' ? mapPrefs.routes : 'auto', choices);
   // The train options for one hop, opened from its train chip over the page.
@@ -804,6 +812,10 @@ export default function Itinerary({
                           <Clock size={13} aria-hidden="true" />
                           {fmtDuration(gapMins)} between activities
                         </span> : null}
+                        {prev && prev._morning ? <span className="itinerary-gap-time">
+                          <BedDouble size={13} aria-hidden="true" />
+                          From {stayName(prev)}
+                        </span> : null}
                         {distance != null ? (
                           <span className="itinerary-route-cue" aria-hidden="true">
                             <MapIcon size={13} /> Route
@@ -900,7 +912,7 @@ export default function Itinerary({
               <span className="day-date">{fmtDay(d)}</span>
               {d === today ? <span className="today-badge">Today</span> : null}
               {activities.filter((a) => stayOnDay(a, d)).map((a) => {
-                const hotelName = a.title.replace(/^stay\s+at\s+/i, '');
+                const hotelName = stayName(a);
                 const dates = `${fmtDayTiny(a.details.check_in_date)} – ${fmtDayTiny(a.details.check_out_date)}`;
                 return <button key={a.id} type="button" className="stay-indicator"
                   data-tip={hotelName} data-tip-detail={dates} data-tip-kind="stay"
@@ -939,7 +951,8 @@ export default function Itinerary({
                 // The way here starts where the group before was left: its last
                 // stop. The time between is the group's own when that stop has none.
                 const lastIn = before && before.kids[before.kids.length - 1];
-                const prev = before ? lastIn || before.a : undefined;
+                // The day's first stop is reached from where you slept.
+                const prev = before ? lastIn || before.a : starts[d];
                 const gapFrom = lastIn && (lastIn.end_time || lastIn.start_time) ? lastIn : before && before.a;
                 const open = g.kids.length > 0 && isOpen(g.a.id);
                 return (
