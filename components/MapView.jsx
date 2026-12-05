@@ -7,7 +7,7 @@ import {
   Footprints, Car, Bookmark, Trash2,
 } from 'lucide-react';
 import {
-  fmtDay, fmtDayTiny, fmtTime, fmtDuration, money, shortPlace, sortActs, zonedNow, clockMinutes,
+  fmtDay, fmtDayTiny, fmtTime, fmtDuration, shortPlace, sortActs, zonedNow, clockMinutes,
 } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import {
@@ -806,6 +806,25 @@ export default function MapView({
     openPanel('explore');
   }
 
+  /*
+   * A stop tapped on the map, in the same card as any place: its photos,
+   * hours and reviews, when it is planned, and Open activity. Trains open
+   * over the panel give way to it, or the click would show nothing.
+   */
+  function openStop(id) {
+    const a = activities.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
+    if (!a) return;
+    flyTo.current = null;
+    leaveStreet(); setRoute(null); setPlaceMode('place'); setTrainHop(null);
+    setPickedPlace(null);
+    setFocused(a.id);
+    setPlace({
+      id: a.id, kind: 'stop', name: a.title || '', lat: Number(a.lat), lng: Number(a.lng), place_id: a.place_id || null,
+      photo_ref: a.photo_ref || null, category: null, address: a.location || '', type_label: '', stop: a,
+    });
+    openPanel('explore');
+  }
+
   /** One of Google's own places, tapped on the map. */
   function openPoi({ placeId, lat, lng }) {
     // Through the map's places, so a bookmarked one opens as its bookmark.
@@ -850,9 +869,14 @@ export default function MapView({
     category: place.category || (details ? categoryOf(details.primary_type) : 'other'),
     address: place.address || (details && details.address) || '',
     type_label: place.type_label || (details && details.type_label) || '',
-  }), [place, details, pid, facts]);
+    // A stop as it is now, so an edit made from its card shows on it.
+    stop: place.stop ? activities.find((a) => a.id === place.stop.id) || place.stop : null,
+  }), [place, details, pid, facts, activities]);
   const inTrip = shown && shown.place_id
     ? activities.find((a) => a.place_id === shown.place_id) || null : null;
+  // A stop deleted while its card is open takes the card with it.
+  const stopGone = !!(place && place.stop) && !activities.some((a) => a.id === place.stop.id);
+  useEffect(() => { if (stopGone) closePlace(); }, [stopGone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape steps back out of a place, as Back does.
   useEffect(() => {
@@ -892,7 +916,8 @@ export default function MapView({
         place_id: b.place_id, photo_ref: b.photo_ref, location: b.address, saved: savedMark(b),
       });
     });
-    if (!shown || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return list;
+    // A stop open in the panel already has its own pin.
+    if (!shown || shown.stop || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return list;
     return [...list, {
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
@@ -935,47 +960,6 @@ export default function MapView({
   function focus(a) {
     if (focused === a.id) { onEdit(a); return; }
     setFocused(a.id);
-  }
-
-  /**
-   * What a stop's marker says when it is clicked. The map does not know the
-   * trip's currency or how this app writes a date, so it asks.
-   */
-  function describeStop(a) {
-    const bits = [fmtDayTiny(a.day)];
-    if (a.start_time) bits.push(fmtTime(a.start_time));
-    const place = shortPlace(a.location);
-    if (place) bits.push(place);
-    if (Number(a.cost) > 0) bits.push(money(a.cost, trip.currency));
-    return { meta: bits.join(' · ') };
-  }
-
-  /**
-   * Open the viewer on a place's photographs.
-   *
-   * The one saved with the activity opens straight away rather than after a
-   * round trip; the rest of the place's photos arrive behind it if Google has
-   * any, so the viewer fills out while you are already looking at it.
-   */
-  async function openPhotos(seed) {
-    const held = (seed.photos && seed.photos.length ? seed.photos
-      // Only a bare reference was saved with the activity, so there is nobody
-      // to credit until the details arrive a moment later.
-      : seed.photoRef ? [{ ref: seed.photoRef, author: '', authorUri: '' }]
-        : []).filter(Boolean);
-    if (!held.length) return;
-    setShots({ photos: held, index: 0, title: seed.title || '' });
-    if (!seed.placeId) return;
-    try {
-      const d = await placeDetails(seed.placeId);
-      // Replaced rather than merged: the same picture comes back under a
-      // different name every time, so filtering by equality filters nothing.
-      if (d && d.photos && d.photos.length) {
-        setShots((s) => (s ? { ...s, photos: d.photos } : s));
-      }
-    } catch (e) {
-      // The photo already on screen is enough; nothing to report.
-    }
   }
 
   const targetDay = day === 'all' ? (days[0] || null) : day;
@@ -1150,16 +1134,8 @@ export default function MapView({
                exactly what was asked to be seen, so those frame whole. */
             frameStop={showingPicks || openFrom ? null : notJourney}
             placeColour={catColor}
-            /*
-             * Selecting, not opening the drawer. The marker's own card already
-             * says what the stop is, so raising the sheet over the map to
-             * repeat it takes the view away to show something you can read
-             * where you are looking.
-             */
-            onFocus={(id) => { if (place) closePlace(); setFocused(id); setPanelView('stops'); }}
-            describeStop={describeStop}
-            onStopOpen={onEdit}
-            onPhoto={openPhotos}
+            /* A stop opens in the panel as a place does: one card for everything on the map. */
+            onFocus={openStop}
             onDropPin={async (lat, lng) => {
               setDropped({ lat, lng, label: 'Looking up', name: '' });
               reveal();
@@ -1171,9 +1147,9 @@ export default function MapView({
               }
             }}
             focusedPlace={pickedPlace}
-            /* A place says what it is in the panel, where there is room for its
-               photos, hours and reviews; a stop keeps its card on the map. */
-            cards="stops"
+            /* Places and stops say what they are in the panel, where there is
+               room for their photos, hours and reviews. */
+            cards={false}
             onPlaceFocus={(id) => { const p = mapPlaces.find((q) => q.id === id); if (p) openPlace(p); }}
             onPoiClick={openPoi}
             fitTo={fit}

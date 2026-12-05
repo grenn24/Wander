@@ -18,7 +18,9 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
   stopColour = DEFAULT_COLOUR, placeColour = DEFAULT_COLOUR,
   onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto,
-  routeLines = null, covered, frameStop = null, gestures = 'cooperative' }) {
+  routeLines = null, covered, frameStop = null, gestures = 'cooperative',
+  // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
+  cards = true }) {
   const host = useRef(null);
   const popupHost = useRef(null);
   const mapRef = useRef(null);
@@ -40,6 +42,8 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop };
   const [library, setLibrary] = useState(null);
   const [selection, setSelection] = useState(null);
+  // Whether the chosen point gets this map's own card, or only its pin lit.
+  const carded = !!selection && (cards === true || (cards === 'stops' && selection.kind === 'stop'));
   libraryRef.current = library;
   latest.current.regroup = regroup;
 
@@ -497,7 +501,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     });
     const isStop = selection?.kind === 'stop';
     const item = (isStop ? stops : places).find((point) => point.id === selection?.id);
-    if (!selection || !item || !popupHost.current) return;
+    if (!selection || !item || !popupHost.current || !carded) return;
     const detail = isStop ? latest.current.describeStop?.(item) : null;
     const action = isStop ? latest.current.onStopOpen : latest.current.onPlaceAdd;
     const content = createMapPopup({
@@ -520,12 +524,12 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     // cannot hide it or detach its anchor. Selection opens it immediately.
     popupHost.current.append(content);
     return () => content.remove();
-  }, [library, selection, stops, places]);
+  }, [library, selection, stops, places, carded]);
 
   return <div className={styles.root} onKeyDown={(event) => {
     if (event.key === 'Escape') closeSelection();
   }}>
     <div ref={host} className={styles.canvas} />
-    <div ref={popupHost} className={styles.popup} role="region" aria-label="Selected map place" hidden={!selection} />
+    <div ref={popupHost} className={styles.popup} role="region" aria-label="Selected map place" hidden={!carded} />
   </div>;
 }
