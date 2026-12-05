@@ -1261,7 +1261,7 @@ export default function MapView({
         <MapExploreBar query={query} onQuery={setQuery} searching={searching}
           /* What is found shows on the map and in the cards over it; on a phone the sheet would cover both. */
           onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}
-          near={view} onPickPlace={pickSuggestion}
+          around={() => viewRef.current} onPickPlace={pickSuggestion}
           onPickSearch={(words) => { setQuery(words); runSearch(null, false, words); setSheetOpen(false); }}
           kind={kind} onKind={(k) => { pickKind(k); if (k) setSheetOpen(false); }}
           showingFinds={showingFinds} onClear={clearFinds}

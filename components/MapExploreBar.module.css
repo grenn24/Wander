@@ -19,10 +19,8 @@
 .kinds > :global(.btn) { flex: none; }
 .clear { flex: none; }
 
-/* Suggestions hang under the box (the app's .ac .geo-list), over Map appearance and Filter. */
-.listing { z-index: 9; }
-.idea { flex: 1; }
-.km { flex: none; }
+/* Suggestions hang under the box (components/PlaceSearch), over Map appearance and Filter. */
+.bar:has(:global(.geo-list)) { z-index: 9; }
 
 @media (max-width: 1000px) {
   .bar { right: 12px; width: auto; }

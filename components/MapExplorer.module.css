@@ -12,11 +12,16 @@
   border-left: 1px solid var(--border);
 }
 
-/* On a phone the column sits under the map, taller while a place is open. */
+/*
+ * On a phone the column sits under the map, taller while a place is open, and
+ * while the search's suggestions hang under its box (they are drawn over the
+ * column, not in it, so it would not grow for them by itself).
+ */
 @media (max-width: 699px) {
   .body { flex-direction: column; }
   .side { flex: 0 0 auto; max-height: 40%; border-left: 0; border-top: 1px solid var(--border); }
   .body:not([data-view="list"]) .side { max-height: 58%; }
+  .body .side:has(:global(.geo-list)) { min-height: 58%; }
 }
 
 /* ---------------------------------------------------------------- list -- */

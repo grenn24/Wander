@@ -1,8 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Loader2, Search, X } from 'lucide-react';
+import { ArrowLeft, X } from 'lucide-react';
 import GoogleMap from '@/components/GoogleMap';
+import PlaceSearch from '@/components/PlaceSearch';
 import Lightbox from '@/components/Lightbox';
 import AskLegend from '@/components/AskLegend';
 import PlacePanel, { FoundRow, FoundRowsWaiting, PlaceRoute } from '@/components/PlacePanel';
@@ -47,18 +48,21 @@ export default function MapExplorer({
   const side = useRef(null);
 
   const leaveStreet = () => { setStreet(null); setStreetState('off'); };
+  // A place picked from the search's suggestions, until the map has gone to it.
+  const flyTo = useRef(null);
 
   // Clicking things on the map while a place is open swaps it, as a map app
   // does; anything opened from a list stacks, so Back returns to the list.
   const open = useCallback((place) => {
+    flyTo.current = null;
     leaveStreet();
     setTrail((t) => {
       const top = t[t.length - 1];
       return top.type === 'place' ? [...t.slice(0, -1), { type: 'place', place }] : [...t, { type: 'place', place }];
     });
   }, []);
-  const push = (v) => { leaveStreet(); setTrail((t) => [...t, v]); };
-  const back = () => { leaveStreet(); setTrail((t) => (t.length > 1 ? t.slice(0, -1) : t)); };
+  const push = (v) => { flyTo.current = null; leaveStreet(); setTrail((t) => [...t, v]); };
+  const back = () => { flyTo.current = null; leaveStreet(); setTrail((t) => (t.length > 1 ? t.slice(0, -1) : t)); };
 
   useModalChrome({
     onEscape: () => {
@@ -116,9 +120,10 @@ export default function MapExplorer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nearKey]);
 
-  async function runSearch(e) {
-    e.preventDefault();
-    const q = query.trim();
+  // `words` is a search picked from the suggestions, which `query` has not caught up with.
+  async function runSearch(e, words = null) {
+    if (e) e.preventDefault();
+    const q = String(words == null ? query : words).trim();
     if (!q) return;
     setSearching(true);
     try {
@@ -185,6 +190,28 @@ export default function MapExplorer({
   function poi({ placeId, lat, lng }) {
     const known = [...targets, ...layer].find((t) => t.place_id === placeId);
     open(known || { id: `poi-${placeId}`, kind: 'place', name: '', lat, lng, place_id: placeId });
+  }
+
+  /*
+   * A place picked from the search's suggestions: it opens from the list, in
+   * place of the last search's results, and the map goes to it once its
+   * details say where it is — unless something else has been opened by then.
+   */
+  function pickSuggestion(idea) {
+    const known = [...targets, ...layer].find((t) => t.place_id === idea.place_id);
+    const place = known || { id: `ac-${idea.place_id}`, kind: 'place', name: idea.main, place_id: idea.place_id };
+    setQuery(idea.main);
+    setHits(null);
+    leaveStreet();
+    setTrail([{ type: 'list' }, { type: 'place', place }]);
+    flyTo.current = place.id;
+    placeDetails(idea.place_id)
+      .then((got) => {
+        if (flyTo.current !== place.id || !got || got.lat == null || got.lng == null) return;
+        flyTo.current = null;
+        setFit({ key: `ac:${place.id}:${Date.now()}`, points: [{ lat: got.lat, lng: got.lng }] });
+      })
+      .catch(() => {});
   }
 
   function toggleStreet() {
@@ -266,12 +293,11 @@ export default function MapExplorer({
   } else {
     column = (
       <div className={x.list}>
-        <form className={`mapfind ${x.search}`} onSubmit={runSearch} role="search">
-          <Search size={15} className="mapfind-ico" aria-hidden="true" />
-          <input className="mapfind-in" value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search the map" aria-label="Search for places on the map" />
-          {searching ? <Loader2 size={15} className="spin mapfind-busy" aria-label="Searching" /> : null}
-        </form>
+        <PlaceSearch className={x.search} role="search" value={query} onChange={setQuery}
+          onSubmit={runSearch} busy={searching}
+          placeholder="Search the map" label="Search for places on the map"
+          around={() => viewport.current} onPickPlace={pickSuggestion}
+          onPickSearch={(words) => { setQuery(words); runSearch(null, words); }} />
         {hits ? (
           <section aria-label="Search results">
             <div className={x.listHead}>

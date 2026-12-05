@@ -1,0 +1,3 @@
+/* Layout only: the box is the app's .mapfind, the list its .ac .geo-list. */
+.idea { flex: 1; }
+.km { flex: none; }
