@@ -3165,6 +3165,8 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   background: var(--glass-strong);
   box-shadow: inset 0 1px 0 var(--glass-edge), var(--lift-lg);
 }
+/* A place's card beside the panel, where the screen has room for both (components/MapView): the panel's own surface. */
+.mapcard { border: 1px solid var(--glass-line); overflow-x: hidden; overflow-y: auto; }
 .mappanel-grab { display: none; }
 .mappanel-scroll { display: contents; }
 .mappanel-compact, .mappanel-views, .map-explore-hint { display: none; }
@@ -3180,8 +3182,8 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   --panel-pad: 12px; padding: var(--panel-pad); display: flex; flex-direction: column; gap: 6px;
 }
 /* The map's panel scrolls without drawing a bar: on Windows a classic one eats into its cards. */
-.mappanel-body, .mappanel-scroll { scrollbar-width: none; -ms-overflow-style: none; }
-.mappanel-body::-webkit-scrollbar, .mappanel-scroll::-webkit-scrollbar { display: none; }
+.mappanel-body, .mappanel-scroll, .mapcard { scrollbar-width: none; -ms-overflow-style: none; }
+.mappanel-body::-webkit-scrollbar, .mappanel-scroll::-webkit-scrollbar, .mapcard::-webkit-scrollbar { display: none; }
 .mappanel-title {
   display: flex; align-items: baseline; justify-content: space-between;
   gap: 8px; flex-wrap: wrap;
@@ -4194,13 +4196,13 @@ body::before {
    the phone's tab bar — are solid surfaces with a hairline border and a lift.
    No glass: whatever is behind them never shows through their text, icons
    and day colours. */
-:is(.mappanel, .cmd-pill, .ck, .map-appearance, .mapdays .daychip, .mapredo, .tabbar) {
+:is(.mappanel, .mapcard, .cmd-pill, .ck, .map-appearance, .mapdays .daychip, .mapredo, .tabbar) {
   --overlay-muted: color-mix(in srgb, var(--text-2) 80%, var(--text-1));
   background: var(--surface-1);
   border-color: var(--border);
   box-shadow: var(--lift);
 }
-:is(.mappanel, .ck) { box-shadow: var(--lift-lg); }
+:is(.mappanel, .mapcard, .ck) { box-shadow: var(--lift-lg); }
 .mapdays .daychip.active {
   background: var(--accent);
   border-color: color-mix(in srgb, var(--accent) 65%, white);
@@ -4213,7 +4215,7 @@ body::before {
   border-color: var(--border-strong);
 }
 .map-appearance[open] { border-radius: 18px; }
-.mappanel { border-radius: 22px; }
+.mappanel, .mapcard { border-radius: 22px; }
 .ck { border-radius: 26px; }
 /* The Today banner has a variable height. Let the map fill the space left
    below it instead of adding a full viewport and hiding the bottom sheet. */
@@ -4230,7 +4232,7 @@ body::before {
   .mappanel { border-radius: 22px; border-bottom: 1px solid color-mix(in srgb, var(--text-1) 20%, transparent); }
 }
 .mappanel .muted, .mappanel .dim, .mappanel .mapside-h,
-.mappanel .mapside-where, .mappanel .mappanel-grab-label,
+.mappanel .mapside-where, .mappanel .mappanel-grab-label, .mapcard .muted, .mapcard .dim,
 .cmd-pill, .cmd-pill kbd, .ck .muted, .ck .dim, .ck-empty {
   color: var(--overlay-muted);
 }

@@ -640,8 +640,7 @@ function GoogleMapCanvas({
     if (!ready || !mapRef.current || !focusedPlace) return;
     const at = (places || []).find((p) => p.id === focusedPlace);
     if (!at) return;
-    mapRef.current.panTo({ lat: at.lat, lng: at.lng });
-    if (mapRef.current.getZoom() < 15) mapRef.current.setZoom(15);
+    panInView(at, 15);
     const mark = placeMarks.current.find((m) => m.__id === at.id);
     if (mark && latest.current.cards === true) openPlaceInfo(at, mark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -714,10 +713,26 @@ function GoogleMapCanvas({
     if (!ready || !mapRef.current || !focused) return;
     const at = stops.find((s) => s.id === focused);
     if (!at) return;
-    mapRef.current.panTo({ lat: at.lat, lng: at.lng });
-    if (mapRef.current.getZoom() < 14) mapRef.current.setZoom(14);
+    panInView(at, 14);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focused]);
+
+  /*
+   * Go to a point, at least `least` close, with it in the middle of what the
+   * controls over the map leave to be seen (`covered`) rather than of the whole
+   * map: a panel and a card beside it down the right would otherwise have it
+   * under the card.
+   */
+  function panInView(at, least) {
+    const map = mapRef.current;
+    const el = elRef.current;
+    const zoom = Math.max(map.getZoom() ?? least, least);
+    const cover = latest.current.covered ? latest.current.covered() : null;
+    const pad = el && cover ? coverPadding(el.clientWidth, el.clientHeight, cover, 0) : null;
+    const point = { lat: Number(at.lat), lng: Number(at.lng) };
+    map.panTo(pad ? centreBeside(point, zoom, pad) : point);
+    if (map.getZoom() < least) map.setZoom(least);
+  }
 
   /* Close enough to see which side of the street you are on. */
   const FOLLOW_ZOOM = 17;

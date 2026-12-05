@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle, ArrowLeft, Car, Check, ChevronDown, Clock, Compass, Copy, Footprints, Globe,
-  Loader2, LocateFixed, MapPin, Navigation, PersonStanding, Phone, Plus, SquarePen, TrainFront,
+  Loader2, LocateFixed, MapPin, Navigation, PersonStanding, Phone, Plus, SquarePen, TrainFront, X,
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
 import PlacePhoto from '@/components/PlacePhoto';
@@ -58,8 +58,30 @@ export function whenOf(a, days) {
   return [n >= 0 ? `Day ${n + 1}` : '', dayName(a.day), a.start_time ? fmtTime(a.start_time) : ''].filter(Boolean).join(' · ');
 }
 
+/*
+ * The top of a place's page: Back, and Close for a card of its own beside the
+ * map's panel (components/MapView), where the list it came from is still there.
+ */
+function TopBar({ onBack, back, onClose }) {
+  const backBtn = onBack ? (
+    <button type="button" className={`btn ghost sm ${x.back}`} onClick={onBack}>
+      <ArrowLeft size={15} aria-hidden="true" /> {back}
+    </button>
+  ) : null;
+  if (!onClose) return backBtn;
+  return (
+    <div className={x.top}>
+      {backBtn}
+      <button type="button" className={`btn ghost sm icon-btn ${x.close}`} onClick={onClose}
+        data-tip="Close" aria-label="Close">
+        <X size={15} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 export default function PlacePanel({
-  place, details, failed, days, inTrip, onBack, backLabel,
+  place, details, failed, days, inTrip, onBack, backLabel, onClose,
   onDirections, onNearby, onStreetView, street, onAdd, onOpenStop, onPhotos,
   // The trip map's Bookmark button (components/BookmarkButton), beside Add to trip.
   bookmark = null,
@@ -96,11 +118,7 @@ export default function PlacePanel({
 
   return (
     <article className={x.panel} aria-label={name || 'Place'}>
-      {onBack ? (
-        <button type="button" className={`btn ghost sm ${x.back}`} onClick={onBack}>
-          <ArrowLeft size={15} aria-hidden="true" /> {backLabel || 'Back'}
-        </button>
-      ) : null}
+      <TopBar onBack={onBack} back={backLabel || 'Back'} onClose={onClose} />
 
       {photos.length ? (
         <div className={x.gallery} data-n={Math.min(photos.length, 5)}>
@@ -276,7 +294,7 @@ const byTrip = (a, b) => {
  * to draw: { path, from, fromName, here }, or null when this closes.
  */
 export function PlaceRoute({
-  place, activities, days, onRoute, onBack,
+  place, activities, days, onRoute, onBack, onClose,
 }) {
   const to = useMemo(() => ({ lat: Number(place.lat), lng: Number(place.lng) }), [place.lat, place.lng]);
   // Stops with a position, in the order of the trip, without the place itself.
@@ -367,9 +385,7 @@ export function PlaceRoute({
 
   return (
     <article className={x.panel} aria-label={`Directions to ${place.name}`}>
-      <button type="button" className={`btn ghost sm ${x.back}`} onClick={onBack}>
-        <ArrowLeft size={15} aria-hidden="true" /> {place.name}
-      </button>
+      <TopBar onBack={onBack} back={place.name} onClose={onClose} />
       <div className={x.head}>
         <h3>Directions</h3>
         <div className="small muted">To {place.name}</div>

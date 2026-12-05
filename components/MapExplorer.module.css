@@ -37,6 +37,10 @@
 /* --------------------------------------------------------------- place -- */
 .panel { display: grid; gap: 12px; align-content: start; padding: 10px 16px 20px; }
 .back { justify-self: start; margin-left: -8px; max-width: 100%; }
+/* Back and Close in one row, Close at the far end, its glyph over the column's edge as Back's is. */
+.top { display: flex; align-items: center; gap: 8px; min-width: 0; margin-right: -8px; }
+.top .back { min-width: 0; }
+.close { flex: none; margin-left: auto; }
 .head { display: grid; gap: 3px; min-width: 0; }
 .head h3 { margin: 0; line-height: 1.3; }
 .head :global(.facts-score) { margin: 0; }

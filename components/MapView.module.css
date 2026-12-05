@@ -292,10 +292,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stop[data-opening]::after { animation: none; opacity: .5; }
-  .pickFloat, .pickHint, .pickRoute, .stop[data-picked] .check > svg,
+  .pickFloat, .placeFloat, .pickHint, .pickRoute, .stop[data-picked] .check > svg,
   .stage :global(.mappanel-compact), .stage :global(.mappanel.mappanel) { animation: none !important; }
   .stage :global(.mappanel.mappanel) { transition: none !important; }
-  .stage[data-card="leaving"] .pickFloat { opacity: 0; }
+  .stage[data-card="leaving"] .pickFloat, .stage[data-place="leaving"] .placeFloat { opacity: 0; }
 }
 
 
@@ -305,6 +305,21 @@
 /* ------------------------------------------------------- a place, nearby */
 /* PlacePanel brings its own padding (MapExplorer.module.css). */
 .stage :global(.mappanel-body).placeBody { padding: 0; }
+/*
+ * A place's card beside the panel, the gap the route card keeps, as wide as the
+ * panel and only as tall as it needs. Where the search reaches across to it,
+ * it starts under the search (data-low, worked out in MapView).
+ */
+.placeFloat {
+  --card-top: 12px;
+  position: absolute; z-index: 6; top: var(--card-top); right: 396px; width: 372px;
+  max-height: calc(100% - var(--card-top) - 12px); box-sizing: border-box; overscroll-behavior: contain;
+  animation: cardIn .22s var(--ease) backwards;
+}
+.placeFloat[data-low] { --card-top: calc(var(--explore-bottom, 0px) + 12px); }
+.stage[data-place="leaving"] .placeFloat { animation: cardOut .17s var(--ease) forwards; pointer-events: none; }
+/* What was found keeps to the map left of the card. */
+.stage:has(.placeFloat) :global(.mapfinds-strip) { right: 780px; }
 .nearHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 4px; }
 .nearHead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

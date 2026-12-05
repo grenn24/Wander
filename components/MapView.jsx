@@ -271,10 +271,15 @@ export default function MapView({
       if (side.width > box.width * 0.8 || side.height < box.height * 0.3) cover.bottom = Math.max(cover.bottom, box.bottom - side.top);
       else if (side.left > box.left + box.width / 2) cover.right = Math.max(0, box.right - side.left);
     }
-    // Not the card on its way out: the stops are about to have that room back.
-    const card = stage.dataset.card === 'leaving' ? null : stage.querySelector('[data-route-card]');
-    const beside = card && card.getBoundingClientRect();
-    if (beside && beside.width && cover.right) cover.right = Math.max(cover.right, box.right - beside.left);
+    // The cards beside the panel: the route through picked stops, a place's.
+    // Not one on its way out: the map is about to have that room back.
+    [
+      stage.dataset.card === 'leaving' ? null : stage.querySelector('[data-route-card]'),
+      stage.dataset.place === 'leaving' ? null : stage.querySelector('[data-place-card]'),
+    ].forEach((card) => {
+      const beside = card && card.getBoundingClientRect();
+      if (beside && beside.width && cover.right) cover.right = Math.max(cover.right, box.right - beside.left);
+    });
     return cover;
   }, []);
   const panelScrollRef = useRef(null);
@@ -298,6 +303,39 @@ export default function MapView({
     measure();
     return () => watch.disconnect();
     // Measured again when the search comes back after Street View.
+  }, [mapsReady, streetState]);
+
+  /*
+   * Where a place's card goes. Beside the panel, as a card of its own, where
+   * the screen is wide enough to keep some map showing past it: the list it
+   * was opened from stays, so the next stop is one click away rather than
+   * Back and then that click. In the panel, in place of the list, where it is
+   * not (a phone's sheet, a narrow window). `low` is the card starting under
+   * the search, when the search reaches across to where the card goes.
+   * The sizes are MapView.module.css .placeFloat's and the panel's.
+   */
+  const [room, setRoom] = useState({ beside: false, low: false });
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || typeof ResizeObserver === 'undefined') return undefined;
+    const wide = window.matchMedia('(min-width: 1001px)');
+    const CARD_LEFT = 396 + 372; // the card's left edge, in from the stage's right
+    const MAP_LEFT = 320; // the least map worth leaving between the card and the left edge
+    const measure = () => {
+      const box = stage.getBoundingClientRect();
+      const beside = wide.matches && box.width >= CARD_LEFT + 12 + MAP_LEFT;
+      const bar = stage.querySelector('.mapexplore');
+      const reach = bar ? bar.getBoundingClientRect().right - box.left : 0;
+      const low = beside && reach + 12 > box.width - CARD_LEFT;
+      setRoom((r) => (r.beside === beside && r.low === low ? r : { beside, low }));
+    };
+    const watch = new ResizeObserver(measure);
+    watch.observe(stage);
+    const bar = stage.querySelector('.mapexplore');
+    if (bar) watch.observe(bar);
+    wide.addEventListener('change', measure);
+    measure();
+    return () => { watch.disconnect(); wide.removeEventListener('change', measure); };
   }, [mapsReady, streetState]);
 
   /*
@@ -803,26 +841,28 @@ export default function MapView({
       photo_ref: p.photo_ref || null, category: p.category || null,
       address: p.location || '', type_label: p.detail && p.detail !== p.location ? p.detail : '',
     });
-    openPanel('explore');
+    // Beside the panel it is a card of its own; the list stays where it was scrolled to.
+    if (!room.beside) openPanel('explore');
   }
 
   /*
-   * A stop tapped on the map, in the same card as any place: its photos,
-   * hours and reviews, when it is planned, and Open activity. Trains open
-   * over the panel give way to it, or the click would show nothing.
+   * A stop, from its pin or (beside the panel) its row, in the same card as
+   * any place: its photos, hours and reviews, when it is planned, and Open
+   * activity. In the panel, trains open there give way to it, or the click
+   * would show nothing; beside it, they stay.
    */
   function openStop(id) {
     const a = activities.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
     if (!a) return;
     flyTo.current = null;
-    leaveStreet(); setRoute(null); setPlaceMode('place'); setTrainHop(null);
+    leaveStreet(); setRoute(null); setPlaceMode('place');
     setPickedPlace(null);
     setFocused(a.id);
     setPlace({
       id: a.id, kind: 'stop', name: a.title || '', lat: Number(a.lat), lng: Number(a.lng), place_id: a.place_id || null,
       photo_ref: a.photo_ref || null, category: null, address: a.location || '', type_label: '', stop: a,
     });
-    openPanel('explore');
+    if (!room.beside) { setTrainHop(null); openPanel('explore'); }
   }
 
   /** One of Google's own places, tapped on the map. */
@@ -877,6 +917,20 @@ export default function MapView({
   // A stop deleted while its card is open takes the card with it.
   const stopGone = !!(place && place.stop) && !activities.some((a) => a.id === place.stop.id);
   useEffect(() => { if (stopGone) closePlace(); }, [stopGone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // So does a stop no longer on the day being shown, whose pin has gone from the map.
+  const stopDay = shown && shown.stop ? shown.stop.day : null;
+  useEffect(() => {
+    if (stopDay && day !== 'all' && stopDay !== day) closePlace();
+  }, [stopDay, day]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Where it is drawn (see `room`): a card beside the panel, or in the panel in place of the list.
+  const placeBeside = !!shown && room.beside;
+  const placeInPanel = !!shown && !room.beside;
+  // A card opened on something else starts at its top.
+  const placeCardRef = useRef(null);
+  useEffect(() => {
+    if (placeCardRef.current) placeCardRef.current.scrollTop = 0;
+  }, [shown && shown.id, placeMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Escape steps back out of a place, as Back does.
   useEffect(() => {
@@ -958,9 +1012,12 @@ export default function MapView({
    * gesture every file list has trained people to expect.
    */
   function focus(a) {
-    if (focused === a.id) { onEdit(a); return; }
-    setFocused(a.id);
+    if (rowOpen(a)) { onEdit(a); return; }
+    // Beside the panel, the first click is the stop's card, as its pin's is.
+    if (room.beside) openStop(a.id); else setFocused(a.id);
   }
+  // Whether a row has had its first click: its card is up beside the list, or (in the panel) it is the one selected.
+  const rowOpen = (a) => (room.beside ? !!(place && place.stop && place.stop.id === a.id) : focused === a.id);
 
   const targetDay = day === 'all' ? (days[0] || null) : day;
 
@@ -1095,8 +1152,62 @@ export default function MapView({
     </section>
   );
 
+  /*
+   * A place's page, or the way there: in the panel (`card` false), with Back
+   * to the list it replaced, or as a card of its own beside the panel, with
+   * Close, the list still beside it.
+   */
+  const placeView = (card) => (placeMode === 'route' ? (
+    <PlaceRoute key={shown.id} place={shown} activities={activities} days={days}
+      onRoute={setRoute} onBack={() => { setPlaceMode('place'); setRoute(null); }}
+      onClose={card ? closePlace : undefined} />
+  ) : (
+    <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
+      days={days} inTrip={inTrip}
+      onBack={card ? undefined : closePlace}
+      backLabel={hits ? 'Results' : kind ? (NEARBY_KINDS.find((k) => k.id === kind) || {}).label : 'Map'}
+      onClose={card ? closePlace : undefined}
+      onDirections={() => { leaveStreet(); setPlaceMode('route'); }}
+      onNearby={() => exploreNear(shown)}
+      onStreetView={() => {
+        if (street) { leaveStreet(); return; }
+        setStreetState('asking');
+        setStreet({ lat: Number(shown.lat), lng: Number(shown.lng) });
+      }}
+      street={streetState}
+      onAdd={() => addPlace({
+        name: shown.name, location: shown.address || shown.name, lat: Number(shown.lat), lng: Number(shown.lng),
+        category: shown.category, place_id: shown.place_id,
+        photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
+      })}
+      onOpenStop={onEdit}
+      onPhotos={(photos, index, name) => setShots({ photos, index, title: name })}
+      /* Not for a stop with no Google place: nothing would tie the bookmark to it. */
+      bookmark={bookmarksOn && (!shown.stop || shown.place_id) ? (
+        <BookmarkButton bookmark={shownSaved} categories={bookmarkCategories}
+          disabled={shown.lat == null || shown.lng == null}
+          onSave={(categoryId) => saveBookmark({
+            bookmarkId: shownSaved ? shownSaved.id : null,
+            name: shown.name, address: shown.address, lat: shown.lat, lng: shown.lng, place_id: shown.place_id,
+            photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
+          }, categoryId)}
+          onRemove={() => { if (shownSaved) removeBookmark(shownSaved.id); }}
+          onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
+          onRemoveCategory={removeBookmarkCategory} />
+      ) : null} />
+  ));
+
+  // The place's card beside the panel, kept on screen while it slides away.
+  const placeCard = useKept(placeBeside ? (
+    <section ref={placeCardRef} className={`mapcard ${m.placeFloat}`} data-place-card=""
+      data-low={room.low ? '' : undefined} aria-label={shown.name || 'Place'}>
+      {placeView(true)}
+    </section>
+  ) : null, 170);
+
   // Kept on screen while it slides away, once the picks no longer make a route.
-  const floatCard = useKept(picking && pickHops.length ? routeCard(m.pickFloat, true) : null, 170);
+  // A place's card takes its spot while one is open.
+  const floatCard = useKept(picking && pickHops.length && !placeBeside ? routeCard(m.pickFloat, true) : null, 170);
 
   /*
    * The map is the page.
@@ -1111,7 +1222,8 @@ export default function MapView({
    */
   return (
     <div ref={stageRef} className={`mapstage ${m.stage}${sheet.value ? ' is-open' : ''}${sheet.value === 'full' ? ' is-full' : ''}`}
-      data-sheet={sheet.leaving ? 'leaving' : undefined} data-card={floatCard.leaving ? 'leaving' : undefined}>
+      data-sheet={sheet.leaving ? 'leaving' : undefined} data-card={floatCard.leaving ? 'leaving' : undefined}
+      data-place={placeCard.leaving ? 'leaving' : undefined}>
       <div className="mapcanvas">
         {mapsReady ? (
           <GoogleMap
@@ -1158,7 +1270,7 @@ export default function MapView({
             here={shown && placeMode === 'route' && route ? route.here : null}
             hoverPlace={hovered}
             /* Only while the list is there: a row that goes away under the pointer says nothing on leaving. */
-            hoverStop={shown || trainHop ? null : hoveredStop}
+            hoverStop={placeInPanel || trainHop ? null : hoveredStop}
             placeNames
             pathFrame={shown && placeMode === 'route' && route
               ? [route.from, { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
@@ -1265,8 +1377,9 @@ export default function MapView({
       ) : null}
 
       {floatCard.value}
+      {placeCard.value}
 
-      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : shown ? 'place' : 'stops'}
+      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : placeInPanel ? 'place' : 'stops'}
         aria-label={trainHop ? 'Train options' : 'Places and stops'}>
         {/*
           * Put away, the sheet is what it would open to: a hop's trains while
@@ -1354,48 +1467,11 @@ export default function MapView({
           ) : null}
 
         {/* A place opened in the panel takes the place of the search and the lists, as a map app's does. */}
-        {!trainHop && shown ? (
-          <div className={`mappanel-body ${m.placeBody}`}>
-            {placeMode === 'route' ? (
-              <PlaceRoute key={shown.id} place={shown} activities={activities} days={days}
-                onRoute={setRoute} onBack={() => { setPlaceMode('place'); setRoute(null); }} />
-            ) : (
-              <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
-                days={days} inTrip={inTrip}
-                onBack={closePlace} backLabel={hits ? 'Results' : kind ? (NEARBY_KINDS.find((k) => k.id === kind) || {}).label : 'Map'}
-                onDirections={() => { leaveStreet(); setPlaceMode('route'); }}
-                onNearby={() => exploreNear(shown)}
-                onStreetView={() => {
-                  if (street) { leaveStreet(); return; }
-                  setStreetState('asking');
-                  setStreet({ lat: Number(shown.lat), lng: Number(shown.lng) });
-                }}
-                street={streetState}
-                onAdd={() => addPlace({
-                  name: shown.name, location: shown.address || shown.name, lat: Number(shown.lat), lng: Number(shown.lng),
-                  category: shown.category, place_id: shown.place_id,
-                  photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
-                })}
-                onOpenStop={onEdit}
-                onPhotos={(photos, index, name) => setShots({ photos, index, title: name })}
-                /* Not for a stop with no Google place: nothing would tie the bookmark to it. */
-                bookmark={bookmarksOn && (!shown.stop || shown.place_id) ? (
-                  <BookmarkButton bookmark={shownSaved} categories={bookmarkCategories}
-                    disabled={shown.lat == null || shown.lng == null}
-                    onSave={(categoryId) => saveBookmark({
-                      bookmarkId: shownSaved ? shownSaved.id : null,
-                      name: shown.name, address: shown.address, lat: shown.lat, lng: shown.lng, place_id: shown.place_id,
-                      photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
-                    }, categoryId)}
-                    onRemove={() => { if (shownSaved) removeBookmark(shownSaved.id); }}
-                    onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
-                    onRemoveCategory={removeBookmarkCategory} />
-                ) : null} />
-            )}
-          </div>
+        {!trainHop && placeInPanel ? (
+          <div className={`mappanel-body ${m.placeBody}`}>{placeView(false)}</div>
         ) : null}
 
-        {trainHop || shown ? null : (
+        {trainHop || placeInPanel ? null : (
         <div className={`mappanel-head ${m.dayHead}`}>
           {/* One day at a time, stepped through; the whole trip is one tap away. */}
           <div className={m.daySwitch}>
@@ -1426,7 +1502,7 @@ export default function MapView({
         </div>
         )}
 
-        {trainHop ? <div className="mappanel-body">{trainPanel()}</div> : shown ? null : (
+        {trainHop ? <div className="mappanel-body">{trainPanel()}</div> : placeInPanel ? null : (
         <div className="mappanel-body">
           {!mapsReady ? (
             <p className="small muted" style={{ marginTop: 0 }}>
@@ -1503,7 +1579,7 @@ export default function MapView({
                               aria-pressed={picking ? picked.has(a.id) : undefined}
                               data-picked={picking && picked.has(a.id) ? '' : undefined}
                               data-opening={opening === String(a.id) ? '' : undefined}
-                              data-tip={picking ? (picked.has(a.id) ? 'Unpick' : 'Pick') : focused === a.id ? 'Open' : 'Show on map'}
+                              data-tip={picking ? (picked.has(a.id) ? 'Unpick' : 'Pick') : rowOpen(a) ? 'Open' : 'Show on map'}
                               role="button" tabIndex={0}
                               onClick={() => (picking ? togglePick(a) : focus(a))}
                               onMouseEnter={() => setHoveredStop(a.id)}
