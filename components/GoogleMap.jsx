@@ -910,7 +910,7 @@ function GoogleMapCanvas({
     const L = libs.current;
     const map = mapRef.current;
     const {
-      stops: list, focused: sel, stopColour: colour, onFocus: focus,
+      stops: list, focused: sel, stopColour: colour,
     } = latest.current;
 
     stopMarks.current.forEach((m) => { m.map = null; });
@@ -1006,7 +1006,8 @@ function GoogleMapCanvas({
       mark.__at = { lat: a.lat, lng: a.lng };
       mark.addListener('click', () => {
         // Beside a place panel, the panel is the card.
-        if (latest.current.cards === false) { if (focus) focus(a.id); return; }
+        // The handler as it is now, not as it was when the pins were drawn: it can change without them (MapView's card goes beside the panel or in it).
+        if (latest.current.cards === false) { latest.current.onFocus?.(a.id); return; }
         // Clicking the marker whose card is already up closes it, the same way
         // clicking the map does.
         if (shownFor.current === mark) { closeInfo(); return; }
@@ -1024,7 +1025,7 @@ function GoogleMapCanvas({
             if (latest.current.onStopOpen) latest.current.onStopOpen(a);
           },
         });
-        if (focus) focus(a.id);
+        latest.current.onFocus?.(a.id);
       });
 
       stopMarks.current.push(mark);

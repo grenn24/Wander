@@ -926,6 +926,12 @@ export default function MapView({
   // Where it is drawn (see `room`): a card beside the panel, or in the panel in place of the list.
   const placeBeside = !!shown && room.beside;
   const placeInPanel = !!shown && !room.beside;
+  // A card beside the panel when the window narrows (a tablet turned) goes into it: up with the sheet, or it is gone.
+  const wasBeside = useRef(room.beside);
+  useEffect(() => {
+    if (wasBeside.current && !room.beside && place) setSheetOpen(true);
+    wasBeside.current = room.beside;
+  }, [room.beside]); // eslint-disable-line react-hooks/exhaustive-deps
   // A card opened on something else starts at its top.
   const placeCardRef = useRef(null);
   useEffect(() => {
