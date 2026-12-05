@@ -10,7 +10,7 @@ import Toasts from '@/components/Toasts';
 import ConfirmModal from '@/components/ConfirmModal';
 import useKept from '@/components/useKept';
 import ConfigError from '@/components/ConfigError';
-import { keepCalendar } from '@/lib/gcal';
+import { keepGoogle, googleStatus, GOOGLE_SCOPES } from '@/lib/gcal';
 import { clearDownloads, setDownloadOwner } from '@/public/offline-store';
 import Loading from '@/components/Loading';
 import AuthScreen from '@/components/AuthScreen';
@@ -23,6 +23,12 @@ const Ctx = createContext(null);
 
 /** Where Google, or a confirmation email, should send this person back to. */
 const comeBackTo = () => `${window.location.origin}${returnPath(window.location.pathname, window.location.search)}`;
+
+/*
+ * The scopes a Google connection asked for, kept across the trip to Google
+ * and back. Only a fallback: the server asks Google what was really granted.
+ */
+const ASKED_KEY = 'wander:google-scopes';
 
 export function useApp() {
   const ctx = useContext(Ctx);
@@ -77,7 +83,19 @@ export default function AppProvider({ children }) {
    * posted to the server. The panel used to win that race and report no —
    * correctly, at that instant, and wrongly by the time anyone read it.
    */
-  const [calendar, setCalendar] = useState({ at: 0, saving: false, error: '' });
+  /*
+   * Gmail comes back through the same hand-off (connectGoogle); `service`
+   * says which row asked, so the spinner and any error show on that one.
+   */
+  const [calendar, setCalendar] = useState({
+    at: 0, saving: false, error: '', service: 'calendar',
+  });
+  /*
+   * Bumped when one row disconnects Google: that ends Calendar and Gmail
+   * both, and the other row has to look again to know it.
+   */
+  const [googleRev, setGoogleRev] = useState(0);
+  const googleChanged = useCallback(() => setGoogleRev((n) => n + 1), []);
   /*
    * A password reset link, followed. It signs the person in and nothing more,
    * so the Account page's Password card opens for the new one while this is
@@ -181,15 +199,25 @@ export default function AppProvider({ children }) {
        */
       if (s && s.provider_refresh_token && !kept.current) {
         kept.current = true;
-        setCalendar({ at: 0, saving: true, error: '' });
-        keepCalendar(client, {
+        // What was asked for, and which row asked: its spinner and its error.
+        let asked = {};
+        try {
+          asked = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) || '{}') || {};
+          window.sessionStorage.removeItem(ASKED_KEY);
+        } catch { /* storage blocked, or not ours */ }
+        const service = asked.service === 'gmail' ? 'gmail' : 'calendar';
+        setCalendar({
+          at: 0, saving: true, error: '', service,
+        });
+        keepGoogle(client, {
           refresh_token: s.provider_refresh_token,
           access_token: s.provider_token || '',
           expires_in: 3600,
-          scope: 'https://www.googleapis.com/auth/calendar.readonly'
-            + ' https://www.googleapis.com/auth/calendar.events',
+          scope: String(asked.scopes || '') || GOOGLE_SCOPES.calendar,
         })
-          .then(() => setCalendar({ at: Date.now(), saving: false, error: '' }))
+          .then(() => setCalendar({
+            at: Date.now(), saving: false, error: '', service,
+          }))
           .catch((e) => {
             kept.current = false;
             /*
@@ -198,7 +226,9 @@ export default function AppProvider({ children }) {
              * none of their business — but the panel is the only thing that
              * reads this, and it is only on screen when somebody did ask.
              */
-            setCalendar({ at: 0, saving: false, error: (e && e.message) || 'That did not save.' });
+            setCalendar({
+              at: 0, saving: false, error: (e && e.message) || 'That did not save.', service,
+            });
           });
       }
     };
@@ -300,12 +330,28 @@ export default function AppProvider({ children }) {
    * agreed before — without it a reconnection comes back with an hour's access
    * and no way to renew it.
    */
-  const connectCalendar = useCallback(async () => {
+  /*
+   * Gmail is asked for the same way, and lands on the same grant: `service`
+   * is 'calendar' or 'gmail'. The new consent replaces the stored token, so
+   * it asks again for whatever is already connected as well —
+   * `include_granted_scopes` says the same thing to Google — or connecting
+   * Gmail would quietly disconnect the calendar.
+   */
+  const connectGoogle = useCallback(async (service = 'calendar') => {
+    const want = new Set([service]);
+    try {
+      const held = await googleStatus(supabase);
+      if (held.calendar) want.add('calendar');
+      if (held.gmail) want.add('gmail');
+    } catch { /* nothing held, or not known: ask for this one */ }
+    const scopes = [...want].map((w) => GOOGLE_SCOPES[w] || '').filter(Boolean).join(' ');
+    try {
+      window.sessionStorage.setItem(ASKED_KEY, JSON.stringify({ service, scopes }));
+    } catch { /* storage blocked */ }
     const options = {
       redirectTo: comeBackTo(),
-      scopes: 'https://www.googleapis.com/auth/calendar.readonly'
-        + ' https://www.googleapis.com/auth/calendar.events',
-      queryParams: { access_type: 'offline', prompt: 'consent' },
+      scopes,
+      queryParams: { access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true' },
     };
 
     /*
@@ -335,7 +381,7 @@ export default function AppProvider({ children }) {
        */
       if (/manual linking|not enabled|disabled/i.test(error.message || '')) {
         throw new Error('Turn on "Allow manual linking" in Supabase → Authentication → '
-          + 'Sign In / Providers before connecting a calendar to this account.');
+          + 'Sign In / Providers before connecting Google to this account.');
       }
       throw error;
     }
@@ -343,6 +389,8 @@ export default function AppProvider({ children }) {
     const { error } = await auth.signInWithOAuth({ provider: 'google', options });
     if (error) throw error;
   }, [supabase, user]);
+
+  const connectCalendar = useCallback(() => connectGoogle('calendar'), [connectGoogle]);
 
   const sendReset = useCallback(async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
@@ -383,12 +431,14 @@ export default function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
-    signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
+    signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
+    sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail, askConfirm,
   }), [
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
-    signIn, signUp, signInWithGoogle, connectCalendar, calendar, sendReset, signOut,
+    signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
+    sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail, askConfirm,
   ]);

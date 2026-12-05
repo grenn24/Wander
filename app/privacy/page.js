@@ -11,7 +11,7 @@ const CONTACT = 'hoodiheng@gmail.com';
 
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy Policy" updated="3 December 2026">
+    <LegalPage title="Privacy Policy" updated="5 December 2026">
       <p>
         Wander is a travel itinerary planner. This policy describes what it stores, what it
         sends elsewhere, and how to have it deleted. It is written to be read rather than
@@ -50,6 +50,9 @@ export default function Privacy() {
         </li>
         <li>
           <b>Google Calendar access, only if you connect it.</b> See the section below.
+        </li>
+        <li>
+          <b>Gmail access, only if you connect it.</b> See the section below.
         </li>
         <li>
           <b>Offline downloads, only when you request them.</b> The itinerary, addresses,
@@ -118,6 +121,32 @@ export default function Privacy() {
         account can read — not even yours. It never returns to your browser after the moment
         Google issues it. Disconnecting deletes it and revokes it at Google in the same step.
       </p>
+      <h2>Gmail</h2>
+      <p>
+        Connecting Gmail is optional, separate from signing in, and can be undone at any time.
+        If you connect it, Wander asks Google for one permission:{' '}
+        <b>Read your email</b> (<code>gmail.readonly</code>) — so the trip Assistant can find a
+        booking, ticket or confirmation in your inbox when you ask it about one.
+      </p>
+      <p>
+        <b>Only when you ask, and only what it needs.</b> Gmail is searched only while the
+        Assistant answers a question of yours, at most three searches per answer, and only
+        your own inbox — never that of anyone else on the trip. Each search reads at most five
+        emails: the sender, date, subject, the names of attachments (not their
+        contents) and the first few thousand characters of the text. Wander cannot send,
+        change or delete email.
+      </p>
+      <p>
+        <b>Emails it reads are sent to our planning provider</b> (OpenAI) to write that one
+        answer. Wander does not store them. What the Assistant writes from them is saved in
+        that conversation, which only you can see, together with the subjects of the emails it
+        read.
+      </p>
+      <p>
+        Gmail and Google Calendar share one Google permission, held as described above:
+        disconnecting either revokes both at Google.
+      </p>
+
       <p>
         Wander&rsquo;s use and transfer of information received from Google APIs to any other
         app adheres to the{' '}
@@ -142,8 +171,10 @@ export default function Privacy() {
         <li>
           <b>OpenAI</b> — turns your requests into plans. It receives what you type or attach,
           recent Wander conversation for that trip, the trip and its activities when you ask
-          for a change, and calendar entries within the trip&rsquo;s dates when a calendar is
-          connected. It does not receive your email address or your account.
+          for a change, calendar entries within the trip&rsquo;s dates when a calendar is
+          connected, and the emails the trip Assistant reads when Gmail is connected and you
+          ask it about something in your inbox. It does not receive your account, or your email
+          address unless it is written in an email the Assistant reads.
         </li>
         <li>
           <b>Resend</b> — delivers Wander&rsquo;s emails, only if you turn them on. It receives

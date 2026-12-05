@@ -13,7 +13,7 @@ import { TRANSPORT_IDS, detailsSchema, cleanDetails } from '@/lib/entryShape';
 import { after } from 'next/server';
 import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { openDraft, draftWriter } from '@/lib/planDraft';
-import { listEvents, connection } from '@/lib/googleCal';
+import { listEvents, connection, holds } from '@/lib/googleCal';
 import { hasExclusiveScope } from '@/lib/planScope';
 import { cleanFixed, fixedBlock, isHomeFlight } from '@/lib/flightPlan';
 import { homeOf } from '@/lib/home';
@@ -430,7 +430,7 @@ const ORIGIN_QUESTION = {
  */
 async function theirCalendar(user, prompt, today, fixed) {
   try {
-    if (!(await connection(user.id))) return null;
+    if (!holds(await connection(user.id), 'calendar')) return null;
 
     // Dates already settled with the flights are the dates; no need to ask again.
     const when = fixed ? fixed : await askJson({

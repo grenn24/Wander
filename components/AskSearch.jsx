@@ -1,7 +1,11 @@
 'use client';
 import { useId, useState } from 'react';
-import { ChevronDown, FileText, Globe, Loader2, Search, TextSearch } from 'lucide-react';
-import { cleanSourceUrl, settledSteps, sourceSite, stepsSummary } from '@/lib/tripAsk';
+import {
+  ChevronDown, FileText, Globe, Loader2, Mail, Search, TextSearch,
+} from 'lucide-react';
+import {
+  cleanSourceUrl, settledSteps, sourceSite, stepsSummary, stepsWhere,
+} from '@/lib/tripAsk';
 import s from './TripAsk.module.css';
 
 // Sites shown under a search before "+ more".
@@ -57,7 +61,33 @@ function Page({ url }) {
   return <a className={s.readLink} href={href} target="_blank" rel="noopener noreferrer" data-tip={href}>{shortPage(href)}</a>;
 }
 
+/* Their own inbox: the search, then the emails it read by subject. Not
+   links: an email has nowhere to open on the web. */
+function MailStep({ step, busy }) {
+  const subjects = step.subjects || [];
+  return (
+    <li className={s.step}>
+      {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Mail size={14} aria-hidden="true" />}
+      <div>
+        <span className={s.stepText}>{step.query ? `“${step.query}”` : 'Your email'}</span>
+        {busy ? null : step.failed ? <span className={s.more}> · could not search</span>
+          : subjects.length ? (
+            <span className={s.stepSites}>
+              {subjects.map((x, i) => (
+                // eslint-disable-next-line react/no-array-index-key
+                <span key={i} className={`${s.cite} ${s.subject}`} title={x}
+                  style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}>{x}</span>
+              ))}
+            </span>
+          ) : <span className={s.more}> · no emails found</span>}
+      </div>
+    </li>
+  );
+}
+
 function Step({ step }) {
+  if (step.kind === 'mail') return <MailStep step={step} />;
+  if (step.pending && step.mail) return <MailStep step={step} busy />;
   if (step.kind === 'search') {
     return (
       <li className={s.step}>
@@ -113,11 +143,19 @@ export default function AskSearch({ steps, writing, gathering }) {
   const busy = writing && (gathering || pending);
   const open = chosen ?? (writing && gathering);
   const summary = stepsSummary(list);
-  const label = pending ? 'Searching the web' : busy ? 'Thinking' : 'Searched the web';
+  // The web, their inbox (app/api/trips/ask), or both.
+  const where = stepsWhere(list);
+  const mailing = writing && list.some((x) => x.pending && x.mail);
+  const label = mailing ? 'Searching your email'
+    : pending ? 'Searching the web'
+      : busy ? 'Thinking'
+        : where === 'mail' ? 'Searched your email'
+          : where === 'both' ? 'Searched the web and your email' : 'Searched the web';
   return (
     <div className={s.trail}>
       <button type="button" className={s.trailHead} aria-expanded={open} aria-controls={id} onClick={() => setChosen(!open)}>
-        {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
+        {busy ? <Loader2 size={14} className="spin" aria-hidden="true" />
+          : where === 'mail' ? <Mail size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
         <span>{label}{summary ? <span className={s.trailCount}> · {summary}</span> : null}</span>
         <ChevronDown size={14} className={s.chev} aria-hidden="true" />
       </button>

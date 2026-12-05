@@ -241,7 +241,8 @@ test('the Assistant can change the trip, through the command bar\'s editor, and 
   const route = read('app/api/trips/ask/route.js');
   assert.doesNotMatch(route, /You cannot change the trip/);
   assert.match(route, /name: 'change_trip'/);
-  assert.match(route, /tools: \[\{ type: 'web_search' \}, CHANGE_TOOL, DESK_TOOL\]/);
+  // Their inbox only when they have connected Gmail.
+  assert.match(route, /tools: \[\{ type: 'web_search' \}, CHANGE_TOOL, DESK_TOOL, \.\.\.\(withMail \? \[MAIL_TOOL\] : \[\]\)\]/);
   assert.match(route, /proposeEdits\(/);
   assert.match(route, /Never tell them to make the change themselves/);
   // Nothing on the server writes to the trip: Apply on the page does.

@@ -393,9 +393,8 @@ that instruction through `proposeEdits` in `lib/tripEdits.js` — the same
 schema, rules and sanitiser `/api/command` uses, on the trip just read with the
 asker's JWT, with their calendar — and streams the result as a `proposal`
 (summary + ops), a `question` the editor needs answered, or a
-`proposal_error`. The tool's result is never sent back to the model, so there
-is still no loop: one answer, then at most one proposal. Nothing on the server
-writes. `components/AskChanges.jsx` shows the edits under the answer with
+`proposal_error`. The tool's result is never sent back to the model: one
+answer, then at most one proposal. Nothing on the server writes. `components/AskChanges.jsx` shows the edits under the answer with
 Apply / Discard; Apply goes through `useApplyChanges` (place check, then
 `applyChanges` in `lib/tripChanges.js`), the same path the command bar uses.
 The outcome (`proposal.state`: pending / applied / discarded) is kept in the
@@ -403,6 +402,28 @@ saved chat, and `changeNote` tells the model on later turns what became of it.
 An editor question's options are tapped as the next message. Change the edit
 rules in `lib/tripEdits.js` and both surfaces get them; the tests that pin
 those rules read that file.
+
+**The Assistant reads the asker's Gmail, when they have connected it.**
+Settings → Connected apps has a Gmail row (`components/GmailLink.jsx`) beside
+Google Calendar. Both are scopes on ONE Google grant: one `google_tokens` row,
+and "connected" means the scope is in what Google really granted
+(`holds()` in `lib/googleCal.js`; the connect route asks Google's tokeninfo,
+because the consent screen lets people untick a scope). `connectGoogle(service)`
+in `AppProvider` asks for the new scope plus whatever is held, with
+`include_granted_scopes`. Disconnecting either revokes both — Google has no
+partial revoke — and the confirmation says so. With Gmail held, the route
+offers `search_email({ query })` (Gmail search syntax): `lib/gmail.js` reads at
+most five messages per search, `lib/gmailText.js` turns them into fenced text,
+and the answer continues in a second Responses request that replays the first
+one's output items (reasoning goes back only because the request asks for
+`reasoning.encrypted_content`; `store` stays false). At most three searches,
+then the tool is withheld so it must answer. The page shows each search as a
+`mail` step with the subjects read. Only the asker's own inbox, never a
+co-traveller's; nothing from it is stored except the answer and subjects in
+their private chat. Google side: the Gmail API must be enabled in the OAuth
+client's Cloud project, and `gmail.readonly` is a restricted scope — fine for
+test users, but opening it to everyone needs Google's verification and a
+security assessment.
 
 **The agreed next step, not yet built:** one bounded tool-use pass after the
 plan lands — `find_place` and `place_details`, hard cap of ~8 calls — to fill in

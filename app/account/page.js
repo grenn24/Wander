@@ -8,6 +8,7 @@ import {
 import AppProvider, { useApp } from '@/components/AppProvider';
 import TopBar from '@/components/TopBar';
 import CalendarLink from '@/components/CalendarLink';
+import GmailLink from '@/components/GmailLink';
 import HomeAirports from '@/components/HomeAirports';
 import AccountPassword from '@/components/AccountPassword';
 import AccountName from '@/components/AccountName';
@@ -139,6 +140,7 @@ function Account() {
                 <SettingsGroup id="connected" title="Connected apps"
                   hint="Services Wander can use on your behalf, only once you connect them.">
                   <CalendarLink mode="account" />
+                  <GmailLink />
                 </SettingsGroup>
               ) : null}
 

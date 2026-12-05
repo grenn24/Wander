@@ -7,7 +7,7 @@ import { useApp } from '@/components/AppProvider';
 import { SettingRow } from '@/components/SettingRow';
 import Waiting, { Skel } from '@/components/Waiting';
 import {
-  calendarStatus, dropCalendar, pushTrip, unpushTrip,
+  googleStatus, dropGoogle, pushTrip, unpushTrip,
 } from '@/lib/gcal';
 
 /**
@@ -23,7 +23,9 @@ import {
  * guess what the other has done.
  */
 export default function CalendarLink({ mode = 'account', trip = null, synced = false }) {
-  const { supabase, connectCalendar, calendar, pushToast, fail, askConfirm } = useApp();
+  const {
+    supabase, connectGoogle, calendar, googleRev, googleChanged, pushToast, fail, askConfirm,
+  } = useApp();
   const [state, setState] = useState(null); // null while unknown
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -34,7 +36,7 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   const look = useCallback(async () => {
     if (!supabase) return;
     try {
-      setState(await calendarStatus(supabase));
+      setState(await googleStatus(supabase));
     } catch (e) {
       setState({ available: false, connected: false });
     }
@@ -48,14 +50,15 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
    * so. `calendar.at` changes when the second one lands, which is the cue to
    * stop believing the answer to the first.
    */
-  useEffect(() => { look(); }, [look, calendar.at]);
+  // And when the Gmail row has disconnected Google, which ends this too.
+  useEffect(() => { look(); }, [look, calendar.at, googleRev]);
 
   async function connect() {
     setErr(''); setBusy('connect');
     try {
       // Leaves for Google and comes back, so nothing after this runs on the
       // way out.
-      await connectCalendar();
+      await connectGoogle('calendar');
     } catch (e) {
       setErr(e.message || 'Could not start the connection.');
       setBusy('');
@@ -64,16 +67,21 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
 
   async function disconnect() {
     // Revoked at Google, so getting it back means going through Google again.
+    // Gmail shares the grant, so it goes too (app/api/google/connect).
+    const both = !!(state && state.gmail);
     if (!(await askConfirm({
       title: 'Disconnect Google Calendar?',
       confirmLabel: 'Disconnect',
-      body: 'Wander loses access to your calendar. Events already added stay there.',
+      body: both
+        ? 'Gmail disconnects too: Google removes both together. Events already added stay there.'
+        : 'Wander loses access to your calendar. Events already added stay there.',
     }))) return;
     setErr(''); setBusy('drop');
     try {
-      await dropCalendar(supabase);
+      await dropGoogle(supabase);
       await look();
-      pushToast('Google Calendar disconnected.');
+      googleChanged(); // the other row
+      pushToast(both ? 'Google Calendar and Gmail disconnected.' : 'Google Calendar disconnected.');
     } catch (e) {
       setErr(e.message || 'Could not disconnect.');
     } finally { setBusy(''); }
@@ -121,7 +129,11 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
 
   /* The panel's own failure, or the one that happened on the way back from
      Google before this panel existed to see it. */
-  const said = err || (mode === 'account' ? calendar.error : '');
+  // The Google hand-off is shared with Gmail (components/GmailLink.jsx): only
+  // this row's own connection shows here.
+  const mine = calendar.service !== 'gmail';
+  const saving = mine && calendar.saving;
+  const said = err || (mode === 'account' && mine ? calendar.error : '');
   const problem = said ? (
     <p className="err" style={{ marginTop: 12 }}><TriangleAlert size={14} /> {said}</p>
   ) : null;
@@ -199,7 +211,7 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   return (
     <SettingRow
       name="Google Calendar"
-      sub={calendar.saving ? 'Finishing the connection'
+      sub={saving ? 'Finishing the connection'
         : state === null ? (
           <Waiting label="Checking your calendar connection">
             <Skel className="skel-line" w="min(300px, 80%)" />
@@ -211,7 +223,7 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
               : 'Plan around what you already have on. Only a trip’s own dates are read.'}
       more={said ? <p className="err"><TriangleAlert size={14} /> {said}</p> : null}
     >
-      {calendar.saving ? <Loader2 size={15} className="spin" aria-hidden="true" />
+      {saving ? <Loader2 size={15} className="spin" aria-hidden="true" />
         : state === null ? <Skel w={96} h={30} style={{ display: 'block', borderRadius: 7 }} />
         : !state.available ? null
           : state.connected ? (
