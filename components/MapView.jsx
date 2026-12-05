@@ -708,11 +708,12 @@ export default function MapView({
   /*
    * Free text: whatever they are actually after, biased to the same view.
    * `again` is the same words asked for a moved map: the cards stay up while
-   * it looks, and whatever place is open stays open.
+   * it looks, and whatever place is open stays open. `words` is a search
+   * picked from the suggestions, which the box's state has not caught up with.
    */
-  async function runSearch(e, again = false) {
+  async function runSearch(e, again = false, words = null) {
     if (e) e.preventDefault();
-    const q = again ? asked.current : query.trim();
+    const q = again ? asked.current : String(words == null ? query : words).trim();
     if (!q || !mapsReady) return;
     const id = ++askId.current;
     asked.current = q;
@@ -759,15 +760,42 @@ export default function MapView({
     pickKind(null); setPlaces([]);
   }
 
+  /*
+   * A place picked from the search's suggestions: what the last search found
+   * gives way to it, it opens as a result does, and the map goes to it once
+   * its details say where it is — unless another place has been opened or
+   * this one closed by then.
+   */
+  const flyTo = useRef(null);
+  function pickSuggestion(idea) {
+    askId.current += 1;
+    setSearching(false); setRefreshing(false); setHits(null); setKind(null); setPlaces([]);
+    setQuery(idea.main);
+    // Through the map's places, so a bookmarked one opens as its bookmark.
+    const known = mapPlaces.find((p) => p.place_id === idea.place_id);
+    const p = known || { id: `ac-${idea.place_id}`, place_id: idea.place_id, name: idea.main };
+    openPlace(p);
+    flyTo.current = p.id;
+    placeDetails(idea.place_id)
+      .then((d) => {
+        if (flyTo.current !== p.id || !d || d.lat == null || d.lng == null) return;
+        flyTo.current = null;
+        setFit({ key: `ac:${p.id}:${Date.now()}`, points: [{ lat: d.lat, lng: d.lng }] });
+      })
+      .catch(() => {});
+  }
+
   /* ------------------------------------------------------------- a place --- */
 
   const leaveStreet = () => { setStreet(null); setStreetState('off'); };
   function closePlace() {
+    flyTo.current = null;
     leaveStreet(); setRoute(null); setPlace(null); setPlaceMode('place');
   }
 
   /** Open a place in the panel: a result ({ name, location, detail, ... }) or a bare place id. */
   function openPlace(p) {
+    flyTo.current = null;
     leaveStreet(); setRoute(null); setPlaceMode('place');
     setPickedPlace(p.id);
     setPlace({
@@ -1233,6 +1261,8 @@ export default function MapView({
         <MapExploreBar query={query} onQuery={setQuery} searching={searching}
           /* What is found shows on the map and in the cards over it; on a phone the sheet would cover both. */
           onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}
+          near={view} onPickPlace={pickSuggestion}
+          onPickSearch={(words) => { setQuery(words); runSearch(null, false, words); setSheetOpen(false); }}
           kind={kind} onKind={(k) => { pickKind(k); if (k) setSheetOpen(false); }}
           showingFinds={showingFinds} onClear={clearFinds}
           disabled={!mapsReady} />
