@@ -57,6 +57,7 @@ export default function TripTabPage({ params }) {
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity,
     setActivityCoords, addActivities, addPackingItems, setTransitPick, setActivityGroup,
     addPacking, updatePacking, deletePacking, saveNotes, removeMember, updateTrip, setTrip,
+    files, filesOn, attachFiles, removeFile,
   } = useTrip();
 
   const [editing, setEditing] = useState(null);
@@ -197,7 +198,8 @@ export default function TripTabPage({ params }) {
           onUpdateTrip={updateTrip}
           onOpenSharing={() => { setTripSection('people'); setTripDraft({ ...trip }); }}
           onEditCover={() => setCoverOpen(true)}
-          onHistory={historyOn ? () => setHistoryOpen(true) : null} />
+          onHistory={historyOn ? () => setHistoryOpen(true) : null}
+          files={filesOn ? files : null} />
       ) : null}
 
       {tab === 'map' ? (
@@ -234,7 +236,14 @@ export default function TripTabPage({ params }) {
       {editingShown.value ? (
         <ActivityModal draft={editingShown.value} leaving={editingShown.leaving} days={days} currency={trip.currency}
           onChange={setEditing}
-          onSave={(d) => { saveActivity(d); setEditing(null); }}
+          files={filesOn ? files : null}
+          onAttach={attachFiles}
+          onRemoveFile={removeFile}
+          // Files picked for a new activity wait for it to exist.
+          onSave={(d, queued) => {
+            saveActivity(d).then((row) => { if (row && queued && queued.length) attachFiles(row.id, queued); });
+            setEditing(null);
+          }}
           onDelete={(d) => { deleteActivity(d); setEditing(null); }}
           onClose={() => setEditing(null)} />
       ) : null}

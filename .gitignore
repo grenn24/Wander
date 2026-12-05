@@ -8,4 +8,6 @@ node_modules
 # Scratch space and generated output. Nothing in here is ever committed.
 tmp/
 output/
+# pdf.js's fonts and character maps, copied from node_modules (scripts/pdfjs-assets.mjs).
+/public/pdfjs/
 .codex-remote-attachments/

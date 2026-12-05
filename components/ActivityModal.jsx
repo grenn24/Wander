@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { X, Loader2, MapPin } from 'lucide-react';
+import { X, Loader2, MapPin, Paperclip, FileText, FileImage } from 'lucide-react';
 import { CATEGORIES, amountError, fmtDay } from '@/lib/util';
 import { TRANSPORT, transportOf } from '@/lib/transport';
 import { searchPlaces } from '@/lib/geo';
@@ -14,6 +14,13 @@ import { googleMapsAvailable } from '@/components/GoogleMap';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import { useShortcut } from '@/lib/modKey';
+import { useApp } from '@/components/AppProvider';
+import dynamic from 'next/dynamic';
+import Lightbox from '@/components/Lightbox';
+import { ACCEPT, checkFiles, fileKind, fileLink, fileSize, isPicture } from '@/lib/activityFiles';
+
+// Only in the browser, and only once a file is opened: it brings pdf.js.
+const FileViewer = dynamic(() => import('@/components/FileViewer'), { ssr: false });
 
 /**
  * Whether there is room to put the map beside the form.
@@ -49,7 +56,10 @@ function useRoomForMap() {
   return wide;
 }
 
-export default function ActivityModal({ draft, days, currency, onChange, onSave, onDelete, onClose, leaving = false }) {
+export default function ActivityModal({
+  draft, days, currency, onChange, onSave, onDelete, onClose, leaving = false,
+  files = null, onAttach, onRemoveFile,
+}) {
   const [hits, setHits] = useState([]);
   const saveKey = useShortcut('↵');
   const [searching, setSearching] = useState(false);
@@ -68,7 +78,13 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
   const wide = useRoomForMap();
 
   const set = (patch) => onChange({ ...draft, ...patch });
-  const dirty = JSON.stringify(draft) !== pristine.current;
+  /*
+   * Files are kept out of the draft. On a saved activity they are stored the
+   * moment they are picked, as a cover is; a new one has nowhere to put them
+   * yet, so they wait here and go up once it is saved.
+   */
+  const [queued, setQueued] = useState([]);
+  const dirty = JSON.stringify(draft) !== pristine.current || queued.length > 0;
 
   const attemptClose = useCallback(() => {
     if (dirty) setConfirm('discard'); else onClose();
@@ -90,12 +106,15 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
   function save() {
     if (!canSave) return;
     if (outsideStay && confirm !== 'outside') { setConfirm('outside'); return; }
-    onSave(draft);
+    onSave(draft, queued);
   }
 
+  // A question asked over the editor takes Escape and the save keys itself:
+  // both dialogs listen on the document, and this one listens first.
+  const asking = useRef(false);
   useModalChrome({
-    onEscape: () => { if (mapExpanded) closeMap(); else attemptClose(); },
-    onSubmit: () => { if (!mapExpanded && !confirm) save(); },
+    onEscape: () => { if (asking.current) return; if (mapExpanded) closeMap(); else attemptClose(); },
+    onSubmit: () => { if (!asking.current && !mapExpanded && !confirm) save(); },
   });
   // On a phone this is a sheet, and a sheet can be pushed away by its head.
   const pull = useSheetDismiss({ ref: boxRef, onClose: attemptClose });
@@ -217,10 +236,81 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
       expanded={expanded} onExpand={expanded ? undefined : () => setMapExpanded(true)} />
   );
 
+  /* ------------------------------------------------------------ files --- */
+  const { supabase, askConfirm } = useApp();
+  const picker = useRef(null);
+  const [fileErr, setFileErr] = useState('');
+  const [links, setLinks] = useState({}); // path -> { view, save } signed links
+  const [viewing, setViewing] = useState(-1); // which picture the photo viewer shows
+  const [opened, setOpened] = useState(null); // the file in the file viewer
+  const attached = files && draft.id
+    ? files.filter((f) => String(f.activity_id) === String(draft.id)) : [];
+  const stored = attached.filter((f) => f.path && !f.uploading);
+  const pictures = stored.filter((f) => isPicture(f.mime) && links[f.path]);
+
+  // Links are asked for before anyone clicks: Download is a plain link, and a
+  // phone will not follow one that is made after the tap. Asked again before
+  // the last ones run out.
+  const [linkRound, setLinkRound] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setLinkRound((n) => n + 1), 30 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+  const storedKey = stored.map((f) => f.path).join('|');
+  useEffect(() => {
+    if (!supabase || !stored.length) return undefined;
+    let alive = true;
+    // One signature per file: the download link is the same one with the name added.
+    Promise.all(stored.map(async (f) => [f.path, { view: await fileLink(supabase, f), save: await fileLink(supabase, f, true) }]))
+      .then((pairs) => { if (alive) setLinks(Object.fromEntries(pairs)); });
+    return () => { alive = false; };
+  }, [supabase, storedKey, linkRound]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* Pictures open in the photo viewer, which can zoom; everything else in the
+     file viewer. Both have Download, and neither leaves the page. */
+  function openFile(f) {
+    const at = pictures.indexOf(f);
+    if (at >= 0) setViewing(at); else setOpened(f);
+  }
+
+  function take(list) {
+    const { ok, why } = checkFiles(list);
+    setFileErr(why);
+    if (!ok.length) return;
+    if (draft.id) onAttach(draft.id, ok);
+    else setQueued((was) => [...was, ...ok]);
+  }
+
+  async function removeStored(f) {
+    asking.current = true;
+    const yes = await askConfirm({
+      title: 'Remove file?',
+      body: `“${f.name}” will be removed for everyone on the trip.`,
+      confirmLabel: 'Remove',
+    });
+    asking.current = false;
+    if (yes) onRemoveFile(f);
+  }
+
+  const chipIcon = (f) => (isPicture(f.mime || (f.type || ''))
+    ? <FileImage size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />);
+
+  const dropFiles = files ? {
+    onDragOver: (e) => {
+      if (Array.from(e.dataTransfer?.types || []).includes('Files')) {
+        e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      }
+    },
+    onDrop: (e) => {
+      if (!e.dataTransfer?.files?.length) return;
+      e.preventDefault(); take(e.dataTransfer.files);
+    },
+  } : {};
+
   return (
     <div className="backdrop" data-state={leaving ? 'exit' : undefined}
       onMouseDown={(e) => { if (e.target === e.currentTarget) attemptClose(); }}>
-      <div className={`modal${beside ? ' modal-wide' : ''}`} ref={boxRef} {...pull} tabIndex={-1}
+      <div className={`modal${beside ? ' modal-wide' : ''}`} ref={boxRef} {...pull} {...dropFiles} tabIndex={-1}
         aria-hidden={mapExpanded ? 'true' : undefined}
         role="dialog" aria-modal="true" aria-label="Activity">
         <div className="modal-head">
@@ -469,6 +559,50 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
                 placeholder="Opening hours, who booked it, what to bring…"
                 onChange={(e) => set({ notes: e.target.value })} />
             </div>
+
+            {files ? (
+              <div className="field">
+                <span className="label" id="af-label">Files</span>
+                <div className="filechips" role="group" aria-labelledby="af-label">
+                  {attached.map((f) => {
+                    const tip = `${fileKind(f)} · ${fileSize(f.size)}`;
+                    return (
+                      <span key={f.id} className="filechip" aria-busy={f.uploading ? 'true' : undefined}>
+                        {f.uploading ? <Loader2 size={14} className="spin" aria-label="Uploading" /> : chipIcon(f)}
+                        {f.uploading || !links[f.path] ? (
+                          <span className="filechip-name" data-tip={tip}>{f.name}</span>
+                        ) : (
+                          <button type="button" className="filechip-name" data-tip={tip}
+                            onClick={() => openFile(f)}>{f.name}</button>
+                        )}
+                        {f.uploading ? null : (
+                          <button type="button" className="filechip-x" aria-label={`Remove ${f.name}`}
+                            data-tip="Remove" onClick={() => removeStored(f)}>
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                  {queued.map((f, i) => (
+                    <span key={`q-${i}-${f.name}`} className="filechip">
+                      {chipIcon(f)}
+                      <span className="filechip-name" data-tip={`${fileKind(f)} · ${fileSize(f.size)}`}>{f.name}</span>
+                      <button type="button" className="filechip-x" aria-label={`Remove ${f.name}`}
+                        data-tip="Remove" onClick={() => setQueued((was) => was.filter((x) => x !== f))}>
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                  <button className="btn sm" type="button" onClick={() => picker.current && picker.current.click()}>
+                    <Paperclip size={14} aria-hidden="true" /> Attach files
+                  </button>
+                </div>
+                <input ref={picker} type="file" accept={ACCEPT} multiple hidden
+                  onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
+                {fileErr ? <div className="err" role="alert">{fileErr}</div> : null}
+              </div>
+            ) : null}
           </div>
 
           {beside && !mapExpanded ? (
@@ -518,6 +652,17 @@ export default function ActivityModal({ draft, days, currency, onChange, onSave,
           )}
         </div>
       </div>
+
+      {viewing >= 0 && pictures[viewing] ? (
+        <Lightbox photos={pictures.map((f) => ({ url: links[f.path].view, download: links[f.path].save, caption: f.name }))}
+          index={viewing} alt={draft.title || 'Attached picture'}
+          onIndex={setViewing} onClose={() => setViewing(-1)} />
+      ) : null}
+
+      {opened ? (
+        <FileViewer file={opened} url={links[opened.path]?.view} saveUrl={links[opened.path]?.save}
+          onClose={() => setOpened(null)} />
+      ) : null}
 
       {mapExpanded ? (
         <div className="amap-expanded-backdrop"

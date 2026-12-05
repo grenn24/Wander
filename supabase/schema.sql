@@ -143,6 +143,25 @@ create index if not exists trip_bookmarks_trip_idx on public.trip_bookmarks (tri
 create unique index if not exists trip_bookmarks_trip_place_idx
   on public.trip_bookmarks (trip_id, place_id) where place_id is not null;
 
+-- Files attached to an activity (tickets, confirmations), stored in the private
+-- activity-files bucket at <trip id>/<random name>. activity_id is not a foreign
+-- key: deleting an activity keeps its files, so Undo and restoring a version
+-- bring them back. The app treats the table as optional. The bucket is not in
+-- this file: see migrations/20261205100000_activity_files.sql.
+create table if not exists public.activity_files (
+  id          uuid primary key default gen_random_uuid(),
+  trip_id     uuid not null references public.trips(id) on delete cascade,
+  activity_id uuid not null,
+  name        text not null check (char_length(name) between 1 and 255),
+  path        text not null unique,
+  mime        text not null default '',
+  size        bigint not null default 0,
+  created_by  uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists activity_files_trip_idx on public.activity_files (trip_id, created_at);
+create index if not exists activity_files_activity_idx on public.activity_files (activity_id);
+
 -- ------------------------------------------------- v1 -> v2 column adds ----
 alter table public.trip_members add column if not exists display_name text;
 alter table public.trips        add column if not exists share_code   text;
@@ -580,6 +599,8 @@ grant select, insert on public.trip_agent_messages to authenticated;
 -- A chat is one person's own; deleting it means deleting it.
 grant select, insert, update, delete on public.trip_chats to authenticated;
 grant select, insert, update, delete on public.plan_drafts to authenticated;
+-- A file is added or taken away, never changed.
+grant select, insert, delete on public.activity_files to authenticated;
 -- The server's own reach (the service role), granted outright because newer
 -- projects no longer hand it new tables. Deleting an account (app/api/account)
 -- hands the person's shared trips on first and revokes their calendar token;
@@ -602,6 +623,7 @@ alter table public.trip_chats enable row level security;
 alter table public.plan_drafts enable row level security;
 alter table public.trip_bookmark_categories enable row level security;
 alter table public.trip_bookmarks enable row level security;
+alter table public.activity_files enable row level security;
 
 -- Deleted trips are invisible, and cannot be changed by a plain UPDATE either:
 -- the WITH CHECK is what stops a member deleting a trip by setting deleted_at
@@ -666,6 +688,25 @@ create policy bookmarks_all on public.trip_bookmarks for all to authenticated
       where c.id = category_id and c.trip_id = trip_bookmarks.trip_id))
   );
 
+drop policy if exists activity_files_read on public.activity_files;
+create policy activity_files_read on public.activity_files for select to authenticated
+  using (public.is_trip_member(trip_id));
+
+-- Only onto an activity of the same trip, and only as yourself.
+drop policy if exists activity_files_add on public.activity_files;
+create policy activity_files_add on public.activity_files for insert to authenticated
+  with check (
+    public.is_trip_member(trip_id)
+    and created_by = auth.uid()
+    and split_part(path, '/', 1) = trip_id::text
+    and exists (select 1 from public.activities a
+                where a.id = activity_files.activity_id and a.trip_id = activity_files.trip_id)
+  );
+
+drop policy if exists activity_files_remove on public.activity_files;
+create policy activity_files_remove on public.activity_files for delete to authenticated
+  using (public.is_trip_member(trip_id));
+
 drop policy if exists agent_messages_select on public.trip_agent_messages;
 create policy agent_messages_select on public.trip_agent_messages for select to authenticated
   using (public.is_trip_member(trip_id));
@@ -693,12 +734,13 @@ alter table public.packing_items replica identity full;
 alter table public.trip_agent_messages replica identity full;
 alter table public.trip_bookmark_categories replica identity full;
 alter table public.trip_bookmarks replica identity full;
+alter table public.activity_files replica identity full;
 
 do $do$
 declare t text;
 begin
   foreach t in array array['trips','trip_members','activities','packing_items','trip_agent_messages',
-                           'trip_bookmark_categories','trip_bookmarks'] loop
+                           'trip_bookmark_categories','trip_bookmarks','activity_files'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when others then null;

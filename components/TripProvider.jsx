@@ -14,6 +14,7 @@ import { activityRow } from '@/lib/entryShape';
 import { activityCopy } from '@/lib/tripCopy';
 import { arrivalQueries, arrivalPins } from '@/lib/geo';
 import { authHeader } from '@/lib/supabase';
+import { attachFile, dropFiles } from '@/lib/activityFiles';
 
 const Ctx = createContext(null);
 
@@ -378,6 +379,119 @@ export default function TripProvider({ tripId, children }) {
     });
   }, [supabase, tripId, bookmarks, bookmarkCategories, fail, loadBookmarks, pushToast]);
 
+  /* ------------------------------------------------------------- files --- */
+  /*
+   * Files attached to activities: tickets, confirmations (lib/activityFiles.js).
+   * Optional, as the bookmarks are and for the same reasons: a database that
+   * has not had migrations/20261205100000_activity_files.sql run offers no
+   * files, and they are kept live on a channel of their own.
+   *
+   * A file being uploaded is in the list already, with `uploading` set, so the
+   * editor and the itinerary show it at once; a reload keeps it there.
+   */
+  const [files, setFiles] = useState([]);
+  const [filesOn, setFilesOn] = useState(false);
+  const uploading = useRef([]);
+  const fileToken = useRef(0);
+  const loadFiles = useCallback(async (id) => {
+    if (!supabase || !id) return;
+    const mine = fileToken.current + 1;
+    fileToken.current = mine;
+    let r;
+    try {
+      r = await readWithSessionRecovery(supabase, () => supabase.from('activity_files')
+        .select('*').eq('trip_id', id).order('created_at'));
+    } catch {
+      return;
+    }
+    if (mine !== fileToken.current) return;
+    if (r.error) {
+      if (missingTable(r.error)) { setFilesOn(false); setFiles([]); }
+      return;
+    }
+    setFiles([...(r.data || []), ...uploading.current.filter((u) => u.trip_id === id)]);
+    setFilesOn(true);
+  }, [supabase]);
+
+  useEffect(() => {
+    setFiles([]); setFilesOn(false);
+    if (userId) loadFiles(tripId);
+    return () => { fileToken.current += 1; };
+  }, [tripId, userId, loadFiles]);
+
+  const seenFileRevision = useRef(sessionRevision);
+  useEffect(() => {
+    if (seenFileRevision.current === sessionRevision) return;
+    seenFileRevision.current = sessionRevision;
+    if (userId) loadFiles(tripId);
+  }, [sessionRevision, tripId, userId, loadFiles]);
+
+  const fileLoad = useRef(loadFiles);
+  fileLoad.current = loadFiles;
+  useEffect(() => {
+    if (!supabase || !tripId || !userId || !filesOn) return undefined;
+    let timer = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { fileLoad.current(tripId); }, 250);
+    };
+    const ch = supabase.channel(`trip-files-${tripId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_files', filter: `trip_id=eq.${tripId}` }, refresh)
+      .subscribe();
+    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+  }, [supabase, tripId, userId, filesOn]);
+
+  /** Attach picked files (already checked: checkFiles) to a saved activity. */
+  const attachFiles = useCallback(async (activityId, picked) => {
+    if (!supabase || !tripId || !activityId || !picked || !picked.length) return;
+    const pending = Array.from(picked).map((file) => ({
+      id: `up-${Math.random().toString(36).slice(2, 10)}`,
+      trip_id: tripId, activity_id: activityId, name: file.name, size: file.size,
+      mime: file.type || '', path: '', uploading: true,
+    }));
+    uploading.current = [...uploading.current, ...pending];
+    setFiles((prev) => [...prev, ...pending]);
+    await Promise.all(Array.from(picked).map(async (file, i) => {
+      const temp = pending[i];
+      let row = null;
+      try {
+        row = await attachFile(supabase, tripId, activityId, file);
+      } catch (e) {
+        pushToast(e.message, { kind: 'error' });
+      }
+      uploading.current = uploading.current.filter((u) => u !== temp);
+      setFiles((prev) => {
+        const rest = prev.filter((f) => f.id !== temp.id && (!row || f.id !== row.id));
+        return row ? [...rest, row] : rest;
+      });
+    }));
+  }, [supabase, tripId, pushToast]);
+
+  /*
+   * The row goes at once; the file itself a little later, so Undo can put the
+   * row back over the same file.
+   */
+  const removeFile = useCallback(async (file) => {
+    if (!supabase || !file || file.uploading) return;
+    setFiles((prev) => prev.filter((f) => f.id !== file.id));
+    const { error } = await supabase.from('activity_files').delete().eq('id', file.id);
+    if (error) { fail(error); loadFiles(tripId); return; }
+    const later = setTimeout(() => { dropFiles(supabase, [file.path]); }, 12000);
+    pushToast(`Removed “${file.name}”.`, {
+      action: {
+        label: 'Undo',
+        run: async () => {
+          clearTimeout(later);
+          const { id, trip_id, activity_id, name, path, mime, size } = file;
+          const { data, error: e2 } = await supabase.from('activity_files')
+            .insert({ id, trip_id, activity_id, name, path, mime, size }).select().single();
+          if (e2) { fail(e2); return; }
+          if (data) setFiles((prev) => [...prev.filter((f) => f.id !== data.id), data]);
+        },
+      },
+    });
+  }, [supabase, tripId, fail, loadFiles, pushToast]);
+
   /* -------------------------------------------------------- activities --- */
   /*
    * Every row this page writes is shaped by the one function the planner's
@@ -401,9 +515,11 @@ export default function TripProvider({ tripId, children }) {
       // grouping to setActivityGroup, so a stale editor cannot undo it.
       if (draft.parent_id) payload.parent_id = draft.parent_id;
       const { data, error } = await supabase.from('activities').insert(payload).select().single();
-      if (error) { fail(error); return; }
+      if (error) { fail(error); return null; }
       if (data) setActivities((prev) => [...prev, data].sort(sortActs));
+      return data || null;
     }
+    return { id: draft.id };
   }, [supabase, tripId, activities, fail, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const quickAddActivity = useCallback(async (day, text) => {
@@ -735,6 +851,7 @@ export default function TripProvider({ tripId, children }) {
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
+    files, filesOn, attachFiles, removeFile,
   }), [
     tripId, trip, days, activities, packing, members, agentHistory, online, ready, notFound, loadError, isOwner, load,
     focusReq, requestFocus, clearFocus,
@@ -744,6 +861,7 @@ export default function TripProvider({ tripId, children }) {
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
+    files, filesOn, attachFiles, removeFile,
   ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

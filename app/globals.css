@@ -2114,8 +2114,8 @@ body:has(.lp)::before { display: none; }
   margin-top: 3px; font-size: var(--fs-sm); color: var(--text-3);
   white-space: normal; overflow: visible;
 }
-.act-place { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
-.act-place svg { flex: none; opacity: .8; }
+.act-place, .act-files { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.act-place svg, .act-files svg { flex: none; opacity: .8; }
 .act-ref {
   padding: 1px 6px; border-radius: 5px; font-size: var(--fs-sm);
   background: var(--surface-2); color: var(--text-2);
@@ -2500,6 +2500,28 @@ body:has(.lp)::before { display: none; }
 /* Pushed to the far edge: the sentence is what the map found, the button is
    what to do about it, and they are not the same thought. */
 .pinstate .pinstate-go { margin-left: auto; }
+
+/* A file as a chip: in the Assistant's box before it is sent, and on an
+   activity. The name opens it where it can be opened. */
+.filechip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px;
+  /* As tall as a small button, which sits in the same row on an activity. */
+  padding: 4px 6px 4px 10px; border-radius: 10px; font-size: var(--fs-sm);
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-1);
+}
+.filechip > svg { flex: none; }
+.filechip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.filechip-name, button.filechip-name {
+  padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; text-decoration: none; cursor: pointer;
+}
+a.filechip-name:hover, button.filechip-name:hover { text-decoration: underline; }
+.filechip-x {
+  display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer;
+}
+.filechip-x:hover { color: var(--text-1); background: var(--surface-1); }
+.filechips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* ================================================================== auth -- */
 
@@ -3001,12 +3023,12 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   display: flex; align-items: center; gap: 2px; padding: 4px;
   border-radius: 999px;
 }
-.lb-tools button {
+.lb-tools button, .lb-tools a {
   display: flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; padding: 0; border-radius: 999px; cursor: pointer;
   border: none; background: transparent; color: #fff;
 }
-.lb-tools button:hover:not(:disabled) { background: rgba(255,255,255,.22); }
+.lb-tools button:hover:not(:disabled), .lb-tools a:hover { background: rgba(255,255,255,.22); }
 .lb-tools button:disabled { opacity: .38; cursor: default; }
 .lb-pct {
   font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: rgba(255,255,255,.82);
@@ -3026,6 +3048,43 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   .lb-next { right: 8px; }
   .lb-pct { display: none; }
 }
+
+/*
+ * A file attached to an activity, in the photo viewer's frame
+ * (components/FileViewer.jsx). Here, not in a stylesheet of its own: the
+ * viewer is fetched only when a file is opened, and a stylesheet fetched with
+ * it could go missing, leaving the pages spilled off the screen with nothing
+ * to scroll.
+ */
+.lb-doc {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: max(64px, calc(env(safe-area-inset-top) + 56px)) 16px max(56px, calc(env(safe-area-inset-bottom) + 48px));
+}
+/* A PDF: its pages one under another, scrolled and dragged both ways. */
+.lb-pages {
+  position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain;
+  padding: max(64px, calc(env(safe-area-inset-top) + 56px)) 16px max(64px, calc(env(safe-area-inset-bottom) + 56px));
+  /* A pinch zooms the pages, not the whole app. */
+  touch-action: pan-x pan-y;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+}
+.lb-pages.is-dragging { cursor: grabbing; }
+/* Its width is the zoom. Wider than the screen, it starts at the left and scrolls. */
+.lb-column { display: grid; margin: 0 auto; }
+/* White like the paper it stands for, so a page not drawn yet is not a hole. */
+.lb-page { background: #fff; }
+.lb-page canvas { display: block; width: 100%; height: 100%; }
+/* Text and CSV: one card, scrolled inside itself. */
+.lb-paper { width: 100%; max-width: 860px; max-height: 100%; overflow: auto; }
+.lb-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.lb-wide { overflow-x: auto; }
+.lb-wide th, .lb-wide td { white-space: nowrap; }
+/* Anything it cannot show: the file, and Download. */
+.lb-save { display: grid; justify-items: center; gap: 8px; width: min(360px, 100%); text-align: center; }
+.lb-save h3 { margin: 0; overflow-wrap: anywhere; }
+.lb-save p { margin: 0 0 6px; }
+.lb-picture { max-width: min(1100px, 100%); max-height: 100%; object-fit: contain; }
 @media (prefers-reduced-motion: reduce) { .aphoto { transition: none; } }
 @media print { .lightbox { display: none !important; } }
 
@@ -4346,7 +4405,7 @@ body::before {
 .itin .act-t2, .itin .act-meta, .itin .act-cost, .itin .act-leg { color: var(--text-2); }
 .itin .act-meta { margin-top: 5px; gap: 6px 10px; line-height: 1.5; }
 .itin .act-place, .itin .act-ref { overflow-wrap: anywhere; }
-.itin .act-place svg { width: 14px; height: 14px; }
+.itin .act-place svg, .itin .act-files svg { width: 14px; height: 14px; }
 .itin .map-leg-detail > span { font-size: var(--fs-sm); }
 @media (min-width: 641px) {
   .itin .acts, .itin .day .qa { padding-left: 88px; }

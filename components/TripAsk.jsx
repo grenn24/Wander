@@ -283,10 +283,10 @@ export default function TripAsk({ trip, days, activities }) {
         <div className={s.attached}>
           <ShotStrip shots={photos} onRemove={(i) => setFiles((was) => was.filter((a) => a !== photos[i]))} />
           {docs.map((a) => (
-            <span key={`${a.name}-${files.indexOf(a)}`} className={s.fileChip}>
+            <span key={`${a.name}-${files.indexOf(a)}`} className="filechip">
               <FileText size={14} aria-hidden="true" />
-              <span className={s.fileName}>{a.name}</span>
-              <button type="button" aria-label={`Remove ${a.name}`} data-tip="Remove"
+              <span className="filechip-name">{a.name}</span>
+              <button type="button" className="filechip-x" aria-label={`Remove ${a.name}`} data-tip="Remove"
                 onClick={() => setFiles((was) => was.filter((x) => x !== a))}>
                 <X size={12} />
               </button>
@@ -384,7 +384,7 @@ export default function TripAsk({ trip, days, activities }) {
         ))}
         {had.filter((a) => a.kind !== 'image').map((a, i) => (
           // eslint-disable-next-line react/no-array-index-key
-          <span key={i} className={s.fileChip}><FileText size={14} aria-hidden="true" /><span className={s.fileName}>{a.name}</span></span>
+          <span key={i} className="filechip"><FileText size={14} aria-hidden="true" /><span className="filechip-name">{a.name}</span></span>
         ))}
       </div>
     );

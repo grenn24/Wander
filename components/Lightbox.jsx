@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { sourceOf, zoomWidth, ZOOM_WIDTH } from '@/lib/guideFormat';
 import { THUMB, sized, fullWidth, photoSrc as src, warmPhoto } from '@/lib/photoViewer';
 import {
-  X, ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut, Check,
+  X, ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut, Check, Download,
 } from 'lucide-react';
 import s from './Lightbox.module.css';
 
@@ -39,6 +39,7 @@ const idOf = (p) => (p && (p.ref || p.url || p.raw)) || '';
  * What a photo may carry beyond where to find it, all optional:
  *   caption — text that stands in for the plain "2 of 9";
  *   badge   — a short label set apart in front of it ("Default cover");
+ *   download — a link that downloads it (a file attached to an activity);
  * and `strip` on the viewer lays every photo out as thumbnails to jump between.
  * A photo with none of these, and a viewer without `strip`, is drawn exactly as it always was.
  */
@@ -314,6 +315,9 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
         <span className="lb-pct" aria-live="polite">{Math.round(view.scale * 100)}%</span>
         <button type="button" data-tip="Zoom in  +" aria-label="Zoom in" disabled={view.scale >= MAX}
           onClick={() => zoomTo(view.scale * STEP)}><ZoomIn size={17} /></button>
+        {shot.download ? (
+          <a href={shot.download} data-tip="Download" aria-label="Download photo"><Download size={17} /></a>
+        ) : null}
         <button type="button" data-tip="Close  Esc" aria-label="Close photo"
           onClick={onClose}><X size={18} /></button>
       </div>

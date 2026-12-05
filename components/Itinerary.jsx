@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
   MoreHorizontal, MapPin, Printer, Settings, LocateFixed, Copy, Trash2, Clock, BedDouble,
-  Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup, History,
+  Map as MapIcon, ChevronRight, ChevronUp, Plus, Ungroup, History, Paperclip,
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
 import QuickAdd from '@/components/QuickAdd';
@@ -74,8 +74,19 @@ export default function Itinerary({
   onGroup = null,
   // Opening the version history; null where the database keeps none.
   onHistory = null,
+  // Files attached to activities (TripProvider); null where there are none to keep.
+  files = null,
 }) {
   const today = clockAt(trip.timezone).day;
+  // Each activity's files by its id, for the paperclip on its row.
+  const filesOf = useMemo(() => {
+    const by = new Map();
+    (files || []).forEach((f) => {
+      const k = String(f.activity_id);
+      by.set(k, [...(by.get(k) || []), f]);
+    });
+    return by;
+  }, [files]);
   const todayIndex = days.indexOf(today);
   /*
    * Whatever is already in your own calendar on these dates. Shown at the head
@@ -784,6 +795,7 @@ export default function Itinerary({
                 const offClock = offTripClock(a, trip.timezone);
                 const startTip = clockTip(offClock.start, trip.timezone, a.day);
                 const endTip = clockTip(offClock.end, trip.timezone, a.details?.arrival_date || a.day);
+                const attached = filesOf.get(String((a._source || a).id)) || [];
 
                 return (
                   <div key={a._entryId || a.id}>
@@ -865,6 +877,12 @@ export default function Itinerary({
                             <span className="act-place"><MapPin size={11} />{place}</span>
                           ) : null}
                           {a.booking_ref ? <span className="act-ref mono">{a.booking_ref}</span> : null}
+                          {attached.length ? (
+                            <span className="act-files" data-tip={attached.map((f) => f.name).join(' · ')}>
+                              <Paperclip size={11} aria-hidden="true" />{attached.length}
+                              <span className="sr-only">{attached.length === 1 ? ' file' : ' files'}</span>
+                            </span>
+                          ) : null}
                         </div>
                         {/* Folded, the line names what is inside; open, the
                             stops themselves do, so it only counts them. */}
