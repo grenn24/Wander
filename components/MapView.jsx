@@ -130,10 +130,15 @@ export default function MapView({
   }
   // The address follows the day, so a reload or a shared link shows the same
   // one. replaceState rather than router.replace: a navigation would remount
-  // the map and throw away where it was looking.
+  // the map and throw away where it was looking. A stop's editor open over the
+  // map keeps its own part of it (?stop=).
   useEffect(() => {
     if (!window.history?.replaceState) return;
-    const next = day === homeDay ? pathname : `${pathname}?day=${day}`;
+    const query = new URLSearchParams();
+    if (day !== homeDay) query.set('day', day);
+    const editing = new URLSearchParams(window.location.search).get('stop');
+    if (editing) query.set('stop', editing);
+    const next = String(query) ? `${pathname}?${query}` : pathname;
     if (`${window.location.pathname}${window.location.search}` !== next) {
       window.history.replaceState(null, '', next);
     }

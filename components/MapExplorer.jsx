@@ -9,6 +9,7 @@ import AskLegend from '@/components/AskLegend';
 import PlacePanel, { FoundRow, FoundRowsWaiting, PlaceRoute } from '@/components/PlacePanel';
 import { categoryOf } from '@/components/askLookup';
 import { useModalChrome } from '@/lib/useModal';
+import useBackClose, { afterOverlays } from '@/lib/useBackClose';
 import { NEARBY_KINDS, nearby, placeDetails, searchPlaces } from '@/lib/geo';
 import { categoryIcon } from '@/lib/icons';
 import x from './MapExplorer.module.css';
@@ -64,13 +65,14 @@ export default function MapExplorer({
   const push = (v) => { flyTo.current = null; leaveStreet(); setTrail((t) => [...t, v]); };
   const back = () => { flyTo.current = null; leaveStreet(); setTrail((t) => (t.length > 1 ? t.slice(0, -1) : t)); };
 
-  useModalChrome({
-    onEscape: () => {
-      if (street) { leaveStreet(); return; }
-      if (trail.length > 1) { back(); return; }
-      onClose();
-    },
-  });
+  const escape = () => {
+    if (street) { leaveStreet(); return; }
+    if (trail.length > 1) { back(); return; }
+    onClose();
+  };
+  useModalChrome({ onEscape: escape });
+  // The browser's Back steps out the same way, a level at a time.
+  useBackClose(true, escape);
 
   // A new view starts at its top.
   useEffect(() => { if (side.current) side.current.scrollTop = 0; }, [view]);
@@ -249,7 +251,9 @@ export default function MapExplorer({
         onNearby={() => push({ type: 'nearby', place: shown, kind: NEARBY_KINDS[0].id })}
         onStreetView={toggleStreet} street={streetState}
         onAdd={add}
-        onOpenStop={(a) => { onClose(); onOpenStop(a); }}
+        // Away to the stop once this map's history entry is gone, or Back
+        // from there would come back to the map instead of the answer.
+        onOpenStop={(a) => { onClose(); afterOverlays(() => onOpenStop(a)); }}
         onPhotos={(photos, index, name) => setShots({ photos, index, title: name })} />
     );
   } else if (view.type === 'route') {

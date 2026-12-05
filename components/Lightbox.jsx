@@ -6,6 +6,7 @@ import { THUMB, sized, fullWidth, photoSrc as src, warmPhoto } from '@/lib/photo
 import {
   X, ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut, Check, Download,
 } from 'lucide-react';
+import useBackClose from '@/lib/useBackClose';
 import s from './Lightbox.module.css';
 
 /**
@@ -74,6 +75,8 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
   const many = photos.length > 1;
   const zoomed = view.scale > 1.001;
   liveScale.current = view.scale;
+  // Back, as Escape: out of the zoom, then out of the photo.
+  useBackClose(true, () => { if (zoomed) setView({ scale: 1, x: 0, y: 0 }); else onClose(); });
   const wide = fullWidth();
   const shot = photos[index] || {};
   const id = idOf(shot);

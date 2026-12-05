@@ -12,6 +12,7 @@ import ActivityMap from '@/components/ActivityMap';
 import TimeField from '@/components/TimeField';
 import { googleMapsAvailable } from '@/components/GoogleMap';
 import { useModalChrome } from '@/lib/useModal';
+import useBackClose from '@/lib/useBackClose';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import { useShortcut } from '@/lib/modKey';
 import { useApp } from '@/components/AppProvider';
@@ -58,7 +59,7 @@ function useRoomForMap() {
 
 export default function ActivityModal({
   draft, days, currency, onChange, onSave, onDelete, onClose, leaving = false,
-  files = null, onAttach, onRemoveFile,
+  files = null, onAttach, onRemoveFile, addressed = false,
 }) {
   const [hits, setHits] = useState([]);
   const saveKey = useShortcut('↵');
@@ -112,10 +113,15 @@ export default function ActivityModal({
   // A question asked over the editor takes Escape and the save keys itself:
   // both dialogs listen on the document, and this one listens first.
   const asking = useRef(false);
+  const escape = () => { if (asking.current) return; if (mapExpanded) closeMap(); else attemptClose(); };
   useModalChrome({
-    onEscape: () => { if (asking.current) return; if (mapExpanded) closeMap(); else attemptClose(); },
+    onEscape: escape,
     onSubmit: () => { if (!asking.current && !mapExpanded && !confirm) save(); },
   });
+  // Back does what Escape does, so unsaved changes are asked about first. A
+  // saved stop's editor has an address of its own (?stop=<id>) where the page
+  // reads it back: a reload or a link opens it again.
+  useBackClose(!leaving, escape, addressed && draft.id ? ['stop', draft.id] : null);
   // On a phone this is a sheet, and a sheet can be pushed away by its head.
   const pull = useSheetDismiss({ ref: boxRef, onClose: attemptClose });
 

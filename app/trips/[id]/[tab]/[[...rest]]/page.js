@@ -1,8 +1,8 @@
 'use client';
 
-import { use, useCallback, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
@@ -110,6 +110,29 @@ export default function TripTabPage({ params }) {
     setOpening('');
     setEditing(draft);
   }, []);
+
+  /*
+   * A stop's editor at its address (?stop=<id>, put there by the editor as it
+   * opens): a reload, a link, or Forward to it opens it again. Followed when
+   * the address changes, not when the editor does, so closing it (which takes
+   * the address back out a moment later) never opens it again.
+   */
+  const stopAsked = useSearchParams().get('stop');
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  const stopSeen = useRef(undefined);
+  useEffect(() => {
+    if (stopSeen.current === stopAsked || !trip) return;
+    stopSeen.current = stopAsked;
+    if (!stopAsked || String(editingNow.current?.id || '') === stopAsked) return;
+    const act = activities.find((a) => String(a.id) === stopAsked);
+    if (act) { openEditor(act); return; }
+    // Deleted since, or never there: the address forgets it.
+    const url = new URL(window.location.href);
+    url.searchParams.delete('stop');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stopAsked, trip]);
 
   /*
    * Requests from the chrome, carried out here.
@@ -243,6 +266,7 @@ export default function TripTabPage({ params }) {
 
       {editingShown.value ? (
         <ActivityModal draft={editingShown.value} leaving={editingShown.leaving} days={days} currency={trip.currency}
+          addressed
           onChange={setEditing}
           files={filesOn ? files : null}
           onAttach={attachFiles}

@@ -5,6 +5,7 @@ import {
   X, MapPin, Navigation, CalendarDays, Ticket,
 } from 'lucide-react';
 import RouteView from '@/components/RouteView';
+import useBackClose from '@/lib/useBackClose';
 import { useTrip } from '@/components/TripProvider';
 import { activityIcon } from '@/lib/icons';
 import { transportLine } from '@/lib/transport';
@@ -55,6 +56,9 @@ export default function Tourist({ onClose }) {
     const t = setInterval(() => setDate(new Date()), 30000);
     return () => clearInterval(t);
   }, []);
+
+  // Back, as Escape.
+  useBackClose(true, () => { if (routeTo) setRouteTo(null); else onClose(); });
 
   useEffect(() => {
     const onKey = (e) => {

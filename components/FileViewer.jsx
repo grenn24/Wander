@@ -3,6 +3,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { X, Download, Loader2, FileText, ZoomIn, ZoomOut } from 'lucide-react';
 import { fileKind, fileSize, parseCsv, viewKind } from '@/lib/activityFiles';
+import useBackClose from '@/lib/useBackClose';
 
 /**
  * A file attached to an activity, opened over the editor: a PDF's pages, a
@@ -52,6 +53,10 @@ export default function FileViewer({ file, url, saveUrl, onClose }) {
   const zoomNow = useRef(1);
   zoomNow.current = zoom;
   const kind = failed ? 'none' : viewKind(file);
+  // Back, as Escape: out of the zoom, then out of the file.
+  useBackClose(true, () => {
+    if (pdf.current && Math.abs(zoomNow.current - 1) > 0.001) pdf.current.fit(); else onClose();
+  });
 
   useEffect(() => { setMounted(true); }, []);
 
