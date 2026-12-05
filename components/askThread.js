@@ -144,7 +144,7 @@ const titleOf = (messages) => {
 // thumbnails stay, the photographs and PDFs do not (a database row is no
 // place for megabytes). What the search did is kept, so a chat reopened later
 // still shows it.
-const changed = (m) => !!(m.proposal || m.deskProposal || m.editQuestion || m.proposalError);
+const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.editQuestion || m.proposalError);
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
@@ -337,6 +337,18 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
         patchLast(tripId, (m) => ({
           ...m, proposing: false, deskProposal: { summary: String(ev.summary || ''), notes, state: 'pending' },
         }));
+      } else if (ev.type === 'files') {
+        proposed = true;
+        patchLast(tripId, (m) => ({
+          ...m,
+          proposing: false,
+          filesProposal: {
+            summary: String(ev.summary || ''),
+            items: Array.isArray(ev.items) ? ev.items : [],
+            ...(Array.isArray(ev.skipped) ? { skipped: ev.skipped } : {}),
+            state: 'pending',
+          },
+        }));
       } else if (ev.type === 'question' && ev.question) {
         proposed = true;
         patchLast(tripId, (m) => ({ ...m, proposing: false, editQuestion: ev.question }));
@@ -406,6 +418,30 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
     finish();
     save(tripId);
   }
+}
+
+/**
+ * A photo or file sent earlier in the open chat, by name, newest first, with
+ * whatever of it this page still has: the photo as picked (`full`, until the
+ * page is left), its kept original (`path`), or what was sent (`url`, `data`
+ * or `text`, also only until the page is left). Null when none was sent.
+ */
+export function sentFile(tripId, name) {
+  const want = String(name || '').trim().toLowerCase();
+  const msgs = read(tripId).messages;
+  let named = null;
+  for (let i = msgs.length - 1; i >= 0; i -= 1) {
+    const m = msgs[i];
+    if (m.role !== 'user') continue;
+    const had = m.attachments || [];
+    for (let k = 0; k < had.length; k += 1) {
+      if (String(had[k].name || '').trim().toLowerCase() !== want) continue;
+      const got = { ...((m.files || [])[k] || {}), ...had[k] };
+      if (got.full || got.path || got.url || got.data || got.text) return got;
+      named = named || got;
+    }
+  }
+  return named;
 }
 
 function stop(tripId) {

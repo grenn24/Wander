@@ -851,7 +851,7 @@ export default function TripProvider({ tripId, children }) {
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
-    files, filesOn, attachFiles, removeFile,
+    files, filesOn, attachFiles, removeFile, reloadFiles: () => loadFiles(tripId),
   }), [
     tripId, trip, days, activities, packing, members, agentHistory, online, ready, notFound, loadError, isOwner, load,
     focusReq, requestFocus, clearFocus,
@@ -861,7 +861,7 @@ export default function TripProvider({ tripId, children }) {
     addPacking, updatePacking, deletePacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
-    files, filesOn, attachFiles, removeFile,
+    files, filesOn, attachFiles, removeFile, loadFiles,
   ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
