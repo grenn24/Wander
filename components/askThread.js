@@ -35,6 +35,8 @@ const ids = new Map(); // thread key -> saved chat id
 const chains = new Map(); // tripId -> Promise (saves, one at a time)
 const uploads = new Map(); // tripId -> Promise (sent photos still being kept)
 const NO_LIST = Object.freeze({ chats: EMPTY_LIST, ready: false, canSave: true });
+const HELD = 'wander:ask-held'; // the chat kept in the tab across a trip to Google (holdChat)
+const taken = new Map(); // tripId -> Promise of the held chat put back, so a second mount gets the same answer
 
 function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -84,12 +86,19 @@ function set(tripId, next) {
 /*
  * Back from another site can bring the page back whole, chat and all, from
  * the browser's back-forward cache. That is coming back too: a new chat,
- * unless an answer is still being written.
+ * unless an answer is still being written — or unless it is Back from
+ * Google's consent screen, where the chat held for the trip stays as it is.
  */
 if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
-    threads.forEach((t, tripId) => { if (!t.busy && t.messages.length) set(tripId, fresh()); });
+    let held = null;
+    try { held = JSON.parse(sessionStorage.getItem(HELD) || 'null'); } catch { /* blocked or garbled */ }
+    if (held) dropHeld();
+    threads.forEach((t, tripId) => {
+      if (held && held.tripId === tripId) return;
+      if (!t.busy && t.messages.length) set(tripId, fresh());
+    });
   });
 }
 
@@ -487,9 +496,6 @@ async function removeChat(tripId, chatId) {
  * page; the sign-out above clears it) and put back on return, saved row and
  * all, for the question to be asked again once the calendar is connected.
  */
-const HELD = 'wander:ask-held';
-const taken = new Map(); // tripId -> Promise, so a second mount gets the same answer
-
 /** Hold the open chat while the page goes to Google. Resolves when it was held. */
 async function holdChat(tripId) {
   await (uploads.get(tripId) || Promise.resolve());

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight, CalendarClock, Check, Loader2, Sparkles, X,
@@ -49,6 +49,13 @@ function CalendarNeeded({ live, onConnect }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const going = busy || calendar.saving;
+
+  // Back from Google's consent screen can bring this page back as it was left.
+  useEffect(() => {
+    const back = (e) => { if (e.persisted) setBusy(false); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   async function connect() {
     setErr(''); setBusy(true);
