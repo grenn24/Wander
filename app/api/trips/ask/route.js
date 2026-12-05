@@ -14,6 +14,7 @@ import {
   FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop,
 } from '@/lib/filesAsk';
 import { dayRange } from '@/lib/util';
+import { clockOf, clockRule } from '@/lib/clock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -354,7 +355,9 @@ ${deskContext(notes, days)}`;
   const SOURCES = 'web_search_call.action.sources';
   const REASONING = 'reasoning.encrypted_content';
   let include = [SOURCES, REASONING];
-  const instructions = `${INSTRUCTIONS}\n\n${mail ? MAIL_ON : MAIL_OFF}\n\n${filesOn ? FILES_ON : FILES_OFF}\n\n---\n\n${context}`;
+  // Their 12- or 24-hour time (Settings → Preferences); the editor still takes 24-hour times.
+  const times = `Times\n- ${clockRule(clockOf(user))} The change_trip instruction still gives 24-hour times.`;
+  const instructions = `${INSTRUCTIONS}\n\n${times}\n\n${mail ? MAIL_ON : MAIL_OFF}\n\n${filesOn ? FILES_ON : FILES_OFF}\n\n---\n\n${context}`;
   const call = (input, withMail) => fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     // Stop on the page closes this request, which is what stops the model

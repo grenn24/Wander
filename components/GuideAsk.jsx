@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { ArrowUp, Square, X } from 'lucide-react';
 import { getClient } from '@/lib/supabase';
 import { paragraphs } from '@/lib/guideFormat';
+import { clockText } from '@/lib/clock';
+import useStoredClock from '@/components/useStoredClock';
 import s from './Guides.module.css';
 
 const SUGGESTIONS = [
@@ -25,6 +27,7 @@ const tidy = (text) => String(text || '').replace(/\*\*|__/g, '').replace(/^#+\s
  * with the page, so closing the panel to keep reading loses nothing.
  */
 export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, setMessages, renderText, onClose }) {
+  const clock = useStoredClock();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -122,8 +125,8 @@ export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, 
         ) : messages.map((m, i) => (
           // eslint-disable-next-line react/no-array-index-key
           <div key={i} className={m.role === 'user' ? s.askMe : s.askThem}>
-            {m.quote ? <blockquote className={s.askQuote}>{m.quote}</blockquote> : null}
-            {m.role === 'user' ? <p>{m.content}</p>
+            {m.quote ? <blockquote className={s.askQuote}>{clockText(m.quote, clock)}</blockquote> : null}
+            {m.role === 'user' ? <p>{clockText(m.content, clock)}</p>
               : m.content ? paragraphs(tidy(m.content)).map((para, k) => <p key={k}>{renderText(para)}</p>)
                 : <p className={s.askTyping} aria-label="Writing an answer"><span /><span /><span /></p>}
           </div>

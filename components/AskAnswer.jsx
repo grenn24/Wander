@@ -12,6 +12,7 @@ import AskFiles from '@/components/AskFiles';
 import {
   STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
 } from '@/lib/tripAsk';
+import { clockRehype, clockText } from '@/lib/clock';
 import AskSearch from './AskSearch';
 import Waiting, { Skel } from '@/components/Waiting';
 import s from './TripAsk.module.css';
@@ -31,7 +32,8 @@ const AskPlaces = dynamic(() => retryImport(() => import('./AskPlaces')), {
 
 const PLUGINS = [remarkGfm];
 const NO_STEPS = Object.freeze([]);
-const REHYPE = [htmlBreaks, tidyCitations];
+// Times as the person reads them, 12- or 24-hour (lib/clock.js), whichever way the answer wrote them.
+const REHYPE = [htmlBreaks, tidyCitations, clockRehype];
 
 /* The map's own frame, shimmering, until it can be drawn in it. */
 function Pending({ label }) {
@@ -149,8 +151,9 @@ function AskAnswer({
       const cls = (code && code.properties && code.properties.className) || [];
       const lang = String(cls.find((c) => String(c).startsWith('language-')) || '').slice(9);
       const text = textOf(code).replace(/\n$/, '');
-      if (lang === 'map') return <MapBlock raw={text} writing={ctx.current.writing} ctx={ctx.current} />;
-      if (lang === 'places') return <PlacesBlock raw={text} writing={ctx.current.writing} ctx={ctx.current} />;
+      // A map's notes and a place's caption, meta and text are words too.
+      if (lang === 'map') return <MapBlock raw={clockText(text)} writing={ctx.current.writing} ctx={ctx.current} />;
+      if (lang === 'places') return <PlacesBlock raw={clockText(text)} writing={ctx.current.writing} ctx={ctx.current} />;
       return (
         <div className={s.code}>
           <div className={s.codeHead}>

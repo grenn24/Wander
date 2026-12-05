@@ -11,6 +11,7 @@ import { attachFile, checkFiles, refileFile } from '@/lib/activityFiles';
 import { photoLinks } from '@/lib/chatPhotos';
 import { describeFileChange } from '@/lib/filesAsk';
 import { fmtDayTiny } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
 
 const ICONS = {
@@ -98,7 +99,7 @@ export default function AskFiles({ message, onMark }) {
   if (!items.length) {
     return (
       <p className={`small muted ${s.changesNote}`}>
-        {p.summary || 'No files to change.'}
+        {clockText(p.summary) || 'No files to change.'}
         {skipped.length ? ` Left out: ${skipped.join('; ')}.` : ''}
       </p>
     );
@@ -205,7 +206,7 @@ export default function AskFiles({ message, onMark }) {
   return (
     <div className={`card ${s.changes}`}>
       <p className="small muted cmd-summary">
-        <Paperclip size={13} aria-hidden="true" /> Files{p.summary ? ` · ${p.summary}` : ''}
+        <Paperclip size={13} aria-hidden="true" /> Files{p.summary ? ` · ${clockText(p.summary)}` : ''}
       </p>
       <ul className="cmd-ops">
         {items.map((it, i) => {
@@ -216,7 +217,7 @@ export default function AskFiles({ message, onMark }) {
             <li key={i} className={it.action === 'remove' ? 'is-destructive' : ''}>
               {saved.has(i) ? <Check size={14} aria-label="Saved" /> : <Icon size={14} aria-hidden="true" />}
               <span>
-                {describeFileChange(it)}
+                {clockText(describeFileChange(it))}
                 {it.email && sender(it.email.from) ? <span className="tiny dim">{` · from ${sender(it.email.from)}`}</span> : null}
               </span>
               {day ? <span className="cmd-day">{fmtDayTiny(day)}</span> : null}

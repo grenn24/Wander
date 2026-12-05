@@ -25,6 +25,8 @@ import GuideScrollMap, { mapsReady } from '@/components/GuideScrollMap';
 import { BRIEF_KEY } from '@/lib/planBrief';
 import { placeDetails, searchPlaces } from '@/lib/geo';
 import { addDays, fmtRange, todayISO, shortPlace } from '@/lib/util';
+import { clockText } from '@/lib/clock';
+import useStoredClock from '@/components/useStoredClock';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import s from './Guides.module.css';
@@ -104,6 +106,8 @@ const tiltFor = (b, i) => {
  */
 export default function GuideJournal({ guide: doc, hero = null }) {
   const router = useRouter();
+  // Times in the guide (8:00, 14:30 in its day plans and prose) the reader's way.
+  const clock = useStoredClock();
   const places = doc.places || [];
   const total = places.length;
   const [choice, setChoice] = useState(() => ({
@@ -239,7 +243,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
   const openCover = () => setViewer({ photos: gallery, index: 0 });
 
   function rich(text) {
-    return tokenize(text).map((part, i) => {
+    return tokenize(clockText(text, clock)).map((part, i) => {
       if (part.text != null) return part.text;
       const p = byId.get(part.place);
       if (!p) return null;
@@ -316,7 +320,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
             {b.title ? <h3 className={s.bDayTitle}>{b.title}</h3> : null}
             <ol>
               {(b.items || []).map((it, k) => (
-                <li key={k}><span className={s.bTime}>{it.time}</span><span>{rich(it.text)}</span></li>
+                <li key={k}><span className={s.bTime}>{clockText(it.time, clock)}</span><span>{rich(it.text)}</span></li>
               ))}
             </ol>
           </section>
@@ -417,7 +421,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
               <h2 id="good-to-know" className={s.knowTitle}>Good to know</h2>
               <dl className={s.knowList}>
                 {doc.know.map((k) => (
-                  <div key={k.label} className={s.knowRow}><dt>{k.label}</dt><dd>{k.text}</dd></div>
+                  <div key={k.label} className={s.knowRow}><dt>{k.label}</dt><dd>{clockText(k.text, clock)}</dd></div>
                 ))}
               </dl>
             </section>
@@ -626,6 +630,7 @@ function PhotoBlock({ block: b, tilt = 0, onOpen }) {
  * place ID, not what it returns for it.
  */
 function PlaceCard({ place, anchor, kept, onToggle, onClose, onPhotos }) {
+  const clock = useStoredClock();
   const [info, setInfo] = useState({ loading: true, photos: [], mapsUri: '' });
 
   useEffect(() => {
@@ -660,7 +665,7 @@ function PlaceCard({ place, anchor, kept, onToggle, onClose, onPhotos }) {
         <div className={s.placeBody}>
           <strong>{place.name}</strong>
           {place.address ? <span className={s.placeAddr}>{shortPlace(place.address)}</span> : null}
-          <p>{place.note}</p>
+          <p>{clockText(place.note, clock)}</p>
           <div className={s.placeActs}>
             <button type="button" className={`btn sm${kept ? '' : ' primary'}`} aria-pressed={kept} onClick={onToggle}>
               {kept ? <Check size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}

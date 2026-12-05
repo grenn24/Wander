@@ -14,7 +14,7 @@ import AccountPassword from '@/components/AccountPassword';
 import AccountName from '@/components/AccountName';
 import DeleteAccount from '@/components/DeleteAccount';
 import NotificationSettings from '@/components/NotificationSettings';
-import { TripCurrency, Appearance } from '@/components/AccountPreferences';
+import { TripCurrency, TimeFormat, Appearance } from '@/components/AccountPreferences';
 import { SettingsGroup, SettingRow, SettingLink } from '@/components/SettingRow';
 import { isResetReturn } from '@/lib/passwordReset';
 
@@ -129,6 +129,7 @@ function Account() {
                   hint="Where trips start from, and how Wander looks.">
                   <HomeAirports />
                   <TripCurrency />
+                  <TimeFormat />
                   <Appearance />
                 </SettingsGroup>
               ) : null}

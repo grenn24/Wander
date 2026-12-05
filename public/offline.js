@@ -1,5 +1,9 @@
 import { listDownloads, removeDownload } from '/offline-store.js';
 import { tripNow, validZone } from '/trip-time.js';
+import { clockStamp, clockText, clockTime, storedClock } from '/clock.js';
+
+// 12- or 24-hour time, as the app last showed it on this device.
+const clock = storedClock();
 
 const root = document.getElementById('reader');
 const fromPath = location.pathname.match(/^\/trips\/([^/]+)/)?.[1];
@@ -14,13 +18,13 @@ function button(text, action) { const b = el('button', text); b.onclick = action
 function link(text, href, className = 'button') { const a = el('a', text, className); a.href = href; return a; }
 function card(a) {
   const box = el('article', null, 'card');
-  box.append(el('p', [a.start_time?.slice(0, 5), a.end_time?.slice(0, 5)].filter(Boolean).join(' – '), 'time'), el('h3', a.title));
+  box.append(el('p', [a.start_time, a.end_time].map((t) => clockTime(t, clock)).filter(Boolean).join(' – '), 'time'), el('h3', a.title));
   if (a.location) box.append(el('p', a.location));
   if (a.booking_ref) box.append(el('p', `Booking: ${a.booking_ref}`));
   for (const [key, value] of Object.entries(a.details || {})) {
-    if (value) box.append(el('p', `${key.replaceAll('_', ' ')}: ${value}`, 'muted'));
+    if (value) box.append(el('p', `${key.replaceAll('_', ' ')}: ${clockText(String(value), clock)}`, 'muted'));
   }
-  if (a.notes) box.append(el('p', a.notes, 'notes'));
+  if (a.notes) box.append(el('p', clockText(a.notes, clock), 'notes'));
   if (a.location || (a.lat != null && a.lng != null)) {
     const destination = a.lat != null && a.lng != null ? `${a.lat},${a.lng}` : a.location;
     box.append(link('Directions · connection needed', `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`));
@@ -39,7 +43,7 @@ async function render() {
       else if (selected) root.append(el('p', 'This trip has not been downloaded. Your other saved trips are below.'));
       for (const s of saved) {
         const box = el('section', null, 'card');
-        box.append(el('h2', s.trip.name), el('p', s.trip.destination), el('p', `Saved ${new Date(s.savedAt).toLocaleString()}`, 'muted'));
+        box.append(el('h2', s.trip.name), el('p', s.trip.destination), el('p', `Saved ${clockStamp(s.savedAt, clock)}`, 'muted'));
         box.append(button('Open saved trip', () => { selected = s.id; history.replaceState(null, '', `/offline.html?trip=${encodeURIComponent(s.id)}`); render(); }));
         root.append(box);
       }
@@ -47,7 +51,7 @@ async function render() {
     }
     const { trip, activities, packing } = snapshot;
     root.append(link('← All downloads', '/offline.html'), el('h1', trip.name), el('p', `${trip.destination || ''} · ${trip.start_date} – ${trip.end_date}`));
-    root.append(el('p', `Saved ${new Date(snapshot.savedAt).toLocaleString()}. Changes made afterwards are not included.`, 'muted'));
+    root.append(el('p', `Saved ${clockStamp(snapshot.savedAt, clock)}. Changes made afterwards are not included.`, 'muted'));
     root.append(el('p', validZone(trip.timezone) ? `Local times in ${trip.timezone}. Flights show their endpoint time zones.` : 'Destination time zone has not been set. Check local times before travelling.', 'muted'));
     const state = tripNow(trip, activities);
     const lead = state.now || state.next;
@@ -58,7 +62,7 @@ async function render() {
     const ordered = activities.slice().sort((a, b) => a.day.localeCompare(b.day) || (a.start_time || '99').localeCompare(b.start_time || '99') || (a.sort_order || 0) - (b.sort_order || 0));
     let day;
     for (const a of ordered) { if (a.day !== day) { day = a.day; root.append(el('h2', day)); } root.append(card(a)); }
-    if (trip.notes) root.append(el('h2', 'Trip notes'), el('p', trip.notes, 'card notes'));
+    if (trip.notes) root.append(el('h2', 'Trip notes'), el('p', clockText(trip.notes, clock), 'card notes'));
     if (packing.length) {
       root.append(el('h2', 'Packing list')); const list = el('ul', null, 'packing');
       packing.forEach((p) => list.append(el('li', `${p.packed ? '✓' : '○'} ${p.label}${p.qty > 1 ? ` × ${p.qty}` : ''}`))); root.append(list);

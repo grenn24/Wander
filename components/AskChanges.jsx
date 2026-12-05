@@ -10,6 +10,7 @@ import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import ChangeList from '@/components/ChangeList';
 import { expandAll } from '@/lib/tripChanges';
+import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
 
 /**
@@ -120,8 +121,8 @@ export default function AskChanges({
     const live = last && !writing;
     return (
       <div className={`cmdq ${s.changesAsk}`}>
-        {q.header ? <span className="cmdq-head">{q.header}</span> : null}
-        <p className="cmdq-ask"><Sparkles size={14} aria-hidden="true" />{q.ask}</p>
+        {q.header ? <span className="cmdq-head">{clockText(q.header)}</span> : null}
+        <p className="cmdq-ask"><Sparkles size={14} aria-hidden="true" />{clockText(q.ask)}</p>
         {options.length ? (
           <div className="cmdq-opts" role={q.kind === 'multi' ? 'group' : 'list'}>
             {options.map((o) => {
@@ -138,8 +139,8 @@ export default function AskChanges({
                     <span className="cmdq-box" aria-hidden="true">{on ? <Check size={12} /> : null}</span>
                   ) : null}
                   <span className="cmdq-opt-main">
-                    <span className="cmdq-opt-label">{o.label}</span>
-                    {o.detail ? <span className="cmdq-opt-detail">{o.detail}</span> : null}
+                    <span className="cmdq-opt-label">{clockText(o.label)}</span>
+                    {o.detail ? <span className="cmdq-opt-detail">{clockText(o.detail)}</span> : null}
                   </span>
                 </button>
               );
@@ -165,7 +166,7 @@ export default function AskChanges({
   const ops = Array.isArray(p.ops) ? p.ops : [];
 
   if (!ops.length) {
-    return <p className={`small muted ${s.changesNote}`}>{p.summary || 'Nothing in the trip needed changing for that.'}</p>;
+    return <p className={`small muted ${s.changesNote}`}>{clockText(p.summary) || 'Nothing in the trip needed changing for that.'}</p>;
   }
 
   if (p.state === 'applied') {
@@ -175,7 +176,7 @@ export default function AskChanges({
         <Check size={15} aria-hidden="true" />
         <span>
           {`Applied${n === 1 ? '' : ` ${n} changes`}`}
-          {p.summary ? `: ${p.summary.replace(/\.$/, '')}.` : '.'}
+          {p.summary ? `: ${clockText(p.summary).replace(/\.$/, '')}.` : '.'}
         </span>
         <Link className={s.changesLink} href={itineraryAt(tripId, p.touched)}>
           Itinerary <ArrowRight size={13} aria-hidden="true" />
@@ -220,7 +221,7 @@ export default function AskChanges({
   const edits = expandAll(ops, activities).length;
   return (
     <div className={`card ${s.changes}`}>
-      {p.summary ? <p className="small muted cmd-summary">{p.summary}</p> : null}
+      {p.summary ? <p className="small muted cmd-summary">{clockText(p.summary)}</p> : null}
       <ChangeList ops={ops} activities={activities} />
       {changes.error ? <p className="err" role="alert">{changes.error}</p> : null}
       <div className="cmd-actions">

@@ -6,6 +6,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { getClient, readConfig, missingEnv, configWarning } from '@/lib/supabase';
 import { humanError } from '@/lib/util';
+import { clockOf, setClock, storeClock } from '@/lib/clock';
 import Toasts from '@/components/Toasts';
 import ConfirmModal from '@/components/ConfirmModal';
 import useKept from '@/components/useKept';
@@ -266,6 +267,17 @@ export default function AppProvider({ children }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const user = useMemo(() => incoming, [userKey]);
 
+  /*
+   * 12- or 24-hour time (lib/clock.js), set for the page here as it is drawn,
+   * before anything under it is: every time on the page reads it. A change
+   * in Settings arrives as a new `user`, and `clock` in the value below
+   * draws again what reads the app. Kept on the device too, for the pages
+   * with no account behind them.
+   */
+  const clock = clockOf(user);
+  if (user) setClock(clock);
+  useEffect(() => { if (user) storeClock(clock); }, [user, clock]);
+
   // The account holds the name; each trip keeps a copy on its member row so
   // the people on it can see it (Settings → Name). Throws, so the field that
   // asked can say it did not stick.
@@ -430,13 +442,13 @@ export default function AppProvider({ children }) {
   }, [supabase, router, pushToast]);
 
   const value = useMemo(() => ({
-    supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
+    supabase, user, session, sessionRevision, phase, displayName, saveDisplayName, clock,
     signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
     sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail, askConfirm,
   }), [
-    supabase, user, session, sessionRevision, phase, displayName, saveDisplayName,
+    supabase, user, session, sessionRevision, phase, displayName, saveDisplayName, clock,
     signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
     sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,

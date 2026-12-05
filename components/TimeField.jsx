@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, X } from 'lucide-react';
 import Popover from '@/components/Popover';
 import { fmtTime } from '@/lib/util';
+import { clockExample } from '@/lib/clock';
 
 /**
  * A time, in this app's material rather than the platform's.
@@ -104,7 +105,7 @@ export default function TimeField({ id, value, onChange, label, clearable = true
         value={text}
         inputMode="numeric"
         autoComplete="off"
-        placeholder="9:30am"
+        placeholder={clockExample()}
         aria-label={label}
         onChange={(e) => setText(e.target.value)}
         onBlur={(e) => commit(e.target.value)}

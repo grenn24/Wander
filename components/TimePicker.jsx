@@ -2,13 +2,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { fmtMinute } from '@/lib/util';
+import { currentClock } from '@/lib/clock';
 import s from './TimePicker.module.css';
 
 /*
- * A time of day, chosen in 12-hour time: a button showing it, opening three
- * short columns — hour, minute, am or pm. The browser's own time input is
- * 24-hour in much of the world and looks different in every browser; this
- * looks like the rest of the app and always reads 10:05am.
+ * A time of day, chosen the person's way (lib/clock.js): a button showing it,
+ * opening short columns — hour, minute, and am or pm in 12-hour time; hour
+ * 00 to 23 and minute in 24-hour. The browser's own time input picks its own
+ * clock and looks different in every browser; this looks like the rest of
+ * the app and reads 10:05am, or 10:05, as everything else does.
  *
  *   value     minutes after midnight, 0 to 1439
  *   onChange  (minutes) as soon as a column changes
@@ -16,6 +18,7 @@ import s from './TimePicker.module.css';
  */
 
 const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const HOURS_24 = Array.from({ length: 24 }, (_, h) => h);
 const STEP = 5;
 
 export default function TimePicker({ value, onChange, label = 'Time' }) {
@@ -42,6 +45,7 @@ export default function TimePicker({ value, onChange, label = 'Time' }) {
   }, [open]);
 
   const set = (h12, m, isPm) => onChange(((h12 % 12) + (isPm ? 12 : 0)) * 60 + m);
+  const day = currentClock() === '24h';
 
   return (
     <span className={s.wrap} ref={box}>
@@ -52,12 +56,23 @@ export default function TimePicker({ value, onChange, label = 'Time' }) {
       </button>
       {open ? (
         <span className={s.pop} role="dialog" aria-label={label}>
-          <Column label="Hour" items={HOURS} selected={hour12} show={(h) => String(h)}
-            onPick={(h) => set(h, minute, pm)} />
-          <Column label="Minute" items={minutes} selected={minute} show={(m) => String(m).padStart(2, '0')}
-            onPick={(m) => set(hour12, m, pm)} />
-          <Column label="Morning or afternoon" items={['am', 'pm']} selected={pm ? 'pm' : 'am'} show={(x) => x}
-            onPick={(x) => set(hour12, minute, x === 'pm')} />
+          {day ? (
+            <>
+              <Column label="Hour" items={HOURS_24} selected={hour24} show={(h) => String(h).padStart(2, '0')}
+                onPick={(h) => onChange(h * 60 + minute)} />
+              <Column label="Minute" items={minutes} selected={minute} show={(m) => String(m).padStart(2, '0')}
+                onPick={(m) => onChange(hour24 * 60 + m)} />
+            </>
+          ) : (
+            <>
+              <Column label="Hour" items={HOURS} selected={hour12} show={(h) => String(h)}
+                onPick={(h) => set(h, minute, pm)} />
+              <Column label="Minute" items={minutes} selected={minute} show={(m) => String(m).padStart(2, '0')}
+                onPick={(m) => set(hour12, m, pm)} />
+              <Column label="Morning or afternoon" items={['am', 'pm']} selected={pm ? 'pm' : 'am'} show={(x) => x}
+                onPick={(x) => set(hour12, minute, x === 'pm')} />
+            </>
+          )}
         </span>
       ) : null}
     </span>

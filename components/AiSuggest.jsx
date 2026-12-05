@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sparkles, Loader2, Plus, X, RotateCw } from 'lucide-react';
 import { categoryOf, fmtTime } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 import { activityIcon } from '@/lib/icons';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
@@ -133,7 +134,7 @@ export default function AiSuggest({
                       {idea.start_time ? <span className="dim mono">{fmtTime(idea.start_time)} </span> : null}
                       {idea.title}
                     </div>
-                    {idea.notes ? <div className="tiny dim">{idea.notes}</div> : null}
+                    {idea.notes ? <div className="tiny dim">{clockText(idea.notes)}</div> : null}
                     {idea.location ? <div className="tiny dim">{idea.location}</div> : null}
                   </div>
                   <button className="btn sm" disabled={!!state}

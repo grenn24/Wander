@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { useTrip } from '@/components/TripProvider';
 import DeskChanges from '@/components/DeskChanges';
+import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
 
 /**
@@ -16,7 +17,7 @@ export default function AskDesk({ message, onMark }) {
   const notes = Array.isArray(p.notes) ? p.notes : [];
 
   if (!notes.length) {
-    return <p className={`small muted ${s.changesNote}`}>{p.summary || 'Nothing on the planning desk needed changing for that.'}</p>;
+    return <p className={`small muted ${s.changesNote}`}>{clockText(p.summary) || 'Nothing on the planning desk needed changing for that.'}</p>;
   }
 
   if (p.state === 'applied') {

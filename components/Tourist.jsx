@@ -12,6 +12,7 @@ import { transportLine } from '@/lib/transport';
 import {
   fmtDayTiny, fmtTime, money, shortPlace,
 } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 import { until } from '@/lib/day';
 import { tripNow } from '@/public/trip-time';
 
@@ -132,7 +133,7 @@ export default function Tourist({ onClose }) {
             {Number(lead.cost) > 0 ? (
               <p className="today-cost mono">{money(lead.cost, trip.currency)}</p>
             ) : null}
-            {lead.notes ? <p className="today-notes">{lead.notes}</p> : null}
+            {lead.notes ? <p className="today-notes">{clockText(lead.notes)}</p> : null}
             {/* Directions only where you have not arrived yet. */}
             {leadTo ? (
               <button className="btn primary today-go" type="button"

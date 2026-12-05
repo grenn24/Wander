@@ -7,6 +7,7 @@ import { composeBriefing, dayForecast, loadTripsData, mailLinks, siteOrigin } fr
 import { pickPreview } from '@/lib/notify/briefing';
 import { validZone } from '@/lib/notify/schedule';
 import { zonedNow } from '@/lib/util';
+import { clockOf } from '@/lib/clock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -181,7 +182,9 @@ export async function POST(req) {
     }
 
     const settings = { ...DEFAULTS, ...(row || {}), token: (row && row.token) || 'preview' };
-    const mail = await composeBriefing({ trip: pick.trip, data, day: pick.day, settings, origin: siteOrigin(req) });
+    const mail = await composeBriefing({
+      trip: pick.trip, data, day: pick.day, settings, origin: siteOrigin(req), clock: clockOf(user),
+    });
 
     if (!isConfirmed(row, user)) {
       return Response.json({ error: 'Confirm your address first, from the email Wander sent you.' }, { status: 409 });

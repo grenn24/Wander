@@ -4,6 +4,7 @@ import { Download, Check, Loader2 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import { listDownloads, removeDownload, saveDownload, tripSnapshot } from '@/public/offline-store';
+import { clockStamp } from '@/lib/clock';
 
 export default function OfflineDownload() {
   const { user, supabase } = useApp();
@@ -51,7 +52,7 @@ export default function OfflineDownload() {
           try { await removeDownload(trip.id); setSaved(null); } catch (e) { setError(e.message); }
         }}>Remove download</button></> : null}
     </div>
-    {saved ? <p className="tiny dim" role="status">Saved {new Date(saved).toLocaleString()}. Update this copy after changing your plans.</p> : null}
+    {saved ? <p className="tiny dim" role="status">Saved {clockStamp(saved)}. Update this copy after changing your plans.</p> : null}
     <p className="tiny dim">Read only. Anyone using this browser can open downloaded trips. Signing out removes them.</p>
     {error ? <p className="err" role="alert">{error}</p> : null}
   </section>;

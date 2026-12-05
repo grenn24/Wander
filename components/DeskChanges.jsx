@@ -9,6 +9,7 @@ import PlacePhoto from '@/components/PlacePhoto';
 import { describeDeskNote, deskNotes, deskSaves } from '@/lib/deskAsk';
 import { sharedDesk, warmDesk } from '@/lib/sharedPlanningDesk';
 import { fmtDayTiny } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 
 const ICONS = { add: Plus, edit: Pencil, remove: Trash2 };
 
@@ -57,7 +58,7 @@ export default function DeskChanges({ proposal, onApplied, onDiscard }) {
   const missing = notes.filter((n) => n.photoMissing).map((n) => n.photoMissing);
   return (
     <>
-      <p className="small muted cmd-summary"><StickyNote size={13} aria-hidden="true" /> Planning desk{proposal.summary ? ` · ${proposal.summary}` : ''}</p>
+      <p className="small muted cmd-summary"><StickyNote size={13} aria-hidden="true" /> Planning desk{proposal.summary ? ` · ${clockText(proposal.summary)}` : ''}</p>
       <ul className="cmd-ops">
         {notes.map((n, i) => {
           const Icon = ICONS[n.action] || Pencil;
@@ -66,7 +67,7 @@ export default function DeskChanges({ proposal, onApplied, onDiscard }) {
             <li key={`${n.action}-${i}`} className={n.action === 'remove' ? 'is-destructive' : ''}>
               {n.photo ? <PlacePhoto photoRef={n.photo.ref} size={36} rounded={6} alt={n.photo.place} /> : <Icon size={14} />}
               <span>
-                {describeDeskNote(n, days)}
+                {clockText(describeDeskNote(n, days))}
                 {n.photo ? <span className="tiny dim">{` · photo of ${n.photo.place}${n.photo.author ? `, by ${n.photo.author}` : ''}`}</span> : null}
               </span>
               {day ? <span className="cmd-day">{fmtDayTiny(day)}</span> : null}

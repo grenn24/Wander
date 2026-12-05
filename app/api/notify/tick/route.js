@@ -8,6 +8,7 @@ import { hasContent } from '@/lib/notify/briefing';
 import { candidateDays, isDue, zoneForDay } from '@/lib/notify/schedule';
 import { itineraryEntries } from '@/lib/lodging';
 import { addDays } from '@/lib/util';
+import { clockOf } from '@/lib/clock';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -117,7 +118,7 @@ async function run(req) {
         const key = `briefing:${user_id}:${trip.id}:${day}`;
         const owned = await claim(db, { key, user_id, trip_id: trip.id, kind: 'briefing' });
         if (!owned) { tally.skipped += 1; continue; }
-        const mail = await composeBriefing({ trip, data, day, settings, origin, weather });
+        const mail = await composeBriefing({ trip, data, day, settings, origin, weather, clock: clockOf(user) });
         if (!hasContent(mail.model)) {
           await settle(db, key, { ok: false, error: 'Nothing planned and no weather: not sent.', retry: false });
           tally.skipped += 1;

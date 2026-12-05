@@ -4,11 +4,13 @@ import { useState } from 'react';
 import { Sun, Moon, SunMoon } from 'lucide-react';
 import { useApp, useTheme } from '@/components/AppProvider';
 import Select from '@/components/Select';
+import Switch from '@/components/Switch';
 import { SettingRow } from '@/components/SettingRow';
 import { CURRENCIES, currencyOf } from '@/lib/util';
+import { clockOf } from '@/lib/clock';
 
 /*
- * Two preferences on the Settings page (app/account), each a row with a
+ * Preferences on the Settings page (app/account), each a row with a
  * choice that takes effect as it is picked: there is nothing to type, so no
  * Save to press.
  */
@@ -40,6 +42,33 @@ export function TripCurrency() {
       sub="New trips you add start in it. Each trip can still change its own.">
       <Select id="pref-currency-pick" label="Currency for new trips" value={picking || saved}
         options={CURRENCY_OPTIONS} align="end" onChange={pick} />
+    </SettingRow>
+  );
+}
+
+/**
+ * 12- or 24-hour time, wherever a time is shown: the trip, the Assistant, a
+ * guide, the daily email (lib/clock.js). Kept on the account, like the
+ * currency, so every device and the email follow it.
+ */
+export function TimeFormat() {
+  const { supabase, user, fail } = useApp();
+  const saved = clockOf(user);
+  // Shown while it saves, so the switch does not seem to bounce back.
+  const [picking, setPicking] = useState('');
+
+  async function pick(on) {
+    const next = on ? '24h' : '12h';
+    if (!supabase || next === saved) return;
+    setPicking(next);
+    const { error } = await supabase.auth.updateUser({ data: { clock: next } });
+    setPicking('');
+    if (error) fail(error);
+  }
+
+  return (
+    <SettingRow name="24-hour time" nameId="pref-clock" sub="14:30 instead of 2:30pm.">
+      <Switch checked={(picking || saved) === '24h'} labelledBy="pref-clock" onChange={pick} />
     </SettingRow>
   );
 }

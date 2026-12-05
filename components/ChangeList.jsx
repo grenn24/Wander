@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { expand } from '@/lib/tripChanges';
 import { fmtDayTiny } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 
 const ICONS = {
   add_activity: Plus,
@@ -34,7 +35,7 @@ export default function ChangeList({ ops, activities }) {
           <li key={`${op.kind}-${i}`}
             className={DESTRUCTIVE.has(op.kind) ? 'is-destructive' : ''}>
             <Icon size={14} />
-            <span>{op.describe}</span>
+            <span>{clockText(op.describe)}</span>
             {/* A bulk line stands for many edits — say how many, or
                 "clear day 4" reads like a single small change. */}
             {touches > 1 ? <span className="cmd-day">{touches} stops</span>

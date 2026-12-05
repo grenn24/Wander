@@ -19,6 +19,7 @@ import { authHeader } from '@/lib/supabase';
 import { categoryOf, fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
 import { activityIcon, categoryIcon } from '@/lib/icons';
 import { expandAll } from '@/lib/tripChanges';
+import { clockText } from '@/lib/clock';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import DeskChanges from '@/components/DeskChanges';
@@ -651,8 +652,8 @@ function CommandBar({ onClose }) {
           */}
         {question ? (
           <div className="cmdq ck-pad">
-            {question.header ? <span className="cmdq-head">{question.header}</span> : null}
-            <p className="cmdq-ask"><Sparkles size={14} aria-hidden="true" />{question.ask}</p>
+            {question.header ? <span className="cmdq-head">{clockText(question.header)}</span> : null}
+            <p className="cmdq-ask"><Sparkles size={14} aria-hidden="true" />{clockText(question.ask)}</p>
 
             {typing ? (
               <form className="cmdq-row"
@@ -690,8 +691,8 @@ function CommandBar({ onClose }) {
                           </span>
                         ) : null}
                         <span className="cmdq-opt-main">
-                          <span className="cmdq-opt-label">{o.label}</span>
-                          {o.detail ? <span className="cmdq-opt-detail">{o.detail}</span> : null}
+                          <span className="cmdq-opt-label">{clockText(o.label)}</span>
+                          {o.detail ? <span className="cmdq-opt-detail">{clockText(o.detail)}</span> : null}
                         </span>
                       </button>
                     );
@@ -725,7 +726,7 @@ function CommandBar({ onClose }) {
             onContinue={continueAfterPlaceReview} />
         ) : plan ? (
           <div className="cmd-plan ck-pad">
-            {plan.summary ? <p className="small muted cmd-summary">{plan.summary}</p> : null}
+            {plan.summary ? <p className="small muted cmd-summary">{clockText(plan.summary)}</p> : null}
             <ChangeList ops={plan.ops} activities={activities} />
             <div className="cmd-actions">
               <span className="tiny dim">

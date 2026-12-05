@@ -31,6 +31,7 @@ import { cleanHome, homeName } from '@/lib/home';
 import { dayIndexOf, fixedFlights } from '@/lib/flightPlan';
 import { fetchRealFlights, fetchRealStays, fetchRealJourneys } from '@/lib/entryChecks';
 import { splitPlaceMatches, withChosenPlaces } from '@/lib/tripChanges';
+import { clockText } from '@/lib/clock';
 import { pinFields } from '@/lib/geo';
 import {
   addDays, todayISO, nextSortOrder, categoryOf, fmtTime, money, sortActs,
@@ -848,7 +849,7 @@ function Planner() {
                 </p>
                 {briefCheck.questions.map((q, i) => (
                   <fieldset className="planq" key={q.id}>
-                    <legend><span>{i + 1}</span>{q.ask}</legend>
+                    <legend><span>{i + 1}</span>{clockText(q.ask)}</legend>
                     {q.kind === 'choice' || q.kind === 'multi' ? (
                       <div className="cmdq-opts">
                         {q.options.map((option) => {
@@ -954,7 +955,7 @@ function Planner() {
               ) : null}
 
               {meta && meta.summary ? (
-                <p className="small muted planning-summary">{meta.summary}</p>
+                <p className="small muted planning-summary">{clockText(meta.summary)}</p>
               ) : null}
 
               <div className="planlive" ref={liveRef}>

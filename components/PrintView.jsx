@@ -1,5 +1,6 @@
 'use client';
 import { categoryOf, fmtDayLong, fmtRange, fmtTime, money, sortActs } from '@/lib/util';
+import { clockText } from '@/lib/clock';
 
 /**
  * Always mounted, hidden on screen, shown only by the print stylesheet — so
@@ -71,7 +72,7 @@ export default function PrintView({ trip, days, activities, packing, members }) 
                     {a.location ? ` · ${a.location}` : ''}
                     {a.booking_ref ? ` · ref ${a.booking_ref}` : ''}
                   </div>
-                  {(a.notes || '').trim() ? <div className="p-notes">{a.notes}</div> : null}
+                  {(a.notes || '').trim() ? <div className="p-notes">{clockText(a.notes)}</div> : null}
                   {a.subtype === 'flight' ? <div className="p-notes">
                     Departure: {a.day} · {a.details?.departure_timezone || 'time zone not set'}.
                     {' '}Arrival: {a.details?.arrival_date || 'date not set'} · {a.details?.arrival_timezone || 'time zone not set'}.
@@ -135,7 +136,7 @@ export default function PrintView({ trip, days, activities, packing, members }) 
       {(trip.notes || '').trim() ? (
         <section className="p-day">
           <h2>Notes</h2>
-          <div className="p-notes-block">{trip.notes}</div>
+          <div className="p-notes-block">{clockText(trip.notes)}</div>
         </section>
       ) : null}
     </div>

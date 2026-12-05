@@ -21,6 +21,7 @@ import { askPath, chatInPath } from '@/lib/askRoute';
 import { askGreetings, askSuggestions } from '@/lib/tripAsk';
 import { photoLinks } from '@/lib/chatPhotos';
 import { zonedNow } from '@/lib/util';
+import { clockAt, clockText } from '@/lib/clock';
 import g from './Guides.module.css';
 import s from './TripAsk.module.css';
 
@@ -32,7 +33,7 @@ function when(iso) {
   if (Number.isNaN(d.getTime())) return '';
   const now = new Date();
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s/g, '');
+    return clockAt(d);
   }
   return `${d.getDate()} ${MON[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
 }
@@ -361,7 +362,7 @@ export default function TripAsk({ trip, days, activities }) {
       <div className={`act-menu ${s.chatMenu}`} role="menu">
         {chats.map((c) => (
           <a key={c.id} role="menuitem" aria-current={c.id === chatId || undefined} {...chatLink(c.id)}>
-            <span className={s.chatTitle}>{c.title || 'Untitled chat'}</span>
+            <span className={s.chatTitle}>{clockText(c.title) || 'Untitled chat'}</span>
             <span className="menu-tail">{when(c.updated_at)}</span>
           </a>
         ))}
@@ -523,7 +524,7 @@ export default function TripAsk({ trip, days, activities }) {
                 {chats.slice(0, 3).map((c) => (
                   <li key={c.id}>
                     <a className={s.chatRow} {...chatLink(c.id)}>
-                      <span className={s.chatTitle}>{c.title || 'Untitled chat'}</span>
+                      <span className={s.chatTitle}>{clockText(c.title) || 'Untitled chat'}</span>
                       <span className="small muted">{when(c.updated_at)}</span>
                     </a>
                   </li>
@@ -558,7 +559,7 @@ export default function TripAsk({ trip, days, activities }) {
           ) : (
             <button type="button" className={s.titleButton} data-tip="Rename this chat"
               onClick={() => setNaming(title || '')}>
-              {title || 'Assistant'}
+              {clockText(title) || 'Assistant'}
             </button>
           )}
         </h2>
@@ -592,7 +593,7 @@ export default function TripAsk({ trip, days, activities }) {
         {messages.map((m, i) => (m.role === 'user' ? (
           <div key={m.id} className={`${g.askMe} ${s.me}`}>
             {sentWith(m)}
-            {m.content ? <p>{m.content}</p> : null}
+            {m.content ? <p>{clockText(m.content)}</p> : null}
           </div>
         ) : (
           <AskAnswer key={m.id} message={m} last={i === messages.length - 1 && !busy}
@@ -618,7 +619,7 @@ export default function TripAsk({ trip, days, activities }) {
       {doomedShown.value ? (
         <ConfirmModal title="Delete this chat?" confirmLabel="Delete chat" leaving={doomedShown.leaving}
           onClose={() => setDoomed(null)} onConfirm={confirmDelete}>
-          <p>Delete &ldquo;{doomedShown.value.title || 'Untitled chat'}&rdquo;? This cannot be undone.</p>
+          <p>Delete &ldquo;{clockText(doomedShown.value.title) || 'Untitled chat'}&rdquo;? This cannot be undone.</p>
         </ConfirmModal>
       ) : null}
     </div>
