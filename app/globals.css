@@ -4325,6 +4325,10 @@ body::before {
 }
 .itinerary-route-cue > svg { flex: none; }
 .itinerary-between.is-routable:hover .itinerary-route-cue { color: var(--text-1); }
+/* The way from last night's stay has no stop above it to draw its line, so
+   the day's first stop takes one on top: the way sits between two rules like
+   every other. */
+.itinerary-between.is-morning + .act { border-top: 1px solid var(--border); }
 .itinerary-distance-note { margin: 8px 0 12px 70px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2); }
 @media (max-width: 640px) { .itinerary-distance-note { margin-left: 8px; } }
 /* The itinerary's rows are roomier than the other tabs: taller, a wider time

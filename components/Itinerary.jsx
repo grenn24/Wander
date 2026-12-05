@@ -788,7 +788,7 @@ export default function Itinerary({
                 return (
                   <div key={a._entryId || a.id}>
                     {gapMins != null || distance != null ? (
-                      <div className={`gap itinerary-between${distance != null ? ' is-routable' : ''}`}
+                      <div className={`gap itinerary-between${distance != null ? ' is-routable' : ''}${prev && prev._morning ? ' is-morning' : ''}`}
                         {...(distance != null ? {
                           role: 'button',
                           tabIndex: 0,
