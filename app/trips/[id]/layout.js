@@ -15,6 +15,7 @@ import TripTabWaiting from '@/components/TripTabWaiting';
 import Tourist from '@/components/Tourist';
 import { TAB_ICONS, TRIP_HOME, TRIP_NAV, isTripTab, resolveTab } from '@/lib/icons';
 import { readTripTab, writeTripTab } from '@/lib/tripTab';
+import { askPath, openChatOf, useOpenChat } from '@/lib/askRoute';
 
 // The tabs worth returning to. Settings is a dialog over the itinerary, not a
 // place to land.
@@ -40,9 +41,6 @@ function TripChrome({ tripId, children }) {
   // The itinerary's planning desk notes, fetched alongside the trip so they
   // are there the moment the itinerary opens rather than a moment after.
   useEffect(() => { if (user) warmDesk(supabase, tripId); }, [supabase, user, tripId]);
-  // Read the tab off the end of the path rather than by index — a leading or
-  // trailing slash shifts the positions, which is what silently pinned this to
-  // "itinerary" no matter which tab was open.
   const tabRef = useRef(null);
   const [touring, setTouring] = useState(false);
 
@@ -85,18 +83,27 @@ function TripChrome({ tripId, children }) {
     };
   }, []);
 
+  // The tab is the segment after the trip's id, found by name rather than by
+  // position — a leading or trailing slash shifts the positions, which once
+  // silently pinned this to "itinerary" — and not the last one, which for a
+  // chat (/assistant/<chat>) is the chat.
   const segments = pathname.split('/').filter(Boolean);
-  const last = segments[segments.length - 1];
+  const at = segments.indexOf(tripId);
+  const segment = at < 0 ? undefined : segments[at + 1];
   // The bare /trips/<id> is only ever passed through on the way to a tab.
-  const atIndex = last === tripId;
-  const active = isTripTab(last) ? resolveTab(last) : atIndex ? null : TRIP_HOME;
+  const atIndex = at >= 0 && !segment;
+  const active = isTripTab(segment) ? resolveTab(segment) : atIndex ? null : TRIP_HOME;
+
+  // The Assistant's links lead back to the chat open in it, not a new one.
+  const openChat = useOpenChat(tripId);
+  const tabHref = (tab) => (tab === 'assistant' ? askPath(tripId, openChat) : `/trips/${tripId}/${tab}`);
 
   // Opened without a tab: go back to the one this trip was last left on.
   const router = useRouter();
   useEffect(() => {
     if (!atIndex) return;
     const tab = readTripTab(browserStorage(), tripId, REMEMBERED) || TRIP_HOME;
-    router.replace(`/trips/${tripId}/${tab}`);
+    router.replace(tab === 'assistant' ? askPath(tripId, openChatOf(tripId)) : `/trips/${tripId}/${tab}`);
   }, [atIndex, tripId, router]);
 
   // And remember the tab now open for next time.
@@ -172,7 +179,7 @@ function TripChrome({ tripId, children }) {
             {TRIP_NAV.map((t) => {
               const Icon = TAB_ICONS[t.id];
               return (
-                <Link key={t.id} href={`/trips/${tripId}/${t.id}`} aria-current={active === t.id}>
+                <Link key={t.id} href={tabHref(t.id)} aria-current={active === t.id}>
                   <span className="ico" aria-hidden="true"><Icon size={17} /></span>{t.label}
                 </Link>
               );
@@ -206,7 +213,7 @@ function TripChrome({ tripId, children }) {
           {TRIP_NAV.map((t) => {
             const Icon = TAB_ICONS[t.id];
             return (
-              <Link key={t.id} href={`/trips/${tripId}/${t.id}`} aria-current={active === t.id}>
+              <Link key={t.id} href={tabHref(t.id)} aria-current={active === t.id}>
                 <span className="ico" aria-hidden="true"><Icon size={18} /></span>{t.label}
               </Link>
             );

@@ -1,4 +1,7 @@
+'use client';
+import { usePathname } from 'next/navigation';
 import Waiting, { Skel } from '@/components/Waiting';
+import { chatInPath } from '@/lib/askRoute';
 import ask from './TripAsk.module.css';
 
 /*
@@ -82,6 +85,29 @@ function Assistant() {
   );
 }
 
+/* A saved chat, opened at its address: the conversation, not the blank page. */
+function AssistantChat() {
+  return (
+    <div className={`${ask.page} ask-page`} aria-hidden="true">
+      <div className={`page-head spread ${ask.head}`}>
+        <h2 className={ask.titled}><Skel className="skel-line" w="42%" /></h2>
+        {/* Chats, Delete, New chat. */}
+        <div className="page-head-acts">
+          {[80, 32, 104].map((w) => <Skel key={w} w={w} h={31} style={{ borderRadius: 11 }} />)}
+        </div>
+      </div>
+      <div className={ask.log}>
+        <Skel as="div" w="46%" h={43} style={{ justifySelf: 'end', borderRadius: 16 }} />
+        <div style={{ display: 'grid', gap: 12 }}>{lines(['94%', '88%', '91%', '62%'])}</div>
+      </div>
+      <div className={ask.dock}>
+        <Skel as="div" h={55} style={{ borderRadius: 18 }} />
+        <p className={`small ${ask.fine}`}><Skel className="skel-line" w={340} /></p>
+      </div>
+    </div>
+  );
+}
+
 /* The map is the page: its canvas shimmers, with the stops panel on top. */
 function MapTab() {
   return (
@@ -143,7 +169,8 @@ function Notes() {
 const SHAPES = { itinerary: Itinerary, settings: Itinerary, assistant: Assistant, budget: Budget, packing: Packing, notes: Notes };
 
 export default function TripTabWaiting({ tab }) {
+  const chat = !!chatInPath(usePathname());
   if (tab === 'map') return <MapTab />;
-  const Shape = SHAPES[tab] || Itinerary;
+  const Shape = tab === 'assistant' && chat ? AssistantChat : SHAPES[tab] || Itinerary;
   return <Waiting label={LABEL}><Shape /></Waiting>;
 }

@@ -53,11 +53,12 @@
 .chatRow {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%;
   padding: 10px 2px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: inherit;
+  text-decoration: none;
 }
 .chatRow:hover .chatTitle { color: var(--accent); }
 .chatTitle { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .chatMenu { max-height: min(60dvh, 420px); overflow-y: auto; }
-.chatMenu button[aria-current] { background: var(--surface-2); }
+.chatMenu a[aria-current] { background: var(--surface-2); }
 
 /* The chat's name as the page's heading: one line, cut short, renamed in place. */
 .titled { flex: 1; min-width: 0; margin: 0; }

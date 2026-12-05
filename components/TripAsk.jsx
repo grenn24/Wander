@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   ArrowUp, FileText, History, Loader2, Mic, Paperclip, Sparkles, Square, SquarePen, Trash2, X,
 } from 'lucide-react';
@@ -16,6 +16,8 @@ import useKept from '@/components/useKept';
 import useKeyboardInset from '@/components/useKeyboardInset';
 import AskAnswer from '@/components/AskAnswer';
 import { useAskThread } from '@/components/askThread';
+import TripTabWaiting from '@/components/TripTabWaiting';
+import { askPath, chatInPath } from '@/lib/askRoute';
 import { askGreetings, askSuggestions } from '@/lib/tripAsk';
 import { photoLinks } from '@/lib/chatPhotos';
 import { zonedNow } from '@/lib/util';
@@ -44,7 +46,8 @@ function when(iso) {
  * trip's own stops, and maps. Asked to change the plan, it proposes the edits
  * itself — the command bar's editor writes them — and they sit under its
  * answer to apply or discard; nothing is saved before Apply. Conversations are
- * kept for the person who had them, and nobody else on the trip sees them.
+ * kept for the person who had them, and nobody else on the trip sees them,
+ * each at an address of its own (lib/askRoute.js).
  */
 export default function TripAsk({ trip, days, activities }) {
   const router = useRouter();
@@ -86,6 +89,39 @@ export default function TripAsk({ trip, days, activities }) {
   const [greeting, setGreeting] = useState(pickGreeting);
 
   useEffect(() => { load(); }, [load]);
+
+  /*
+   * The address names the chat on screen (lib/askRoute.js): /assistant/<id> a
+   * saved one, the bare /assistant a new one. Opening a chat, New chat, Back
+   * and Forward move the address and the chat follows it (below, after the
+   * held chat is back); a new chat takes its address once it is saved. The
+   * address moves without a navigation, so the page stays as it is — what is
+   * being typed, where it is scrolled — and Next keeps usePathname in step.
+   */
+  const pathname = usePathname();
+  const want = chatInPath(pathname);
+  const chatNow = useRef(chatId);
+  chatNow.current = chatId;
+  const routed = useRef(undefined); // the chat the address named when it was last followed
+  const switching = useRef(0); // New chat, or a chat opening, under way
+  const landing = useRef(false); // the chat this page was opened at, arriving
+  const [settled, setSettled] = useState(false); // the chat held for Google is back
+  const [gone, setGone] = useState(null); // a chat that did not open, so nothing waits for it
+
+  const goTo = useCallback((id, how = 'push') => {
+    const url = askPath(trip.id, id);
+    if (window.location.pathname === url) return;
+    window.history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', url);
+  }, [trip.id]);
+  // The address put right to match the page, with nothing to follow.
+  const show = useCallback((id) => {
+    routed.current = id || null;
+    goTo(id, 'replace');
+  }, [goTo]);
+  const follow = useCallback(async (job) => {
+    switching.current += 1;
+    try { return await job(); } finally { switching.current -= 1; }
+  }, []);
 
   async function token() {
     const { data } = supabase ? await supabase.auth.getSession() : { data: null };
@@ -143,25 +179,44 @@ export default function TripAsk({ trip, days, activities }) {
     again(t);
   }
 
-  async function openChat(id) {
+  function openChat(id) {
     setMenuEl(null);
     setError('');
-    if (id === chatId) return;
-    if (!(await open(id))) setError('That conversation could not be opened. Please try again.');
-    else window.scrollTo(0, 0);
+    if (id !== want) goTo(id);
   }
 
+  // A chat in a list: a link to its address (so a new tab works), opened in
+  // place on a plain click.
+  const chatLink = (id) => ({
+    href: askPath(trip.id, id),
+    onClick: (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openChat(id);
+    },
+  });
+
   function startNew() {
-    clear();
-    setGreeting(pickGreeting());
     setError('');
+    // At a saved chat's address: to the bare one, and the chat follows.
+    if (want) { goTo(null); return; }
+    follow(clear);
+    setGreeting(pickGreeting());
     input.current?.focus();
   }
 
   async function confirmDelete() {
     const target = doomed;
     setDoomed(null);
-    if (target && !(await remove(target.id))) setError('That conversation could not be deleted. Please try again.');
+    if (!target) return;
+    setGone(target.id);
+    if (!(await follow(() => remove(target.id)))) {
+      setGone(null);
+      setError('That conversation could not be deleted. Please try again.');
+      return;
+    }
+    // Its address goes with it, so Back cannot come back to it.
+    if (chatInPath(window.location.pathname) === target.id) show(null);
   }
 
   /*
@@ -196,7 +251,7 @@ export default function TripAsk({ trip, days, activities }) {
   useEffect(() => {
     if (wasEmpty.current === empty) return;
     wasEmpty.current = empty;
-    if (restoring.current) return;
+    if (restoring.current || landing.current) return;
     if (input.current) input.current.focus({ preventScroll: true });
   }, [empty]);
 
@@ -221,12 +276,53 @@ export default function TripAsk({ trip, days, activities }) {
     restoring.current = true;
     takeHeld().then((at) => {
       restoring.current = false;
-      if (!alive || !at) return;
+      if (!alive) return;
+      setSettled(true);
+      if (!at) return;
       wasEmpty.current = false;
       setResume(at);
     });
     return () => { alive = false; };
   }, [takeHeld]);
+
+  // The chat follows the address: when it names another chat, and once when
+  // the page opens (after the held chat, which may be the one it names).
+  useEffect(() => {
+    if (!settled) return;
+    const was = routed.current;
+    if (was === want) return;
+    routed.current = want;
+    if (want) {
+      if (want === chatNow.current) return;
+      landing.current = was === undefined;
+      follow(() => open(want)).then((got) => {
+        landing.current = false;
+        if (got === true) { window.scrollTo(0, 0); return; }
+        if (got === null) return; // another switch took over
+        // Deleted, someone else's, or not to be read: the address goes back
+        // to what is on screen.
+        setGone(want);
+        if (got === false) setError('That conversation could not be opened. Please try again.');
+        show(chatNow.current);
+      });
+    } else if (chatNow.current || switching.current) {
+      // A saved chat (or one on its way) and an address naming none: Back
+      // to before it was opened, or New chat.
+      follow(clear);
+      setGreeting(pickGreeting());
+      setError('');
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, settled]);
+
+  // A new chat, saved for the first time, takes its address in place of the
+  // bare one, so Back does not lead to it blank.
+  const lastId = useRef(chatId);
+  useEffect(() => {
+    const was = lastId.current;
+    lastId.current = chatId;
+    if (settled && !switching.current && !want && chatId && !was) show(chatId);
+  }, [chatId, want, settled, show]);
   useEffect(() => {
     if (!resume || busy) return;
     if (calendar.at > resume) {
@@ -264,11 +360,10 @@ export default function TripAsk({ trip, days, activities }) {
     <Popover anchorEl={menuEl} open={!!menuEl} onClose={() => setMenuEl(null)} width={320}>
       <div className={`act-menu ${s.chatMenu}`} role="menu">
         {chats.map((c) => (
-          <button key={c.id} type="button" role="menuitem" aria-current={c.id === chatId || undefined}
-            onClick={() => openChat(c.id)}>
+          <a key={c.id} role="menuitem" aria-current={c.id === chatId || undefined} {...chatLink(c.id)}>
             <span className={s.chatTitle}>{c.title || 'Untitled chat'}</span>
             <span className="menu-tail">{when(c.updated_at)}</span>
-          </button>
+          </a>
         ))}
       </div>
     </Popover>
@@ -396,6 +491,9 @@ export default function TripAsk({ trip, days, activities }) {
    * moves to the foot of the window once there is a conversation to read
    * above it.
    */
+  // A saved chat on its way (opened at its address, or Back to it from a new
+  // one): the conversation in outline, not the blank page in between.
+  if (empty && want && want !== gone) return <TripTabWaiting tab="assistant" />;
   if (empty) {
     return (
       <div className={`${s.page} ${s.blank}`}>
@@ -424,10 +522,10 @@ export default function TripAsk({ trip, days, activities }) {
               <ul className={s.chatList}>
                 {chats.slice(0, 3).map((c) => (
                   <li key={c.id}>
-                    <button type="button" className={s.chatRow} onClick={() => openChat(c.id)}>
+                    <a className={s.chatRow} {...chatLink(c.id)}>
                       <span className={s.chatTitle}>{c.title || 'Untitled chat'}</span>
                       <span className="small muted">{when(c.updated_at)}</span>
-                    </button>
+                    </a>
                   </li>
                 ))}
               </ul>

@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import { isTripTab, resolveTab } from '@/lib/icons';
+import { isChatId } from '@/lib/askRoute';
 import Itinerary from '@/components/Itinerary';
 import TripTabWaiting from '@/components/TripTabWaiting';
 import { removeDownload } from '@/public/offline-store';
@@ -43,9 +44,16 @@ import { retryImport } from '@/lib/chunkRetry';
 import { tripPayload } from '@/lib/tripCopy';
 import { placeDetails } from '@/lib/geo';
 
+/*
+ * Every tab of a trip, and under the Assistant one saved chat each
+ * (/trips/<id>/assistant/<chat>). One page for both, so a chat has the same
+ * dialogs under it (Add to trip from an answer) as a new one; TripAsk reads
+ * the chat off the address.
+ */
 export default function TripTabPage({ params }) {
-  const { id, tab: segment } = use(params);
+  const { id, tab: segment, rest } = use(params);
   if (!isTripTab(segment)) notFound();
+  if (rest && (segment !== 'assistant' || rest.length !== 1 || !isChatId(rest[0]))) notFound();
   // Keep old /settings and /people links as entry points to the unified editor.
   const tab = resolveTab(segment);
 

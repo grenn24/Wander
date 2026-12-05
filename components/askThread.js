@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { getClient } from '@/lib/supabase';
 import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAsk';
 import { dropPhotos, keepPhotos, photoPaths } from '@/lib/chatPhotos';
+import { clearOpenChats, setOpenChat } from '@/lib/askRoute';
 
 /*
  * The trip Assistant's conversations, kept outside the page.
@@ -13,9 +14,10 @@ import { dropPhotos, keepPhotos, photoPaths } from '@/lib/chatPhotos';
  *
  * Every finished answer is saved to `trip_chats`, one row per conversation,
  * readable only by the person who had it (row level security does the
- * checking). The open conversation lasts only as long as the page: coming
- * back to the site — a reload, a new visit, or Back from somewhere else —
- * starts a new chat, and the last one is in the list of saved ones to reopen.
+ * checking). Once saved, a conversation has an address of its own
+ * (/trips/<id>/assistant/<chat>, lib/askRoute.js), so a reload, a new visit
+ * or Back from somewhere else at that address opens it again. One that never
+ * got saved lasts only as long as the page.
  *
  * An answer can also carry a change to the trip: the edits the Assistant
  * proposed (`proposal`, with its `state` — pending, applied or discarded), a
@@ -37,6 +39,7 @@ const uploads = new Map(); // tripId -> Promise (sent photos still being kept)
 const NO_LIST = Object.freeze({ chats: EMPTY_LIST, ready: false, canSave: true });
 const HELD = 'wander:ask-held'; // the chat kept in the tab across a trip to Google (holdChat)
 const taken = new Map(); // tripId -> Promise of the held chat put back, so a second mount gets the same answer
+const turns = new Map(); // tripId -> how many times the open chat has been switched (the last switch wins)
 
 function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -62,6 +65,7 @@ function watchAuth() {
     lists.clear();
     ids.clear();
     taken.clear();
+    clearOpenChats();
     try {
       Object.keys(sessionStorage).filter((k) => k.startsWith('wander:ask')).forEach((k) => sessionStorage.removeItem(k));
     } catch { /* blocked */ }
@@ -70,6 +74,9 @@ function watchAuth() {
 }
 
 function notify(tripId) {
+  // Which saved chat is open, for the trip's links to the Assistant.
+  const open = threads.get(tripId);
+  setOpenChat(tripId, open ? ids.get(open.key) : null);
   (watchers.get(tripId) || new Set()).forEach((fn) => fn());
 }
 
@@ -85,9 +92,10 @@ function set(tripId, next) {
 
 /*
  * Back from another site can bring the page back whole, chat and all, from
- * the browser's back-forward cache. That is coming back too: a new chat,
- * unless an answer is still being written — or unless it is Back from
- * Google's consent screen, where the chat held for the trip stays as it is.
+ * the browser's back-forward cache. A saved chat stays: its address names it,
+ * and a reload there would open it too. One never saved is gone on a reload,
+ * so it goes here as well — unless an answer is still being written, or it is
+ * Back from Google's consent screen, where the chat held for the trip stays.
  */
 if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', (e) => {
@@ -97,7 +105,7 @@ if (typeof window !== 'undefined') {
     if (held) dropHeld();
     threads.forEach((t, tripId) => {
       if (held && held.tripId === tripId) return;
-      if (!t.busy && t.messages.length) set(tripId, fresh());
+      if (!t.busy && t.messages.length && !ids.get(t.key)) set(tripId, fresh());
     });
   });
 }
@@ -413,18 +421,33 @@ async function settle(tripId) {
   await (chains.get(tripId) || Promise.resolve());
 }
 
-async function newChat(tripId) {
-  await settle(tripId);
-  set(tripId, fresh());
+/** A switch of the open chat begins; it lands only if no other has begun since. */
+function turn(tripId) {
+  const n = (turns.get(tripId) || 0) + 1;
+  turns.set(tripId, n);
+  return () => turns.get(tripId) === n;
 }
 
-/** Reopen a saved conversation. Resolves false when it could not be read. */
+async function newChat(tripId) {
+  const current = turn(tripId);
+  await settle(tripId);
+  if (current()) set(tripId, fresh());
+}
+
+/**
+ * Reopen a saved conversation. Resolves true when it is open, false when it
+ * could not be read, 'missing' when there is no such chat of theirs (deleted,
+ * or someone else's), and null when another switch took over meanwhile.
+ */
 async function openChat(tripId, chatId) {
+  const current = turn(tripId);
   await settle(tripId);
   const client = getClient();
   if (!client) return false;
   const { data, error } = await client.from('trip_chats').select('id, title, messages').eq('id', chatId).maybeSingle();
-  if (error || !data) return false;
+  if (!current()) return null;
+  if (error) return false;
+  if (!data) return 'missing';
   const key = uid();
   ids.set(key, data.id);
   set(tripId, { key, messages: Array.isArray(data.messages) ? data.messages : [], busy: false, title: data.title || '' });
@@ -531,7 +554,7 @@ function takeHeld(tripId) {
       set(tripId, { key, messages: held.messages, busy: false, title: held.title || '' });
       return held.at;
     }
-    return held.chatId && (await openChat(tripId, held.chatId)) ? held.at : 0;
+    return held.chatId && (await openChat(tripId, held.chatId)) === true ? held.at : 0;
   })();
   taken.set(tripId, job);
   return job;
