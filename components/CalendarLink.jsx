@@ -50,7 +50,7 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
    * so. `calendar.at` changes when the second one lands, which is the cue to
    * stop believing the answer to the first.
    */
-  // And when the Gmail row has disconnected Google, which ends this too.
+  // And when the Gmail row has disconnected, which can end the shared grant.
   useEffect(() => { look(); }, [look, calendar.at, googleRev]);
 
   async function connect() {
@@ -66,22 +66,26 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
   }
 
   async function disconnect() {
-    // Revoked at Google, so getting it back means going through Google again.
-    // Gmail shares the grant, so it goes too (app/api/google/connect).
-    const both = !!(state && state.gmail);
+    // Only the calendar. Gmail shares the Google grant, so while it stays
+    // connected the grant does too, and Wander just stops using the calendar
+    // (app/api/google/connect). Getting it back means going through Google
+    // again either way.
+    const keeps = !!(state && state.gmail);
     if (!(await askConfirm({
       title: 'Disconnect Google Calendar?',
       confirmLabel: 'Disconnect',
-      body: both
-        ? 'Gmail disconnects too: Google removes both together. Events already added stay there.'
+      body: keeps
+        ? 'Wander stops using your calendar. Gmail stays connected. Events already added stay '
+          + 'there. Google lists one permission for both, so it still shows there until Gmail is '
+          + 'disconnected too.'
         : 'Wander loses access to your calendar. Events already added stay there.',
     }))) return;
     setErr(''); setBusy('drop');
     try {
-      await dropGoogle(supabase);
+      await dropGoogle(supabase, 'calendar');
       await look();
       googleChanged(); // the other row
-      pushToast(both ? 'Google Calendar and Gmail disconnected.' : 'Google Calendar disconnected.');
+      pushToast('Google Calendar disconnected.');
     } catch (e) {
       setErr(e.message || 'Could not disconnect.');
     } finally { setBusy(''); }
@@ -219,7 +223,8 @@ export default function CalendarLink({ mode = 'account', trip = null, synced = f
         )
           : !state.available ? 'Not set up on this deployment.'
             : state.connected
-              ? 'Connected. Only a trip’s own dates are read, and disconnecting revokes it at Google.'
+              ? (state.gmail ? 'Connected. Only a trip’s own dates are read.'
+                : 'Connected. Only a trip’s own dates are read, and disconnecting revokes it at Google.')
               : 'Plan around what you already have on. Only a trip’s own dates are read.'}
       more={said ? <p className="err"><TriangleAlert size={14} /> {said}</p> : null}
     >

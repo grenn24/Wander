@@ -11,8 +11,10 @@ import { googleStatus, dropGoogle } from '@/lib/gcal';
  * find a booking in somebody's inbox when they ask it to (lib/gmail.js).
  *
  * The same Google connection as the calendar (components/CalendarLink.jsx):
- * one grant with both scopes on it, so connecting one keeps the other, and
- * disconnecting either ends both — which the question before it says.
+ * one grant with both scopes on it. Connecting one keeps the other, and so
+ * does disconnecting: Wander stops using Gmail and the calendar stays. Google
+ * can only revoke the grant whole, so that happens when the last one goes —
+ * which the question before it says.
  */
 export default function GmailLink() {
   const {
@@ -32,7 +34,7 @@ export default function GmailLink() {
   }, [supabase]);
 
   // Asked again once the hand-off from Google has saved (AppProvider), and
-  // when the calendar row has disconnected Google.
+  // when the calendar row has disconnected.
   useEffect(() => { look(); }, [look, calendar.at, googleRev]);
 
   async function connect() {
@@ -46,20 +48,22 @@ export default function GmailLink() {
   }
 
   async function disconnect() {
-    const both = !!(state && state.calendar);
+    const keeps = !!(state && state.calendar);
     if (!(await askConfirm({
       title: 'Disconnect Gmail?',
       confirmLabel: 'Disconnect',
-      body: both
-        ? 'Google Calendar disconnects too: Google removes both together.'
-        : 'The Assistant can no longer read your email.',
+      body: keeps
+        ? 'The Assistant can no longer read your email. Google Calendar stays connected. '
+          + 'Google lists one permission for both, so it still shows there until Calendar is '
+          + 'disconnected too.'
+        : 'The Assistant can no longer read your email, and the permission is revoked at Google.',
     }))) return;
     setErr(''); setBusy('drop');
     try {
-      await dropGoogle(supabase);
+      await dropGoogle(supabase, 'gmail');
       await look();
       googleChanged(); // the other row
-      pushToast(both ? 'Gmail and Google Calendar disconnected.' : 'Gmail disconnected.');
+      pushToast('Gmail disconnected.');
     } catch (e) {
       setErr(e.message || 'Could not disconnect.');
     } finally { setBusy(''); }

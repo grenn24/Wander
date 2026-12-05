@@ -406,12 +406,18 @@ those rules read that file.
 **The Assistant reads the asker's Gmail, when they have connected it.**
 Settings → Connected apps has a Gmail row (`components/GmailLink.jsx`) beside
 Google Calendar. Both are scopes on ONE Google grant: one `google_tokens` row,
-and "connected" means the scope is in what Google really granted
-(`holds()` in `lib/googleCal.js`; the connect route asks Google's tokeninfo,
-because the consent screen lets people untick a scope). `connectGoogle(service)`
+whose `scope` is what Wander USES, not the whole grant (`lib/googleScopes.js`,
+`holds()`). On connect, the route asks Google's tokeninfo what was really
+granted (the consent screen lets people untick a scope) and keeps only the
+services asked for plus those already in use (`keepFromGrant`), and a token
+refresh keeps the stored scope rather than Google's: Google reports the whole
+grant, which would switch a disconnected service back on. `connectGoogle(service)`
 in `AppProvider` asks for the new scope plus whatever is held, with
-`include_granted_scopes`. Disconnecting either revokes both — Google has no
-partial revoke — and the confirmation says so. With Gmail held, the route
+`include_granted_scopes`. Disconnecting is per service
+(`DELETE /api/google/connect?service=gmail|calendar`): while the other stays
+connected, the named one's scopes come out of the row and the grant stays;
+when nothing is left, the row is deleted and the grant revoked at Google
+(Google has no partial revoke). The confirmation says which. With Gmail held, the route
 offers `search_email({ query })` (Gmail search syntax): `lib/gmail.js` reads at
 most five messages per search, `lib/gmailText.js` turns them into fenced text,
 and the answer continues in a second Responses request that replays the first

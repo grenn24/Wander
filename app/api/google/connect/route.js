@@ -1,7 +1,8 @@
 import { userFromRequest, notSignedIn, serverConfigured } from '@/lib/supabaseServer';
 import {
-  saveConnection, connection, forget, revoke, calendarConfigured, holds, grantedScopes,
+  saveConnection, connection, forget, revoke, calendarConfigured, holds, grantedScopes, setScope,
 } from '@/lib/googleCal';
+import { SERVICES, inUse, without, keepFromGrant } from '@/lib/googleScopes';
 
 export const runtime = 'nodejs';
 
@@ -18,6 +19,11 @@ export const runtime = 'nodejs';
  * consent screen lets someone untick Gmail and keep Calendar, and the page
  * only knows what it asked for. The browser's word is the fallback for when
  * Google will not say.
+ *
+ * What Wander then uses is narrower than the grant (lib/googleScopes.js): the
+ * services asked for this time and those already in use. Google hands back
+ * the whole grant, so a service disconnected here while keeping the other
+ * would otherwise come back on its own.
  */
 export async function POST(req) {
   if (!serverConfigured() || !calendarConfigured()) {
@@ -39,7 +45,9 @@ export async function POST(req) {
 
   const refresh = String(body.refresh_token || '');
   const access = String(body.access_token || '');
-  const scope = ((await grantedScopes(access)) || String(body.scope || '')).slice(0, 1000);
+  const held = await connection(user.id);
+  const granted = (await grantedScopes(access)) || String(body.scope || '');
+  const scope = keepFromGrant(granted, String(body.asked || ''), held).slice(0, 1000);
 
   if (!refresh) {
     /*
@@ -48,7 +56,6 @@ export async function POST(req) {
      * is reconnecting will arrive with only an access token — which is fine if
      * we already hold their refresh token, and useless if we do not.
      */
-    const held = await connection(user.id);
     if (!held) {
       return Response.json({
         error: 'Google did not send a lasting permission. Try connecting again.',
@@ -79,20 +86,39 @@ export async function POST(req) {
 }
 
 /**
- * Disconnecting: our row goes, and Google is told to forget us as well.
+ * Disconnecting one service (`?service=calendar` or `?service=gmail`), or
+ * everything when none is named.
  *
- * All of it, whichever service asked. Google revokes the whole grant or
- * nothing, and keeping a Gmail token after somebody said disconnect is worse
- * than making them connect Calendar again. The page says so before asking.
+ * Google revokes a grant whole or not at all, so while the other service is
+ * still connected, the one named is taken out of what Wander uses
+ * (lib/googleScopes.js) and nothing in the app reads it again unless it is
+ * connected again. When nothing would be left, our row goes and Google is
+ * told to forget us as well. The page says which before asking.
  */
 export async function DELETE(req) {
   const user = await userFromRequest(req);
   if (!user) return notSignedIn();
 
+  const asked = new URL(req.url).searchParams.get('service');
+  const service = SERVICES.includes(asked) ? asked : '';
   const held = await connection(user.id);
+  const left = service ? inUse(held).filter((s) => s !== service) : [];
+
+  if (held && left.length) {
+    const scope = without(held.scope, service);
+    await setScope(user.id, scope);
+    const after = { ...held, scope };
+    const calendar = holds(after, 'calendar');
+    return Response.json({
+      connected: calendar, calendar, gmail: holds(after, 'gmail'), revoked: false,
+    });
+  }
+
   await forget(user.id);
   await revoke(held && held.refresh_token);
-  return Response.json({ connected: false, calendar: false, gmail: false });
+  return Response.json({
+    connected: false, calendar: false, gmail: false, revoked: true,
+  });
 }
 
 /**

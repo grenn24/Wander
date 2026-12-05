@@ -119,7 +119,8 @@ export default function Privacy() {
       <p>
         The access it holds is a refresh token stored on our server, in a table that no user
         account can read — not even yours. It never returns to your browser after the moment
-        Google issues it. Disconnecting deletes it and revokes it at Google in the same step.
+        Google issues it. Disconnecting deletes it and revokes it at Google in the same step,
+        unless Gmail is still connected (see below).
       </p>
       <h2>Gmail</h2>
       <p>
@@ -143,8 +144,13 @@ export default function Privacy() {
         read.
       </p>
       <p>
-        Gmail and Google Calendar share one Google permission, held as described above:
-        disconnecting either revokes both at Google.
+        Gmail and Google Calendar share one Google permission, held as described above, and
+        Google can only revoke it as a whole. So you can disconnect either one on its own:
+        Wander stops using it straight away and does not use it again unless you connect it
+        again, while the other keeps working. Your Google Account goes on listing the
+        permission until the second one is disconnected too; then it is deleted and revoked at
+        Google. Removing Wander in your Google Account&rsquo;s security settings ends both at
+        any time.
       </p>
 
       <p>
@@ -215,9 +221,10 @@ export default function Privacy() {
         </li>
         <li><b>A place on your globe</b> — select it on the globe and remove it.
         </li>
-        <li><b>The calendar connection</b> — Settings → Disconnect. The stored permission is
-          deleted and revoked at Google straight away. Events Wander already wrote to your
-          calendar stay there until you delete them in Google Calendar.
+        <li><b>The calendar and Gmail connections</b> — Settings → Disconnect on each. Wander
+          stops using that one straight away; once neither is connected, the stored permission
+          is deleted and revoked at Google. Events Wander already wrote to your calendar stay
+          there until you delete them in Google Calendar.
         </li>
         <li><b>Your whole account</b> — Settings → Delete account. It happens at once. Trips
           only you are on are erased with everything in them, along with your saved places,

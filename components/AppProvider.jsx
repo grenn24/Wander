@@ -91,8 +91,8 @@ export default function AppProvider({ children }) {
     at: 0, saving: false, error: '', service: 'calendar',
   });
   /*
-   * Bumped when one row disconnects Google: that ends Calendar and Gmail
-   * both, and the other row has to look again to know it.
+   * Bumped when one row disconnects its service, so the other row looks
+   * again: the last one to go also ends the Google grant they share.
    */
   const [googleRev, setGoogleRev] = useState(0);
   const googleChanged = useCallback(() => setGoogleRev((n) => n + 1), []);
@@ -214,6 +214,9 @@ export default function AppProvider({ children }) {
           access_token: s.provider_token || '',
           expires_in: 3600,
           scope: String(asked.scopes || '') || GOOGLE_SCOPES.calendar,
+          // What this connection was for: Google answers with the whole
+          // grant, including a service disconnected here, which stays off.
+          asked: String(asked.scopes || ''),
         })
           .then(() => setCalendar({
             at: Date.now(), saving: false, error: '', service,
