@@ -59,6 +59,7 @@ function watchAuth() {
     threads.clear();
     lists.clear();
     ids.clear();
+    taken.clear();
     try {
       Object.keys(sessionStorage).filter((k) => k.startsWith('wander:ask')).forEach((k) => sessionStorage.removeItem(k));
     } catch { /* blocked */ }
@@ -324,7 +325,13 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
         patchLast(tripId, (m) => ({ ...m, proposing: false, editQuestion: ev.question }));
       } else if (ev.type === 'proposal_error') {
         proposed = true;
-        patchLast(tripId, (m) => ({ ...m, proposing: false, proposalError: ev.message || 'The changes could not be worked out.' }));
+        patchLast(tripId, (m) => ({
+          ...m,
+          proposing: false,
+          proposalError: ev.message || 'The changes could not be worked out.',
+          // 'reconnect': it needs their Google Calendar, which the card offers to connect.
+          ...(ev.code ? { proposalCode: String(ev.code) } : {}),
+        }));
       }
       else if (ev.type === 'source') patchLast(tripId, (m) => ({ ...m, sources: [...(m.sources || []), { url: ev.url, title: ev.title }] }));
       else if (ev.type === 'error') failed = ev.message || 'Something went wrong. Please try again.';
@@ -472,6 +479,63 @@ async function removeChat(tripId, chatId) {
   return true;
 }
 
+/*
+ * Across a trip to Google and back.
+ *
+ * Connecting the calendar leaves the page, and coming back would start a new
+ * chat. So the open one is held in the tab first (sessionStorage outlives the
+ * page; the sign-out above clears it) and put back on return, saved row and
+ * all, for the question to be asked again once the calendar is connected.
+ */
+const HELD = 'wander:ask-held';
+const taken = new Map(); // tripId -> Promise, so a second mount gets the same answer
+
+/** Hold the open chat while the page goes to Google. Resolves when it was held. */
+async function holdChat(tripId) {
+  await (uploads.get(tripId) || Promise.resolve());
+  await (chains.get(tripId) || Promise.resolve());
+  const s = read(tripId);
+  const at = Date.now();
+  const base = { tripId, at, chatId: ids.get(s.key) || null };
+  try {
+    sessionStorage.setItem(HELD, JSON.stringify({ ...base, title: s.title || '', messages: keepable(s.messages) }));
+  } catch {
+    // Too big for the tab's storage: the saved row is enough when there is one.
+    try { sessionStorage.setItem(HELD, JSON.stringify(base)); } catch { /* blocked */ }
+  }
+  return at;
+}
+
+function dropHeld() {
+  try { sessionStorage.removeItem(HELD); } catch { /* blocked */ }
+}
+
+/** The chat held for this trip, put back. Resolves when it was held, or 0. */
+function takeHeld(tripId) {
+  if (taken.has(tripId)) return taken.get(tripId);
+  const job = (async () => {
+    let held = null;
+    try { held = JSON.parse(sessionStorage.getItem(HELD) || 'null'); } catch { /* blocked or garbled */ }
+    if (!held || held.tripId !== tripId) return 0;
+    dropHeld();
+    if (!(Date.now() - held.at < 30 * 60000)) return 0;
+    if (Array.isArray(held.messages) && held.messages.length) {
+      const key = uid();
+      if (held.chatId) ids.set(key, held.chatId);
+      set(tripId, { key, messages: held.messages, busy: false, title: held.title || '' });
+      return held.at;
+    }
+    return held.chatId && (await openChat(tripId, held.chatId)) ? held.at : 0;
+  })();
+  taken.set(tripId, job);
+  return job;
+}
+
+/** Picked up where it left off: coming back to the tab is not another return. */
+function resumedHeld(tripId) {
+  taken.set(tripId, Promise.resolve(0));
+}
+
 /** The open conversation for one trip, the saved ones, and what can be done with them. */
 export function useAskThread(tripId) {
   const subscribe = useCallback((fn) => {
@@ -499,5 +563,9 @@ export function useAskThread(tripId) {
     remove: useCallback((id) => removeChat(tripId, id), [tripId]),
     rename: useCallback((title) => renameChat(tripId, title), [tripId]),
     mark: useCallback((id, patch, field) => markProposal(tripId, id, patch, field), [tripId]),
+    hold: useCallback(() => holdChat(tripId), [tripId]),
+    unhold: dropHeld,
+    takeHeld: useCallback(() => takeHeld(tripId), [tripId]),
+    resumed: useCallback(() => resumedHeld(tripId), [tripId]),
   };
 }

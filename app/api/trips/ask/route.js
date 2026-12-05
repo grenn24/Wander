@@ -1,8 +1,8 @@
 import { aiConfigured, notConfigured, aiFailure, aiModel, aiEffort, askJson } from '@/lib/ai';
 import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { tripContext, cleanSourceUrl, cleanAttachments, searchStep } from '@/lib/tripAsk';
-import { commandCalendar } from '@/lib/googleCal';
-import { editCalendar } from '@/lib/commandCalendar';
+import { commandCalendar, calendarConfigured } from '@/lib/googleCal';
+import { editCalendar, ownTurns } from '@/lib/commandCalendar';
 import { proposeEdits, editActivities, editHistory } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
 import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
@@ -127,10 +127,18 @@ const CHANGE_TOOL = {
  * asker's own session.
  */
 async function proposeChange({
-  instruction, trip, activities, history, calendar, user, said, notes,
+  instruction, trip, activities, history, calendar, user, said, earlier, notes,
 }) {
-  const cal = await editCalendar(() => calendar, instruction);
-  if (cal.error) return { type: 'proposal_error', message: cal.error.message };
+  // Refused for want of the calendar only when they asked for it themselves.
+  const cal = await editCalendar(() => calendar, said, earlier);
+  if (cal.error) {
+    return {
+      type: 'proposal_error',
+      message: cal.error.message,
+      // The page offers to connect it, then asks again.
+      ...(cal.error.code === 'reconnect' && calendarConfigured() ? { code: 'reconnect' } : {}),
+    };
+  }
   try {
     const out = await proposeEdits({
       instruction, trip, activities: editActivities(activities), history, calendar: cal,
@@ -456,6 +464,7 @@ ${deskContext(notes, days)}`;
             notes,
             // Their words, not the instruction the model wrote from them.
             said: question,
+            earlier: ownTurns(history),
           }));
         }
         // Notes for the planning desk, with their photographs found.

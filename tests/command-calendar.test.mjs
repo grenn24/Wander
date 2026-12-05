@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { calendarRange, overlapsTrip, readCommandCalendar, calendarContext, explicitlyNeedsCalendar } from '../lib/commandCalendar.js';
+import {
+  calendarRange, overlapsTrip, readCommandCalendar, calendarContext, explicitlyNeedsCalendar, editCalendar, ownTurns,
+} from '../lib/commandCalendar.js';
 
 const trip = { start_date: '2026-11-26', end_date: '2026-12-03' };
 const hotel = { id: 'event-id', iCalUID: 'booking-id', summary: 'Hotel confirmation',
@@ -89,6 +91,30 @@ test('calendar intent carries through follow-ups while ordinary edits remain pos
   assert.equal(explicitlyNeedsCalendar('Add my hotel stay, u can check my calendar'), true);
   assert.equal(explicitlyNeedsCalendar('Add my hotel', ['Use my calendar']), true);
   assert.equal(explicitlyNeedsCalendar('Move dinner to 7pm'), false);
+});
+
+test('the Assistant needs the calendar only when the traveller asked for it in their own words', async () => {
+  const gone = () => Promise.reject(Object.assign(new Error('No Google Calendar is connected.'), { code: 'reconnect' }));
+  // A date change, confirmed with "yup": the instruction the model writes may
+  // name the calendar, but that is not checked.
+  const shift = [
+    { role: 'user', content: 'shift the start date forward to 17 jan' },
+    { role: 'assistant', content: 'Arrive on 17 Jan and keep the calendar entry for onboarding? Shall I?' },
+  ];
+  const quiet = await editCalendar(gone, 'yup', ownTurns(shift));
+  assert.equal(quiet.error, undefined);
+  assert.equal(quiet.status, 'not connected or expired');
+  // Asked for a turn ago, then confirmed: still needed, and says how to fix it.
+  const booking = [
+    { role: 'user', content: 'add my flight from my calendar' },
+    { role: 'assistant', content: 'The 08:40 to SFO on 17 Jan?' },
+  ];
+  const needed = await editCalendar(gone, 'yup', ownTurns(booking));
+  assert.equal(needed.error.code, 'reconnect');
+  assert.deepEqual(ownTurns([...booking, { role: 'user', content: 'a' }, { role: 'user', content: 'b' }]), ['a', 'b']);
+  const route = readFileSync(new URL('../app/api/trips/ask/route.js', import.meta.url), 'utf8');
+  assert.match(route, /editCalendar\(\(\) => calendar, said, earlier\)/);
+  assert.match(route, /earlier: ownTurns\(history\)/);
 });
 
 test('command authenticates and awaits calendar before AI, with no client diary or forty-event truncation', () => {

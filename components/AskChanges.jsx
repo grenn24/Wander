@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, Check, Loader2, Sparkles, X,
+  ArrowRight, CalendarClock, Check, Loader2, Sparkles, X,
 } from 'lucide-react';
+import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
@@ -37,8 +38,48 @@ function itineraryAt(tripId, touched) {
  * and what happened is kept with the chat: an applied change says so, and is
  * never offered again.
  */
+/**
+ * The change needed their Google Calendar, which is not connected: a button
+ * to connect it rather than an error. The chat is held while the page goes
+ * to Google, and the question is asked again once it is back and connected
+ * (TripAsk). Only on the last answer; an older one just says what happened.
+ */
+function CalendarNeeded({ live, onConnect }) {
+  const { calendar } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const going = busy || calendar.saving;
+
+  async function connect() {
+    setErr(''); setBusy(true);
+    try {
+      // Leaves for Google, so the spinner stays until the page goes.
+      await onConnect();
+    } catch (e) {
+      setErr((e && e.message) || 'Could not start the connection.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`cmdq ${s.changesAsk}`}>
+      <p className="cmdq-ask"><CalendarClock size={14} aria-hidden="true" />This needs your Google Calendar.</p>
+      {live ? (
+        <div className="cmdq-foot">
+          <span className="tiny dim">You&rsquo;ll come back to this chat.</span>
+          <button className="btn sm primary" type="button" disabled={going} onClick={connect}>
+            {going ? <Loader2 size={14} className="spin" /> : <CalendarClock size={14} />}
+            {' '}Connect Google Calendar
+          </button>
+        </div>
+      ) : null}
+      {err ? <p className="err" role="alert">{err}</p> : null}
+    </div>
+  );
+}
+
 export default function AskChanges({
-  message, writing, last, onMark, onReply,
+  message, writing, last, onMark, onReply, onConnect,
 }) {
   const { tripId, activities } = useTrip();
   const changes = useApplyChanges();
@@ -56,6 +97,9 @@ export default function AskChanges({
   }
 
   if (message.proposalError) {
+    if (message.proposalCode === 'reconnect') {
+      return <CalendarNeeded live={last && !writing} onConnect={onConnect} />;
+    }
     return <p className="err" role="alert">{message.proposalError}</p>;
   }
 

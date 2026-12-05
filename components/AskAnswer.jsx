@@ -104,7 +104,7 @@ function MapBlock({ raw, writing, ctx }) {
  * our own photo route, found by the place's name.
  */
 function AskAnswer({
-  message, last, trip, days, activities, onOpenStop, onAddPlace, onAgain, onMark, onReply,
+  message, last, trip, days, activities, onOpenStop, onAddPlace, onAgain, onMark, onReply, onConnect,
 }) {
   const writing = message.status === 'writing';
   // What the renderers read. A ref rather than a dependency, so the renderers
@@ -205,7 +205,8 @@ function AskAnswer({
       ) : null}
 
       {message.proposing || message.proposal || message.editQuestion || message.proposalError ? (
-        <AskChanges message={message} writing={writing} last={last} onMark={onMark} onReply={onReply} />
+        <AskChanges message={message} writing={writing} last={last} onMark={onMark} onReply={onReply}
+          onConnect={onConnect} />
       ) : null}
       {message.deskProposal ? (
         <AskDesk message={message} onMark={(id, patch) => onMark(id, patch, 'deskProposal')} />

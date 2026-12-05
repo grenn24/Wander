@@ -48,10 +48,11 @@ function when(iso) {
  */
 export default function TripAsk({ trip, days, activities }) {
   const router = useRouter();
-  const { supabase } = useApp();
+  const { supabase, connectCalendar, calendar } = useApp();
   const { request } = useTrip();
   const {
     messages, busy, title, chatId, chats, chatsReady, ask, again, stop, clear, open, remove, load, rename, mark,
+    hold, unhold, takeHeld, resumed,
   } = useAskThread(trip.id);
   const empty = !messages.length;
   const [text, setText] = useState('');
@@ -191,11 +192,54 @@ export default function TripAsk({ trip, days, activities }) {
   // conversation, so the cursor follows it across. Not on first load,
   // though: focusing then pops the keyboard open on a phone unasked.
   const wasEmpty = useRef(empty);
+  const restoring = useRef(false); // a chat held for Google, being put back
   useEffect(() => {
     if (wasEmpty.current === empty) return;
     wasEmpty.current = empty;
+    if (restoring.current) return;
     if (input.current) input.current.focus({ preventScroll: true });
   }, [empty]);
+
+  /*
+   * A change that needed Google Calendar offers to connect it, which leaves
+   * for Google. The chat is held first (askThread.js); back here it is put
+   * back, and once the calendar is connected its last question is asked again.
+   * `resume` is when it was held: a connection saved after that is this one.
+   */
+  const [resume, setResume] = useState(0);
+  const connect = useCallback(async () => {
+    await hold();
+    try {
+      await connectCalendar();
+    } catch (e) {
+      unhold();
+      throw e;
+    }
+  }, [hold, unhold, connectCalendar]);
+  useEffect(() => {
+    let alive = true;
+    restoring.current = true;
+    takeHeld().then((at) => {
+      restoring.current = false;
+      if (!alive || !at) return;
+      wasEmpty.current = false;
+      setResume(at);
+    });
+    return () => { alive = false; };
+  }, [takeHeld]);
+  useEffect(() => {
+    if (!resume || busy) return;
+    if (calendar.at > resume) {
+      setResume(0);
+      resumed();
+      askAgain();
+    } else if (calendar.error) {
+      setResume(0);
+      resumed();
+      setError(calendar.error);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resume, busy, calendar.at, calendar.error]);
 
   const openStop = useCallback((a) => {
     if (a && a.id) router.push(`/trips/${trip.id}/itinerary?focus=${encodeURIComponent(a.id)}`);
@@ -455,7 +499,8 @@ export default function TripAsk({ trip, days, activities }) {
         ) : (
           <AskAnswer key={m.id} message={m} last={i === messages.length - 1 && !busy}
             trip={trip} days={days} activities={activities}
-            onOpenStop={openStop} onAddPlace={addPlace} onAgain={askAgain} onMark={mark} onReply={reply} />
+            onOpenStop={openStop} onAddPlace={addPlace} onAgain={askAgain} onMark={mark} onReply={reply}
+            onConnect={connect} />
         )))}
       </div>
       <div ref={end} className={s.end} />
