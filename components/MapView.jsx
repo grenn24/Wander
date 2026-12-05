@@ -1378,7 +1378,8 @@ export default function MapView({
                 })}
                 onOpenStop={onEdit}
                 onPhotos={(photos, index, name) => setShots({ photos, index, title: name })}
-                bookmark={bookmarksOn ? (
+                /* Not for a stop with no Google place: nothing would tie the bookmark to it. */
+                bookmark={bookmarksOn && (!shown.stop || shown.place_id) ? (
                   <BookmarkButton bookmark={shownSaved} categories={bookmarkCategories}
                     disabled={shown.lat == null || shown.lng == null}
                     onSave={(categoryId) => saveBookmark({
