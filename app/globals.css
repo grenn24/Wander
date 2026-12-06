@@ -2057,7 +2057,12 @@ body:has(.lp)::before { display: none; }
   display: flex; align-items: center; gap: 14px; font-size: var(--fs-sm); color: var(--text-3);
 }
 .day-facts span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-@media (max-width: 620px) { .day-facts span:not(:last-child) { display: none; } }
+/* A phone keeps the last fact, and the weather. With the weather there the
+   stop count goes: the stops are listed just below, and the row fits. */
+@media (max-width: 620px) {
+  .day-facts span:not(:last-child):not(.day-weather) { display: none; }
+  .day-facts:has(.day-weather) > .day-stops { display: none; }
+}
 
 /* A quiet marker for unplanned days, so the strip shows where the holes are. */
 .daychip.bare .daychip-n { opacity: .55; }

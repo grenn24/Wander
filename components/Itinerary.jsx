@@ -13,6 +13,7 @@ import Select from '@/components/Select';
 import Popover from '@/components/Popover';
 import ConfirmModal from '@/components/ConfirmModal';
 import TripCoverAdd from '@/components/TripCoverAdd';
+import DayWeather, { useDayWeather } from '@/components/DayWeather';
 import useKept from '@/components/useKept';
 import {
   categoryOf, fmtDay, fmtDayTiny, fmtTime, money, sortActs,
@@ -89,6 +90,8 @@ export default function Itinerary({
     return by;
   }, [files]);
   const todayIndex = days.indexOf(today);
+  // The forecast on each day's header, and the weather now on today's.
+  const weather = useDayWeather(activities, days, today);
   /*
    * Whatever is already in your own calendar on these dates. Shown at the head
    * of the day rather than mixed into the plan: it is not part of the trip and
@@ -942,6 +945,7 @@ export default function Itinerary({
               })}
               <span className="grow" />
               <span className="day-facts">
+                <DayWeather weather={weather[d]} />
                 {first ? <span><Clock size={12} /> {last ? '' : 'from '}{fmtTime(first.a.start_time)}
                   {spanMark(first)}
                   {last ? ` – ${fmtTime(last.a.start_time)}` : null}
@@ -949,7 +953,7 @@ export default function Itinerary({
                 </span> : null}
                 {/* An empty day said nothing at all, which reads the same as
                     "still loading". Say it is free. */}
-                {list.length ? <span>{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span>Nothing planned yet</span>}
+                {list.length ? <span className="day-stops">{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span>Nothing planned yet</span>}
                 {dayTotal > 0 ? <span className="mono">{money(dayTotal, trip.currency)}</span> : null}
               </span>
               {/* Only where the map has something of this day's to show: a stop

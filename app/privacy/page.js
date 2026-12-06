@@ -181,8 +181,8 @@ export default function Privacy() {
           your email address and the email itself: the day&rsquo;s plan for that trip.
         </li>
         <li>
-          <b>Open-Meteo</b> — the weather in the daily briefing. It receives the coordinates of
-          the day&rsquo;s first stop and the date, not who you are.
+          <b>Open-Meteo</b> — the weather on the itinerary and in the daily briefing. It receives
+          the coordinates of each day&rsquo;s first stop and the dates, not who you are.
         </li>
         <li>
           <b>SerpApi</b> — looks up flights on Google Flights when the planner adds them to a
