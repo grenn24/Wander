@@ -1563,7 +1563,7 @@ export default function MapView({
                           <li key={a.id}>
                             {/* A journey from home and back is its own row; the far leg to it says nothing. */}
                             {leg != null && !(leg > 300 && (!notJourney(a) || !notJourney(prevOf[a.id] || a))) ? (
-                              <div className={`${m.leg}${leg > 60 ? ` ${m.legFar}` : ''}`}>
+                              <div className={m.leg}>
                                 <LegLine km={leg} leg={travel.byKey[a.id]}
                                   onChoose={(mode) => choose(hopOf[a.id], mode)}
                                   onTrains={() => setTrainHop(a.id)} />

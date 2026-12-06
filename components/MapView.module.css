@@ -211,11 +211,6 @@
   content: ''; position: absolute; left: 20px; top: 0; bottom: 0;
   border-left: 2px dotted var(--border-strong);
 }
-.leg > svg {
-  position: absolute; left: 14px; top: 50%; width: 15px; height: 15px; padding: 2px 0;
-  transform: translateY(-50%); background: var(--surface-1); color: var(--text-3);
-}
-.legFar > svg { color: var(--accent-ink); }
 .leg :global(.map-leg-detail) { gap: 0 8px; }
 .leg :global(.map-leg-detail > span) { color: var(--text-3); }
 .note { margin: 10px 8px 0; color: var(--text-3); font-size: var(--fs-xs); line-height: 1.5; }
