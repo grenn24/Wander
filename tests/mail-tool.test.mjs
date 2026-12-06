@@ -313,9 +313,13 @@ test('a cost read from an email stands only in the trip\'s currency', async () =
   assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'Total ¥5,200 (about S$48)' }])), 48);
   // Any dollar sign is a dollar: never taken for another currency.
   assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'Total $48' }])), 48);
+  // A code against its number, as receipts write it.
+  assert.equal(mailCost(13.97, look('SGD', [{ subject: '', text: 'Total JPY13,970' }])), 0);
+  assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'SGD48.00 (¥5,200)' }])), 48);
+  assert.equal(mailCost(13.97, look('SGD', [{ subject: '', text: 'Total 13,970Yen' }])), 0);
   // Words as words: "Europe" is not a euro, "won" is not a currency.
   assert.equal(mailCost(300, look('EUR', [{ subject: 'Europe pass', text: 'Fare 3,000 yen' }])), 0);
-  assert.equal(mailCost(300, look('JPY', [{ subject: 'You won!', text: 'Fare 3,000 yen' }])), 300);
+  assert.equal(mailCost(300, look('KRW', [{ subject: 'You won!', text: 'Fare 3,000 yen' }])), 0);
   // Nothing to check.
   assert.equal(mailCost(0, look('SGD')), 0);
   assert.equal(mailCost(null, look('SGD')), null);
