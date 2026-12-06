@@ -18,6 +18,7 @@ import AskAnswer from '@/components/AskAnswer';
 import { useAskThread } from '@/components/askThread';
 import TripTabWaiting from '@/components/TripTabWaiting';
 import { askPath, chatInPath } from '@/lib/askRoute';
+import { keptState } from '@/lib/useBackClose';
 import { askGreetings, askSuggestions } from '@/lib/tripAsk';
 import { photoLinks } from '@/lib/chatPhotos';
 import { zonedNow } from '@/lib/util';
@@ -112,7 +113,8 @@ export default function TripAsk({ trip, days, activities }) {
   const goTo = useCallback((id, how = 'push') => {
     const url = askPath(trip.id, id);
     if (window.location.pathname === url) return;
-    window.history[how === 'replace' ? 'replaceState' : 'pushState'](null, '', url);
+    if (how === 'replace') window.history.replaceState(keptState(), '', url);
+    else window.history.pushState(null, '', url);
   }, [trip.id]);
   // The address put right to match the page, with nothing to follow.
   const show = useCallback((id) => {

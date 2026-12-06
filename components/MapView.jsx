@@ -27,6 +27,7 @@ import { categoryOf } from '@/components/askLookup';
 import Lightbox from '@/components/Lightbox';
 import Popover from '@/components/Popover';
 import { viewportChanged } from '@/lib/explore';
+import { keptState } from '@/lib/useBackClose';
 import TravelArt from '@/components/TravelArt';
 import LegLine from '@/components/LegLine';
 import TrainPanel from '@/components/TrainPanel';
@@ -131,7 +132,9 @@ export default function MapView({
   // The address follows the day, so a reload or a shared link shows the same
   // one. replaceState rather than router.replace: a navigation would remount
   // the map and throw away where it was looking. A stop's editor open over the
-  // map keeps its own part of it (?stop=).
+  // map keeps its own part of it (?stop=). Put right again after Back: closing
+  // an editor returns to the address from before the day changed under it.
+  const search = params.toString();
   useEffect(() => {
     if (!window.history?.replaceState) return;
     const query = new URLSearchParams();
@@ -140,9 +143,9 @@ export default function MapView({
     if (editing) query.set('stop', editing);
     const next = String(query) ? `${pathname}?${query}` : pathname;
     if (`${window.location.pathname}${window.location.search}` !== next) {
-      window.history.replaceState(null, '', next);
+      window.history.replaceState(keptState(), '', next);
     }
-  }, [day, pathname, homeDay]);
+  }, [day, pathname, homeDay, search]);
   const [focused, setFocused] = useState(() => {
     const at = focusStop(activities);
     return at ? at.id : null;

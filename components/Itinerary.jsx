@@ -21,6 +21,7 @@ import {
 import { transportLine } from '@/lib/transport';
 import { clockAt, offTripClock, tripNow, zonePlace } from '@/public/trip-time';
 import useCommitments from '@/lib/useCommitments';
+import { keptState } from '@/lib/useBackClose';
 import { useApp } from '@/components/AppProvider';
 import { activityIcon } from '@/lib/icons';
 import { hasStayDates, itineraryEntries, morningStart, stayName, stayOnDay } from '@/lib/lodging';
@@ -444,7 +445,7 @@ export default function Itinerary({
         // navigation, and the remount that comes with one closes the editor
         // this just opened.
         if (urlFocus && window.history && window.history.replaceState) {
-          window.history.replaceState(null, '', pathname);
+          window.history.replaceState(keptState(), '', pathname);
         }
       });
     };
@@ -493,7 +494,7 @@ export default function Itinerary({
       const first = rows[0];
       const dayEl = (first && first.closest('.day')) || (urlDay && document.getElementById(`day-${urlDay}`));
       const clear = () => {
-        if (window.history && window.history.replaceState) window.history.replaceState(null, '', pathname);
+        if (window.history && window.history.replaceState) window.history.replaceState(keptState(), '', pathname);
       };
       if (!dayEl) { clear(); return; }
       pinned.current = true;
