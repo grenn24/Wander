@@ -1,5 +1,5 @@
 'use client';
-import { Footprints, TrainFront, Car, TriangleAlert, Pin } from 'lucide-react';
+import { Footprints, TrainFront, Car, TriangleAlert } from 'lucide-react';
 import TravelEstimate from '@/components/TravelEstimate';
 import { LineBadge } from '@/components/TrainBits';
 import { linesOf } from '@/lib/trainView';
@@ -22,27 +22,28 @@ const ICON = { WALK: Footprints, TRANSIT: TrainFront, DRIVE: Car };
  * the way the map is drawing is picked out; and where the time between two
  * activities is shorter than the quickest way between them, it says so.
  *
- * Each way is also a button: the map's Routes setting decides how every hop
- * is drawn, and a click on one way draws this hop that way instead — the train
- * for the long hop across town when the setting says walk. Clicked again, the
- * hop goes back to following the setting.
+ * Each way is also a button, and the one the map draws is the one selected:
+ * the map's Routes setting decides how every hop is drawn, and a click on
+ * another way selects it for this hop — the train for the long hop across
+ * town when the setting says walk. A click on the selected way opens its
+ * other routes, where it has some (a train in Japan, with its lines and
+ * fares to compare); a selected walk or drive has none, and stays as it is.
+ * With Routes off nothing is drawn and the train is the only way shown, so
+ * it opens its routes at once.
  *
  *   km        the straight-line distance, for the rule of thumb
  *   leg       this hop from useLegs, or nothing while Routes are off
  *   gap       minutes between the two activities, where known
- *   onChoose  called with the way chosen for this hop, or null to follow the setting
- *   onTrains  called when a train with other ways to compare is clicked: in
- *             Japan the train chip shows its lines' badges and fare, and opens
- *             the train options rather than choosing the way
+ *   onChoose  called with the way selected for this hop
+ *   onTrains  called to open the other routes of a train that has some: in
+ *             Japan the train chip shows its lines' badges and fare
  */
 export default function LegLine({ km, leg, gap = null, onChoose = null, onTrains = null }) {
   if (!leg || !leg.options || (!leg.options.length && !leg.drawn)) return <TravelEstimate km={km} />;
   const known = leg.options.filter((o) => Number.isFinite(o.minutes));
   const quickest = known.length ? Math.min(...known.map((o) => o.minutes)) : null;
   const tight = gap != null && quickest != null && quickest > gap;
-  const Lead = ICON[leg.drawn] || (known[0] && ICON[known[0].mode]) || Footprints;
-  return <>
-    <Lead size={15} aria-hidden="true" />
+  return (
     <div className={`map-leg-detail ${s.detail}`}>
       <span className={s.ways}>
         {leg.options.map((o) => {
@@ -56,49 +57,51 @@ export default function LegLine({ km, leg, gap = null, onChoose = null, onTrains
               : o.source === 'model' ? (lines ? `${lines} · estimated` : 'Estimated from train frequency')
                 : o.estimate ? `Estimate${reason ? `: ${reason}` : ''}`
                   : lines;
-          const chosen = o.mode === leg.chosen;
           const said = `${TRAVEL_LABEL[o.mode]}: ${o.waiting ? 'working it out' : `${o.estimate ? 'about ' : ''}${fmtDuration(o.minutes) || '1m'}`}`;
+          const drawn = !!leg.drawn && o.mode === leg.drawn;
+          const trains = o.mode === 'TRANSIT' && o.trains && onTrains ? o.trains : null;
+          // Its other routes open once it is the way selected, or at once where nothing can be.
+          const opens = !!trains && (drawn || !leg.drawn);
+          const picks = !drawn && !opens && !!onChoose && !!leg.drawn;
           const shared = {
             className: s.way,
-            'data-on': o.mode === leg.drawn ? '' : undefined,
-            'data-chosen': chosen ? '' : undefined,
+            'data-on': drawn ? '' : undefined,
+            'data-chosen': o.mode === leg.chosen ? '' : undefined,
             'data-estimate': o.estimate ? '' : undefined,
             'data-waiting': o.waiting ? '' : undefined,
           };
-          const trains = o.mode === 'TRANSIT' && o.trains && onTrains ? o.trains : null;
-          if (trains) {
-            const first = trains[0];
-            const lines = linesOf(first);
-            const saved = first.tags && first.tags.includes('saved');
-            const tip = `${lines.map((l) => l.name.replace(/ Line$/, '')).join(' → ')}${o.estimate ? ' · estimated' : ''}. Click for other routes`;
-            return (
-              <button key={o.mode} type="button" {...shared} data-trains="" data-tip={tip}
-                aria-label={`${said}. ${lines.map((l) => l.name).join(', ')}. Show other routes`}
-                onClick={(event) => { event.preventDefault(); event.stopPropagation(); onTrains(); }}>
-                {lines.slice(0, 3).map((l) => <LineBadge key={l.id} line={l} size="sm" compact />)}
-                {saved ? <Pin size={11} className={s.pin} aria-hidden="true" /> : null}
-                {time}
-                {first.fare ? <span className={s.fare}>· {fareText(first.fare)}</span> : null}
-              </button>
-            );
-          }
-          if (!onChoose) {
+          if (!trains && !onChoose) {
             return (
               <span key={o.mode} {...shared} data-tip={why || undefined} aria-label={said}>
                 <Icon size={12} aria-hidden="true" />{time}
               </span>
             );
           }
+          const first = trains ? trains[0] : null;
+          const badges = first ? linesOf(first) : [];
+          const names = badges.map((l) => l.name.replace(/ Line$/, '')).join(' → ');
+          const tip = trains ? `${names}${o.estimate ? ' · estimated' : ''}${opens ? ' · Other routes' : ''}`
+            : why || undefined;
+          const label = opens ? `${said}. ${badges.map((l) => l.name).join(', ')}. Show other routes`
+            : picks ? `${said}. Show this hop by ${TRAVEL_LABEL[o.mode].toLowerCase()}`
+              : `${said}, shown on the map`;
           return (
-            <button key={o.mode} type="button" {...shared} aria-pressed={o.mode === leg.drawn}
-              data-tip={chosen ? (why ? `${why} · chosen, click to undo` : 'Chosen, click to undo') : (why || undefined)}
-              aria-label={chosen ? `${said}, chosen for this hop` : `${said}. Show this hop by ${TRAVEL_LABEL[o.mode].toLowerCase()}`}
+            <button key={o.mode} type="button" {...shared}
+              data-trains={trains ? '' : undefined}
+              data-idle={!opens && !picks ? '' : undefined}
+              aria-pressed={leg.drawn ? drawn : undefined}
+              data-tip={tip} aria-label={label}
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                onChoose(chosen ? null : o.mode);
+                if (opens) onTrains();
+                else if (picks) onChoose(o.mode);
               }}>
-              <Icon size={12} aria-hidden="true" />{time}
+              {first ? <>
+                {badges.slice(0, 3).map((l) => <LineBadge key={l.id} line={l} size="sm" compact />)}
+                {time}
+                {first.fare ? <span className={s.fare}>· {fareText(first.fare)}</span> : null}
+              </> : <><Icon size={12} aria-hidden="true" />{time}</>}
             </button>
           );
         })}
@@ -110,5 +113,5 @@ export default function LegLine({ km, leg, gap = null, onChoose = null, onTrains
         </span>
       ) : null}
     </div>
-  </>;
+  );
 }

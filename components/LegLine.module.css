@@ -13,9 +13,11 @@
 .way[data-waiting] { min-width: 3.4em; opacity: .6; }
 .way[data-on] { border-color: var(--border-strong); background: var(--surface-2); color: var(--text-1); }
 .way[data-on] > svg { color: var(--text-1); }
-/* As buttons: each way can be chosen for its hop. */
+/* As buttons: a click selects a way for its hop, and on the selected one opens its other routes. */
 button.way { font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; line-height: 1.5; }
 button.way:hover { border-color: var(--border-strong); color: var(--text-1); }
+/* Selected, with no other routes to open: a click does nothing, so it does not look like it would. */
+button.way[data-idle] { cursor: default; }
 button.way:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Chosen for this hop, over the map's setting: the accent marks it as yours. */
 .way[data-chosen] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -25,5 +27,4 @@ button.way:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px
 }
 /* A train with other ways to compare: its lines' badges, its time and fare; it opens the train options. */
 .way[data-trains] { gap: 3px; padding-left: 3px; }
-.pin { color: var(--accent); }
 .fare { color: var(--text-2); font-weight: 500; }

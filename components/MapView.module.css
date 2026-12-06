@@ -330,8 +330,6 @@
 .dayNow > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .allDays { justify-self: center; }
 .next { margin-left: 6px; vertical-align: 1px; }
-.legQuiet { color: inherit; font-size: inherit; }
-.legLess { margin-left: auto; font-size: inherit; }
 
 /* The search sits where the day chips were; the map's look goes below it. */
 @media (min-width: 1001px) {

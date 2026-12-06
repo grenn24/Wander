@@ -4,10 +4,10 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
-  Footprints, Car, Bookmark, Trash2,
+  Bookmark, Trash2,
 } from 'lucide-react';
 import {
-  fmtDay, fmtDayTiny, fmtTime, fmtDuration, shortPlace, sortActs, zonedNow, clockMinutes,
+  fmtDay, fmtDayTiny, fmtTime, shortPlace, sortActs, zonedNow, clockMinutes,
 } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import {
@@ -49,41 +49,6 @@ import m from './MapView.module.css';
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
-
-const WAY = { WALK: [Footprints, 'walk'], TRANSIT: [TrainFront, 'by transit'], DRIVE: [Car, 'drive'] };
-
-/*
- * The way between two stops in the list, said quietly: the one way the map
- * draws and how long it takes, "11m walk". Every way, its trains and its
- * fares (LegLine) are a click away, and the list reads as a day rather than a
- * timetable. With Routes off there is only the straight line, said as it was.
- */
-function QuietLeg({ km, leg, onChoose, onTrains }) {
-  const [open, setOpen] = useState(false);
-  const known = leg && leg.options ? leg.options.filter((o) => Number.isFinite(o.minutes) && !o.waiting) : [];
-  if (!known.length || open) {
-    return (
-      <>
-        <LegLine km={km} leg={leg} onChoose={onChoose} onTrains={onTrains} />
-        {open ? (
-          <button type="button" className={`linkbtn ${m.legLess}`} onClick={() => setOpen(false)}>Less</button>
-        ) : null}
-      </>
-    );
-  }
-  const way = known.find((o) => o.mode === leg.drawn)
-    || known.reduce((a, b) => (b.minutes < a.minutes ? b : a));
-  const [Icon, word] = WAY[way.mode] || WAY.WALK;
-  return (
-    <>
-      <Icon size={15} aria-hidden="true" />
-      <button type="button" className={`linkbtn ${m.legQuiet}`} aria-expanded="false"
-        data-tip="Every way, with times and fares" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>
-        {way.estimate ? '~' : ''}{fmtDuration(way.minutes) || '1m'} {word}
-      </button>
-    </>
-  );
-}
 
 export default function MapView({
   trip, days, activities, onEdit, onSetCoords, onNewAt, opening = '', onTransitPick = null,
@@ -1599,7 +1564,7 @@ export default function MapView({
                             {/* A journey from home and back is its own row; the far leg to it says nothing. */}
                             {leg != null && !(leg > 300 && (!notJourney(a) || !notJourney(prevOf[a.id] || a))) ? (
                               <div className={`${m.leg}${leg > 60 ? ` ${m.legFar}` : ''}`}>
-                                <QuietLeg km={leg} leg={travel.byKey[a.id]}
+                                <LegLine km={leg} leg={travel.byKey[a.id]}
                                   onChoose={(mode) => choose(hopOf[a.id], mode)}
                                   onTrains={() => setTrainHop(a.id)} />
                               </div>
