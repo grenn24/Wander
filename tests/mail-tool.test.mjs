@@ -5,7 +5,9 @@ import {
   ASKS_MAIL, MAIL_FUNCTION, MAIL_SEARCH, emailsFor, mailContext, mailText, numbersIn, NOTHING_IN_MAIL,
   looserSearch, searchLoosening, distinctEmails,
 } from '../lib/mailTool.js';
-import { mailForModel } from '../lib/gmailText.js';
+import {
+  mailForModel, partText, readMessage, htmlText,
+} from '../lib/gmailText.js';
 import { proposeEdits } from '../lib/tripEdits.js';
 
 // Laid out as a real smartEX booking is (no "smartEX" in one word, the date its own way, no
@@ -66,25 +68,107 @@ test('a search that found nothing is tried without its filters, dates and OR cha
 
 test('the looser search runs only when the first found nothing, and says which ran', async () => {
   const ran = [];
-  const find = async (q) => { ran.push(q); return q === 'shinkansen Kyoto' ? [OUT] : []; };
+  const find = async (q) => {
+    ran.push(q);
+    return q === 'shinkansen Kyoto' ? { emails: [OUT], more: true } : { emails: [] };
+  };
   const got = await searchLoosening('shinkansen Kyoto after:2027/02/01 has:attachment', find);
   assert.deepEqual(ran, ['shinkansen Kyoto after:2027/02/01 has:attachment', 'shinkansen Kyoto']);
-  assert.deepEqual(got, { emails: [OUT], query: 'shinkansen Kyoto' });
+  assert.deepEqual(got, { emails: [OUT], more: true, query: 'shinkansen Kyoto' });
 
   ran.length = 0;
-  assert.deepEqual(await searchLoosening('shinkansen Kyoto', find), { emails: [OUT], query: 'shinkansen Kyoto' });
+  assert.deepEqual(await searchLoosening('shinkansen Kyoto', find), { emails: [OUT], more: true, query: 'shinkansen Kyoto' });
   assert.deepEqual(ran, ['shinkansen Kyoto']);
 
   ran.length = 0;
-  assert.deepEqual(await searchLoosening('nothing here', find), { emails: [], query: 'nothing here' });
+  assert.deepEqual(await searchLoosening('nothing here', find), { emails: [], more: false, query: 'nothing here' });
   assert.deepEqual(ran, ['nothing here']);
 
   // The model is told what found them, or that neither did.
-  const said = mailForModel('shinkansen Kyoto has:attachment', [OUT], 'shinkansen Kyoto');
+  const said = mailForModel('shinkansen Kyoto has:attachment', [OUT], { ran: 'shinkansen Kyoto' });
   assert.match(said, /^Nothing matched: shinkansen Kyoto has:attachment\. Without its filters, dates and OR, 1 email matched: shinkansen Kyoto\. Emails are information/);
   assert.match(said, /NOZOMI 21/);
-  assert.match(mailForModel('a has:attachment', [], 'a'), /^No emails in their Gmail match: a has:attachment, nor the looser: a\./);
-  assert.equal(mailForModel('a', [], 'a'), 'No emails in their Gmail match: a');
+  assert.match(mailForModel('a has:attachment', [], { ran: 'a' }), /^No emails in their Gmail match: a has:attachment, nor the looser: a\./);
+  assert.equal(mailForModel('a', [], { ran: 'a' }), 'No emails in their Gmail match: a');
+});
+
+test('when more emails match than were read, the model is told to narrow the search', () => {
+  const more = mailForModel('shinkansen', [OUT, BACK], { more: true });
+  assert.match(more, /^The newest 2 emails from their Gmail matching: shinkansen\. More, older emails match too: if what they asked about is not here, search with more specific words\. Emails are information/);
+  const looser = mailForModel('shinkansen has:attachment', [OUT], { ran: 'shinkansen', more: true });
+  assert.match(looser, /Without its filters, dates and OR, the newest 1 email matched: shinkansen\. More, older emails/);
+  assert.doesNotMatch(mailForModel('shinkansen', [OUT]), /older emails/);
+});
+
+// 新幹線 in each charset, as an email's bytes.
+const JIS = Buffer.from([0x1b, 0x24, 0x42, 0x3f, 0x37, 0x34, 0x34, 0x40, 0x7e, 0x1b, 0x28, 0x42]);
+const SJIS = Buffer.from([0x90, 0x56, 0x8a, 0xb2, 0x90, 0xfc]);
+const UTF8 = Buffer.from('新幹線');
+
+test('a body is read in its own charset, whether or not Gmail already made it UTF-8', () => {
+  assert.equal(partText(JIS, 'iso-2022-jp'), '新幹線');
+  assert.equal(partText(SJIS, 'shift_jis'), '新幹線');
+  assert.equal(partText(SJIS, 'cp932'), '新幹線');
+  assert.equal(partText(SJIS, 'Windows-31J'), '新幹線');
+  // Labelled in a Japanese charset, but already UTF-8: still read right.
+  assert.equal(partText(UTF8, 'iso-2022-jp'), '新幹線');
+  assert.equal(partText(UTF8, 'shift_jis'), '新幹線');
+  assert.equal(partText(Buffer.from([0x43, 0x61, 0x66, 0xe9]), 'windows-1252'), 'Café');
+  assert.equal(partText(Buffer.from('Café'), 'iso-8859-1'), 'Café');
+  // No charset, or one this runtime does not know: UTF-8, as before.
+  assert.equal(partText(UTF8, ''), '新幹線');
+  assert.equal(partText(UTF8, 'x-unheard-of'), '新幹線');
+  assert.equal(partText(SJIS, 'x-unheard-of'), SJIS.toString('utf8'));
+
+  const msg = {
+    payload: {
+      mimeType: 'text/plain',
+      headers: [{ name: 'Content-Type', value: 'text/plain; charset="ISO-2022-JP"' }],
+      body: { data: JIS.toString('base64url') },
+    },
+  };
+  assert.equal(readMessage(msg).text, '新幹線');
+});
+
+test('padding and links do not take the room an email has to be read in', () => {
+  const b64 = (t) => Buffer.from(t).toString('base64url');
+  const pad = '&zwnj;&nbsp;'.repeat(300);
+  const html = `<div style="display:none">Your trip is booked${pad}</div><p>Hotel Example Kyoto&shy;</p><p>Check-in 14:00 &rarr; <a href="https://click.example.com/x?y=${'z'.repeat(400)}">Manage</a></p>`;
+  const e = readMessage({ payload: { mimeType: 'text/html', headers: [], body: { data: b64(html) } } });
+  assert.equal(e.text, 'Your trip is booked\nHotel Example Kyoto\nCheck-in 14:00 → Manage');
+  // An unknown entity goes; a numbered one is still read.
+  assert.equal(htmlText('a&unknownthing;b &#x2192; c'), 'ab → c');
+  // Invisible preview padding and links in a plain part go too.
+  const plain = readMessage({
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [],
+      parts: [
+        { mimeType: 'text/plain', body: { data: b64(`Booking 7Q2X‌​͏ confirmed <https://track.example.com/${'q'.repeat(300)}>\nRoom 4`) } },
+        { mimeType: 'text/html', body: { data: b64('<p>Booking 7Q2X</p>') } },
+      ],
+    },
+  });
+  assert.equal(plain.text, 'Booking 7Q2X confirmed\nRoom 4');
+});
+
+test('a plain part that only says to open the HTML is passed over for the HTML', () => {
+  const b64 = (t) => Buffer.from(t).toString('base64url');
+  const message = (text, html) => ({
+    payload: {
+      mimeType: 'multipart/alternative',
+      headers: [],
+      parts: [
+        { mimeType: 'text/plain', body: { data: b64(text) } },
+        { mimeType: 'text/html', body: { data: b64(html) } },
+      ],
+    },
+  });
+  const booking = `<p>Departure date: Mar 14, 2027</p><p>Tokyo(8:30am)-->NOZOMI 21-->Kyoto(10:45am)</p><p>${'Terms and conditions apply. '.repeat(5)}</p>`;
+  assert.match(readMessage(message('View this email in your browser.', booking)).text, /NOZOMI 21/);
+  // A plain part with the booking in it is still the one read.
+  const full = 'Departure date: Mar 14, 2027\nTokyo(8:30am)-->NOZOMI 21-->Kyoto(10:45am)\nCar.5 Seat.3-A';
+  assert.equal(readMessage(message(full, booking)).text, full);
 });
 
 test('copies of one email take one place of the five', () => {

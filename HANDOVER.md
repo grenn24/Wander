@@ -418,9 +418,15 @@ a search that finds nothing runs once more without its filters, OR chains and
 dates (`looserSearch` in `lib/mailTool.js`) — models add `has:attachment`, a
 guessed sender and the trip's date in some format, and a real smartEX booking
 (no attachment, "Mon DD, YYYY", sent by expy.jp) was missed that way. The
-prompts ask for one or two words the email would contain. `lib/gmailText.js`
-turns the emails into fenced text,
-and the answer continues in a second Responses request that replays the first
+prompts ask for one or two words the email would contain, the newest email
+about a booking standing over one it changes or cancels. When more match than
+were read, the model is told to narrow the search. `lib/gmailText.js` turns
+the emails into fenced text: each part decoded by its declared charset
+(`partText`: ISO-2022-JP and Shift_JIS bookings, safe whether or not Gmail
+already made the body UTF-8), invisible preview padding, unknown entities and
+links dropped so the 3,500 characters go on the booking, and a stub plain
+part ("view in browser") passed over for the HTML. The answer then continues
+in a second Responses request that replays the first
 one's output items (reasoning goes back only because the request asks for
 `reasoning.encrypted_content`; `store` stays false). At most three searches,
 then the tool is withheld so it must answer. The page shows each search as a
