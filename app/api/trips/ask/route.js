@@ -11,8 +11,9 @@ import {
   mailConnected, searchMail, mailForModel, MailUnavailable, readMail,
 } from '@/lib/gmail';
 import {
-  FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop,
+  FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop, fileFor,
 } from '@/lib/filesAsk';
+import { READ_TOOL, fileForModel } from '@/lib/fileRead';
 import { dayRange } from '@/lib/util';
 import { clockOf, clockRule } from '@/lib/clock';
 
@@ -116,7 +117,8 @@ const MAIL_ON = `Their email
  * no table, and the Assistant is told so rather than given a tool that fails.
  */
 const FILES_ON = `Files on stops
-- Stops can carry files: tickets, booking confirmations, vouchers. The itinerary lists each stop's files with a token, like ("ticket.pdf" (PDF, file 7c21e0)). You cannot read what is inside them.
+- Stops can carry files: tickets, booking confirmations, vouchers. The itinerary lists each stop's files with a token, like ("ticket.pdf" (PDF, file 7c21e0)).
+- Read a file with read_file when the answer is in it: a seat, a booking reference, a check-in time, what a ticket covers. PDFs, photos and text files can be read. Read only what the question needs, at most four files, and say which file a detail came from. If a file and the plan disagree, say so and offer to change the plan.
 - change_files attaches files to stops, renames them, moves them to another stop and removes them. Use it when they ask, and when they say yes to an offer. Attach a file to the stop it is for: a train ticket to that train, a hotel booking to the stay. If there is no such stop, say so and offer to add it first.
 - What can be attached: a photo or file they sent in this chat (attach_sent, by its name), an email from their Gmail saved as a PDF (attach_email), or one of an email's own attachments (attach_email_file), by the email id search_email gave. When an email carries the ticket or booking as a file, attach that file; attach the email itself when the details are in its text, or when they ask for the email.
 - Asked to attach emails, search for them first, then make one call with every file. Give each saved file a short, clear name.
@@ -131,6 +133,8 @@ const MAIL_OFF = `Their email
 
 // Searches of their inbox in one answer, before it has to answer with what it has.
 const MAIL_SEARCHES = 3;
+// Files on the trip's stops read in one answer, the same way.
+const FILE_READS = 4;
 
 const MAIL_TOOL = {
   type: 'function',
@@ -306,7 +310,7 @@ export async function POST(req) {
       .order('created_at').order('id'),
     // Whether the asker's own Gmail is connected: only theirs, never a co-traveller's.
     mailConnected(user.id),
-    db.from('activity_files').select('id, activity_id, name, mime, size').eq('trip_id', tripId).order('created_at'),
+    db.from('activity_files').select('id, activity_id, name, mime, size, path').eq('trip_id', tripId).order('created_at'),
   ]);
   if (trip.error || acts.error) {
     console.error('[ask] could not read the trip:', (trip.error || acts.error).message);
@@ -356,9 +360,21 @@ ${deskContext(notes, days)}`;
   const REASONING = 'reasoning.encrypted_content';
   let include = [SOURCES, REASONING];
   // Their 12- or 24-hour time (Settings → Preferences); the editor still takes 24-hour times.
-  const times = `Times\n- ${clockRule(clockOf(user))} The change_trip instruction still gives 24-hour times.`;
-  const instructions = `${INSTRUCTIONS}\n\n${times}\n\n${mail ? MAIL_ON : MAIL_OFF}\n\n${filesOn ? FILES_ON : FILES_OFF}\n\n---\n\n${context}`;
-  const call = (input, withMail) => fetch('https://api.openai.com/v1/responses', {
+  const times = `Times
+- ${clockRule(clockOf(user))} The change_trip instruction still gives 24-hour times.`;
+  const instructions = `${INSTRUCTIONS}
+
+${times}
+
+${mail ? MAIL_ON : MAIL_OFF}
+
+${filesOn ? FILES_ON : FILES_OFF}
+
+---
+
+${context}`;
+  const canRead = filesOn && files.length > 0;
+  const call = (input, withMail, withRead) => fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     // Stop on the page closes this request, which is what stops the model
     // writing (and billing) an answer nobody will read.
@@ -374,6 +390,7 @@ ${deskContext(notes, days)}`;
       ...(aiEffort('tripAsk') ? { reasoning: { effort: aiEffort('tripAsk') } } : {}),
       tools: [
         { type: 'web_search' }, CHANGE_TOOL, DESK_TOOL, ...(filesOn ? [FILES_TOOL] : []), ...(withMail ? [MAIL_TOOL] : []),
+        ...(withRead ? [READ_TOOL] : []),
       ],
       // One call at a time: a change carries every change in one instruction,
       // and an email search is answered before the next.
@@ -391,14 +408,14 @@ ${deskContext(notes, days)}`;
   let upstream;
   let detail = '';
   try {
-    upstream = await call(opening, mail);
+    upstream = await call(opening, mail, canRead);
     for (const less of [[REASONING], []]) {
       if (upstream.status !== 400) break;
       detail = await refusal(upstream);
       if (!/include|sources|encrypted/i.test(detail)) break;
       console.warn('[ai] tripAsk: include refused, asking with less:', detail);
       include = less;
-      upstream = await call(opening, mail);
+      upstream = await call(opening, mail, canRead);
       detail = '';
     }
   } catch (e) {
@@ -449,11 +466,14 @@ ${deskContext(notes, days)}`;
 
       /*
        * One response from the model, read to its end. An answer is one round,
-       * or more when it searches their email: the search runs here, and the
+       * or more when it searches their email or reads a file on a stop: that
+       * runs here, and the
        * next round carries on from it (below).
        */
       const readRound = async (res) => {
-        const round = { ended: false, closing: null, items: [], mail: null };
+        const round = {
+          ended: false, closing: null, items: [], mail: null, read: null,
+        };
         const handle = (ev) => {
           switch (ev.type) {
             case 'response.output_text.delta':
@@ -501,6 +521,7 @@ ${deskContext(notes, days)}`;
                 try { filesCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
               }
               if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'search_email') round.mail = ev.item;
+              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'read_file') round.read = ev.item;
               break;
             case 'response.output_text.annotation.added': {
               const a = ev.annotation || {};
@@ -596,10 +617,43 @@ ${deskContext(notes, days)}`;
         return output;
       };
 
+      /*
+       * A file on one of the stops, read for the model (lib/fileRead.js):
+       * what goes back is the file itself, or why it could not be read. The
+       * page is shown it as a step, by name.
+       */
+      const readStored = async (item) => {
+        let args = null;
+        try { args = JSON.parse(item.arguments || '{}'); } catch { /* cut off mid-call */ }
+        const f = fileFor(files, args && args.file);
+        const id = clean(item.id || item.call_id, 80);
+        const name = f ? clean(f.name, 120) : '';
+        send({
+          type: 'status', status: 'searching', kind: 'file', id, name,
+        });
+        const step = {
+          type: 'status', status: 'searched', kind: 'file', id, name,
+        };
+        let output;
+        try {
+          if (!f) throw new Error('No file on the trip has that token. Use a file token from the itinerary.');
+          const on = (acts.data || []).find((a) => a.id === f.activity_id);
+          output = await fileForModel(db, f, on ? on.title : '');
+        } catch (e) {
+          if (req.signal.aborted) throw e;
+          console.warn('[ask] could not read a file:', (e && e.message) || e);
+          step.failed = true;
+          output = (e && e.message) || 'The file could not be read just now. Say so.';
+        }
+        send(step);
+        return output;
+      };
+
       try {
         let input = opening;
         let res = upstream;
         let searches = 0;
+        let reads = 0;
         for (;;) {
           // eslint-disable-next-line no-await-in-loop
           const round = await readRound(res);
@@ -609,24 +663,34 @@ ${deskContext(notes, days)}`;
             break;
           }
           // The answer is over: finished, cut short, or failed (already said).
-          if (!round.mail || !round.closing || round.closing.cut || searches >= MAIL_SEARCHES) {
+          const asked = round.mail || round.read;
+          if (!asked || !round.closing || round.closing.cut
+            || (round.mail ? searches >= MAIL_SEARCHES : reads >= FILE_READS)) {
             finished = round.closing;
             break;
           }
-          searches += 1;
-          // eslint-disable-next-line no-await-in-loop
-          const output = await searchInbox(round.mail);
+          let output;
+          if (round.mail) {
+            searches += 1;
+            // eslint-disable-next-line no-await-in-loop
+            output = await searchInbox(round.mail);
+          } else {
+            reads += 1;
+            // eslint-disable-next-line no-await-in-loop
+            output = await readStored(round.read);
+          }
           if (!open || req.signal.aborted) break;
           // Reasoning goes back only in the form that can be handed back.
           const carried = round.items.filter((it) => it.type !== 'reasoning' || it.encrypted_content);
-          input = [...input, ...carried, { type: 'function_call_output', call_id: round.mail.call_id, output }];
+          input = [...input, ...carried, { type: 'function_call_output', call_id: asked.call_id, output }];
           gap = true;
-          // The last round has no inbox to search: it answers with what it has.
+          // Once its searches or reads are spent, a tool is no longer offered:
+          // the answer goes on with what it has.
           // eslint-disable-next-line no-await-in-loop
-          res = await call(input, searches < MAIL_SEARCHES);
+          res = await call(input, mail && searches < MAIL_SEARCHES, canRead && reads < FILE_READS);
           if (!res.ok) {
             const why = await refusal(res);
-            console.error('[ai] tripAsk after an email search:', res.status, why);
+            console.error('[ai] tripAsk after a tool call:', res.status, why);
             send({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
             break;
           }

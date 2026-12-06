@@ -1,7 +1,7 @@
 'use client';
 import { useId, useState } from 'react';
 import {
-  ChevronDown, FileText, Globe, Loader2, Mail, Search, TextSearch,
+  ChevronDown, FileText, Globe, Loader2, Mail, Paperclip, Search, TextSearch,
 } from 'lucide-react';
 import {
   cleanSourceUrl, settledSteps, sourceSite, stepsSummary, stepsWhere,
@@ -85,9 +85,25 @@ function MailStep({ step, busy }) {
   );
 }
 
+/* A file on one of the trip's stops, read by name. */
+function FileStep({ step, busy }) {
+  return (
+    <li className={s.step}>
+      {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Paperclip size={14} aria-hidden="true" />}
+      <span>
+        {busy ? 'Reading ' : 'Read '}
+        <span className={s.stepText}>{step.name || 'a file'}</span>
+        {!busy && step.failed ? <span className={s.more}> · could not read</span> : null}
+      </span>
+    </li>
+  );
+}
+
 function Step({ step }) {
   if (step.kind === 'mail') return <MailStep step={step} />;
   if (step.pending && step.mail) return <MailStep step={step} busy />;
+  if (step.kind === 'file') return <FileStep step={step} />;
+  if (step.pending && step.file) return <FileStep step={step} busy />;
   if (step.kind === 'search') {
     return (
       <li className={s.step}>
@@ -146,16 +162,20 @@ export default function AskSearch({ steps, writing, gathering }) {
   // The web, their inbox (app/api/trips/ask), or both.
   const where = stepsWhere(list);
   const mailing = writing && list.some((x) => x.pending && x.mail);
+  const reading = writing && list.some((x) => x.pending && x.file);
   const label = mailing ? 'Searching your email'
-    : pending ? 'Searching the web'
-      : busy ? 'Thinking'
-        : where === 'mail' ? 'Searched your email'
-          : where === 'both' ? 'Searched the web and your email' : 'Searched the web';
+    : reading ? 'Reading the trip’s files'
+      : pending ? 'Searching the web'
+        : busy ? 'Thinking'
+          : where === 'files' ? 'Read the trip’s files'
+            : where === 'mail' ? 'Searched your email'
+              : where === 'both' ? 'Searched the web and your email' : 'Searched the web';
   return (
     <div className={s.trail}>
       <button type="button" className={s.trailHead} aria-expanded={open} aria-controls={id} onClick={() => setChosen(!open)}>
         {busy ? <Loader2 size={14} className="spin" aria-hidden="true" />
-          : where === 'mail' ? <Mail size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
+          : where === 'mail' ? <Mail size={14} aria-hidden="true" />
+            : where === 'files' ? <Paperclip size={14} aria-hidden="true" /> : <Globe size={14} aria-hidden="true" />}
         <span>{label}{summary ? <span className={s.trailCount}> · {summary}</span> : null}</span>
         <ChevronDown size={14} className={s.chev} aria-hidden="true" />
       </button>
