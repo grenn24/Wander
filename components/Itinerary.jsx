@@ -90,7 +90,7 @@ export default function Itinerary({
     return by;
   }, [files]);
   const todayIndex = days.indexOf(today);
-  // The forecast on each day's header, and the weather now on today's.
+  // The weather on each day's header: past, forecast, and now on today's.
   const weather = useDayWeather(activities, days, today);
   /*
    * Whatever is already in your own calendar on these dates. Shown at the head
@@ -945,7 +945,7 @@ export default function Itinerary({
               })}
               <span className="grow" />
               <span className="day-facts">
-                <DayWeather weather={weather[d]} />
+                <DayWeather weather={weather[d]} day={d} isToday={d === today} past={d < today} />
                 {first ? <span><Clock size={12} /> {last ? '' : 'from '}{fmtTime(first.a.start_time)}
                   {spanMark(first)}
                   {last ? ` – ${fmtTime(last.a.start_time)}` : null}

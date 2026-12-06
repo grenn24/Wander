@@ -1,0 +1,22 @@
+/* The weather panel a day header opens. Layout only: type and colour come from
+   the shared classes (day-date, kpi-label, kpi-sub, small, muted, mono). */
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.headText { min-width: 0; }
+
+.hours {
+  display: flex; gap: 2px; margin: 10px -10px 0; padding: 4px 10px 8px;
+  list-style: none; overflow-x: auto; overscroll-behavior-x: contain;
+  /* Like the app's other sideways rows: no bar; a wheel moves it (useWheelScrollX). */
+  scrollbar-width: none; -ms-overflow-style: none;
+}
+.hours::-webkit-scrollbar { display: none; }
+.hour {
+  flex: none; min-width: 46px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+
+.facts {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px;
+  margin: 10px 0 0;
+}
+.facts dd { margin: 2px 0 0; }
