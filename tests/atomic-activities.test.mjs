@@ -101,6 +101,9 @@ test('a quick add saves what was asked for, not a copy of the day it was shown',
   assert.deepEqual(onlyNew(answer, day).map((e) => e.title), ['Train to Munich'], 'the 9am train is new; the rest are the day');
   assert.equal(onlyNew([{ title: 'Kaffeehaus Goldene Waage', start_time: '16:00' }], day).length, 1, 'another visit later is new');
   assert.equal(onlyNew([{ title: 'Römerberg', start_time: null }], day).length, 1, 'asked for again on its own, it stays');
+  // Every new stop is timed now, so an untimed one echoed back has a time of its own.
+  const timedEcho = [{ title: 'Train to Munich', start_time: '09:00' }, { title: 'Motel One Frankfurt-Römer', start_time: '15:00' }];
+  assert.deepEqual(onlyNew(timedEcho, day).map((e) => e.title), ['Train to Munich'], 'the hotel is the day\'s, whatever time it came back with');
   assert.deepEqual(onlyNew(answer, []), answer);
   const route = read('app/api/parse/route.js');
   assert.match(route, /const priced = await pricedEntries\(\(Array\.isArray\(out\.activities\)/);
