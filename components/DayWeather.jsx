@@ -90,8 +90,9 @@ function iconFor(code, night) {
 
 /*
  * One fact in the day header's row: an icon and the temperatures, the words
- * and the chance of rain on hover. Today shows the weather now. No spans
- * inside: on a phone the row hides every span but its last, and this one.
+ * and the chance of rain on hover. Today shows the weather now. The one span
+ * inside is the low, which globals.css shows and hides itself: on a phone the
+ * row hides every other span but its last.
  */
 export default function DayWeather({ weather }) {
   if (!weather) return null;
@@ -101,8 +102,7 @@ export default function DayWeather({ weather }) {
   // A few per cent is a dry day; saying so is noise.
   const rain = weather.rain >= 10 ? `${weather.rain}% chance of rain` : '';
   const Icon = now ? iconFor(now.code, now.night) : iconFor(weather.code, false);
-  const text = now ? `${now.temp}° now` : range;
-  if (!text) return null;
+  if (!now && weather.high == null) return null;
   const tip = now
     ? [now.summary ? `${now.summary} now` : '', range ? `${range} today` : '', rain].filter(Boolean).join(' · ')
     : [weather.summary, rain].filter(Boolean).join(' · ');
@@ -111,7 +111,10 @@ export default function DayWeather({ weather }) {
     : [weather.summary, range, rain].filter(Boolean).join(', ');
   return (
     <span className="day-weather" role="img" aria-label={label} data-tip={tip || undefined}>
-      <Icon size={12} aria-hidden="true" />{text}
+      <Icon size={12} aria-hidden="true" />
+      {now ? `${now.temp}° now` : `${weather.high}°`}
+      {/* The low, which a phone leaves out so the header stays one row. */}
+      {!now && weather.low != null ? <span className="day-weather-low">/ {weather.low}°</span> : null}
     </span>
   );
 }

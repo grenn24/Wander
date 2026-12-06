@@ -2058,10 +2058,11 @@ body:has(.lp)::before { display: none; }
 }
 .day-facts span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 /* A phone keeps the last fact, and the weather. With the weather there the
-   stop count goes: the stops are listed just below, and the row fits. */
+   stop count (or "Nothing planned yet") and the low go, so the row still
+   fits: the stops, or the box to add some, are just below. */
 @media (max-width: 620px) {
   .day-facts span:not(:last-child):not(.day-weather) { display: none; }
-  .day-facts:has(.day-weather) > .day-stops { display: none; }
+  .day-facts:has(.day-weather) > .day-stops, .day-facts .day-weather-low { display: none; }
 }
 
 /* A quiet marker for unplanned days, so the strip shows where the holes are. */

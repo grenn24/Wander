@@ -953,7 +953,7 @@ export default function Itinerary({
                 </span> : null}
                 {/* An empty day said nothing at all, which reads the same as
                     "still loading". Say it is free. */}
-                {list.length ? <span className="day-stops">{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span>Nothing planned yet</span>}
+                {list.length ? <span className="day-stops">{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span className="day-stops">Nothing planned yet</span>}
                 {dayTotal > 0 ? <span className="mono">{money(dayTotal, trip.currency)}</span> : null}
               </span>
               {/* Only where the map has something of this day's to show: a stop
