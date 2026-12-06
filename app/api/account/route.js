@@ -3,6 +3,7 @@ import { connection, revoke } from '@/lib/googleCal';
 import { CONFIRM_WORD, describePlan, planDeletion } from '@/lib/accountDeletion';
 import { CHAT_PHOTO_BUCKET } from '@/lib/chatPhotos';
 import { ACTIVITY_FILE_BUCKET } from '@/lib/activityFiles';
+import { RECEIPT_BUCKET } from '@/lib/expenses';
 
 export const runtime = 'nodejs';
 
@@ -22,9 +23,9 @@ export const runtime = 'nodejs';
  */
 
 // The buckets that keep a trip's pictures and files, one folder per trip:
-// lib/tripCover.js (COVER_BUCKET), lib/sharedPlanningDesk.js and
-// lib/activityFiles.js (ACTIVITY_FILE_BUCKET).
-const TRIP_BUCKETS = ['trip-covers', 'planning-desk', ACTIVITY_FILE_BUCKET];
+// lib/tripCover.js (COVER_BUCKET), lib/sharedPlanningDesk.js,
+// lib/activityFiles.js (ACTIVITY_FILE_BUCKET) and lib/expenses.js (RECEIPT_BUCKET).
+const TRIP_BUCKETS = ['trip-covers', 'planning-desk', ACTIVITY_FILE_BUCKET, RECEIPT_BUCKET];
 
 function unavailable() {
   return Response.json({

@@ -10,6 +10,7 @@ import AskChanges from '@/components/AskChanges';
 import AskDesk from '@/components/AskDesk';
 import AskFiles from '@/components/AskFiles';
 import AskPacking from '@/components/AskPacking';
+import AskSpending from '@/components/AskSpending';
 import AskNotes from '@/components/AskNotes';
 import {
   STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
@@ -225,6 +226,9 @@ function AskAnswer({
       ) : null}
       {message.notesProposal ? (
         <AskNotes message={message} onMark={(id, patch) => onMark(id, patch, 'notesProposal')} />
+      ) : null}
+      {message.spendingProposal ? (
+        <AskSpending message={message} onMark={(id, patch) => onMark(id, patch, 'spendingProposal')} />
       ) : null}
 
       {/* Until the first search starts, or when there is none: what the steps

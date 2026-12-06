@@ -6,9 +6,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
-import { sentFile } from '@/components/askThread';
+import { sentAsFile } from '@/components/askThread';
 import { attachFile, checkFiles, refileFile } from '@/lib/activityFiles';
-import { photoLinks } from '@/lib/chatPhotos';
 import { describeFileChange } from '@/lib/filesAsk';
 import { fmtDayTiny } from '@/lib/util';
 import { clockText } from '@/lib/clock';
@@ -23,42 +22,6 @@ function sender(from) {
   const f = String(from || '').trim();
   const named = /^"?([^"<]+?)"?\s*<[^>]+>$/.exec(f);
   return (named ? named[1] : f.replace(/^<|>$/g, '')).trim();
-}
-
-async function blobAt(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('gone');
-  return res.blob();
-}
-
-/**
- * A photo or file sent earlier in the chat, as a file to attach: the photo
- * as it was picked while the page has it, else its kept original, else the
- * copy that was sent. A reopened chat has kept only the photos.
- */
-async function sentAsFile(supabase, tripId, it) {
-  const got = sentFile(tripId, it.sent);
-  const gone = new Error(`“${it.sent}” is no longer in this chat. Send it again.`);
-  if (!got) throw gone;
-  let blob = null;
-  if (got.kind === 'image') {
-    if (got.full) blob = await blobAt(got.full).catch(() => null);
-    if (!blob && got.path) {
-      const [url] = await photoLinks(supabase, [got.path]);
-      if (url) blob = await blobAt(url).catch(() => null);
-    }
-    if (!blob && got.url) blob = await blobAt(got.url).catch(() => null);
-  } else if (got.kind === 'pdf' && got.data) {
-    blob = await blobAt(got.data).catch(() => null);
-  } else if (got.kind === 'text' && got.text) {
-    // No type of its own: the name decides (a .csv stays a CSV).
-    blob = new Blob([got.text]);
-  }
-  if (!blob) throw gone;
-  const file = new File([blob], it.name || got.name, { type: got.kind === 'text' ? '' : blob.type });
-  const { ok, why } = checkFiles([file]);
-  if (!ok.length) throw new Error(why);
-  return file;
 }
 
 /** The itinerary, marking the stops the files went to, opened on the earliest day. */
@@ -149,7 +112,7 @@ export default function AskFiles({ message, onMark }) {
       }
       const file = it.source === 'email'
         ? await (await import('@/lib/mailPdf')).emailPdf({ id: it.email.id, name: it.name, token })
-        : await sentAsFile(supabase, tripId, it);
+        : await sentAsFile(supabase, tripId, it.sent, it.name);
       const { ok, why } = checkFiles([file]);
       if (!ok.length) throw new Error(why);
       await attachFile(supabase, tripId, stop.id, file);

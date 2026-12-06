@@ -2,7 +2,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { getClient } from '@/lib/supabase';
 import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAsk';
-import { dropPhotos, keepPhotos, photoPaths } from '@/lib/chatPhotos';
+import { dropPhotos, keepPhotos, photoLinks, photoPaths } from '@/lib/chatPhotos';
 import { clearOpenChats, setOpenChat } from '@/lib/askRoute';
 
 /*
@@ -145,7 +145,7 @@ const titleOf = (messages) => {
 // place for megabytes). What the search did is kept, so a chat reopened later
 // still shows it.
 const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.packingProposal || m.notesProposal
-  || m.editQuestion || m.proposalError);
+  || m.spendingProposal || m.editQuestion || m.proposalError);
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
@@ -366,6 +366,20 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
             state: 'pending',
           },
         }));
+      } else if (ev.type === 'spending') {
+        // The spending log (lib/spendingAsk.js), priced in the trip's currency.
+        proposed = true;
+        patchLast(tripId, (m) => ({
+          ...m,
+          proposing: false,
+          spendingProposal: {
+            summary: String(ev.summary || ''),
+            currency: String(ev.currency || ''),
+            items: Array.isArray(ev.items) ? ev.items : [],
+            ...(Array.isArray(ev.skipped) ? { skipped: ev.skipped } : {}),
+            state: 'pending',
+          },
+        }));
       } else if (ev.type === 'question' && ev.question) {
         proposed = true;
         patchLast(tripId, (m) => ({ ...m, proposing: false, editQuestion: ev.question }));
@@ -459,6 +473,40 @@ export function sentFile(tripId, name) {
     }
   }
   return named;
+}
+
+async function blobAt(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('gone');
+  return res.blob();
+}
+
+/**
+ * A photo or file sent earlier in the chat, as a file to save (`name`, else
+ * its own): the photo as it was picked while the page has it, else its kept
+ * original, else the copy that was sent. A reopened chat has kept only the
+ * photos. Whoever saves it checks it is a file they take.
+ */
+export async function sentAsFile(supabase, tripId, sent, name) {
+  const got = sentFile(tripId, sent);
+  const gone = new Error(`“${sent}” is no longer in this chat. Send it again.`);
+  if (!got) throw gone;
+  let blob = null;
+  if (got.kind === 'image') {
+    if (got.full) blob = await blobAt(got.full).catch(() => null);
+    if (!blob && got.path) {
+      const [url] = await photoLinks(supabase, [got.path]);
+      if (url) blob = await blobAt(url).catch(() => null);
+    }
+    if (!blob && got.url) blob = await blobAt(got.url).catch(() => null);
+  } else if (got.kind === 'pdf' && got.data) {
+    blob = await blobAt(got.data).catch(() => null);
+  } else if (got.kind === 'text' && got.text) {
+    // No type of its own: the name decides (a .csv stays a CSV).
+    blob = new Blob([got.text]);
+  }
+  if (!blob) throw gone;
+  return new File([blob], name || got.name, { type: got.kind === 'text' ? '' : blob.type });
 }
 
 function stop(tripId) {

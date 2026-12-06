@@ -295,12 +295,12 @@ test('the Assistant is offered both tools, reads item ids, and saves nothing its
   // Without ids no item can be named (the read_file bug was a missing column).
   assert.match(route, /from\('packing_items'\)\.select\('id, label, category, qty, packed'\)/);
   assert.match(route, /PACKING_TOOL, NOTES_TOOL/);
-  assert.match(route, /'change_packing', 'change_notes'\]/);
+  assert.match(route, /'change_packing', 'change_notes', 'change_spending'\]/);
   assert.match(route, /cleanPackingCall\(packingCall, \{ packing \}\)/);
   assert.match(route, /cleanNotesCall\(notesCall, trip\.data\.notes \|\| ''\)/);
   assert.match(route, /\$\{packingContext\(packing\)\}/);
   assert.match(route, /\$\{notesContext\(trip\.data\.notes\)\}/);
-  assert.match(route, /change_trip, change_desk, change_files, change_packing and change_notes, never two/);
+  assert.match(route, /change_trip, change_desk, change_files, change_packing, change_notes and change_spending, never two/);
   assert.doesNotMatch(route, /\.from\([^)]*\)\s*\.(insert|update|delete|upsert)\(/);
 
   const thread = read('components/askThread.js');

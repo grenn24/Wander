@@ -162,6 +162,39 @@ create table if not exists public.activity_files (
 create index if not exists activity_files_trip_idx on public.activity_files (trip_id, created_at);
 create index if not exists activity_files_activity_idx on public.activity_files (activity_id);
 
+-- What a trip actually spent, one row per receipt or payment, as paid and in
+-- the trip's currency of the time, with the rate and where it came from. A
+-- receipt lives in the private trip-receipts bucket at <trip id>/<random name>;
+-- activity_id (not a foreign key) is the stop it was for. The app treats the
+-- table as optional. The bucket is not in this file: see
+-- migrations/20261206120000_trip_expenses.sql.
+create table if not exists public.trip_expenses (
+  id            uuid primary key default gen_random_uuid(),
+  trip_id       uuid not null references public.trips(id) on delete cascade,
+  label         text not null check (char_length(label) between 1 and 200),
+  amount        numeric(14,2) not null check (amount >= 0),
+  currency      text not null check (currency ~ '^[A-Z]{3}$'),
+  amount_trip   numeric(14,2) check (amount_trip is null or amount_trip >= 0),
+  trip_currency text check (trip_currency is null or trip_currency ~ '^[A-Z]{3}$'),
+  rate          numeric(24,12) check (rate is null or rate > 0),
+  rate_on       date,
+  rate_from     text check (rate_from is null or rate_from in ('same', 'ecb', 'web', 'typed')),
+  spent_on      date,
+  category      text not null default 'other'
+                check (category in ('sightseeing', 'food', 'transport', 'lodging', 'activity', 'shopping', 'other')),
+  paid_by       uuid references auth.users(id) on delete set null,
+  activity_id   uuid,
+  receipt_path  text unique,
+  receipt_name  text check (receipt_name is null or char_length(receipt_name) between 1 and 255),
+  receipt_mime  text,
+  receipt_size  bigint,
+  note          text not null default '' check (char_length(note) <= 1000),
+  created_by    uuid default auth.uid() references auth.users(id) on delete set null,
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index if not exists trip_expenses_trip_idx on public.trip_expenses (trip_id, spent_on, created_at);
+
 -- ------------------------------------------------- v1 -> v2 column adds ----
 alter table public.trip_members add column if not exists display_name text;
 alter table public.trips        add column if not exists share_code   text;
@@ -601,6 +634,7 @@ grant select, insert, update, delete on public.trip_chats to authenticated;
 grant select, insert, update, delete on public.plan_drafts to authenticated;
 -- A file is added or taken away, never changed.
 grant select, insert, delete on public.activity_files to authenticated;
+grant select, insert, update, delete on public.trip_expenses to authenticated;
 -- The server's own reach (the service role), granted outright because newer
 -- projects no longer hand it new tables. Deleting an account (app/api/account)
 -- hands the person's shared trips on first and revokes their calendar token;
@@ -624,6 +658,7 @@ alter table public.plan_drafts enable row level security;
 alter table public.trip_bookmark_categories enable row level security;
 alter table public.trip_bookmarks enable row level security;
 alter table public.activity_files enable row level security;
+alter table public.trip_expenses enable row level security;
 
 -- Deleted trips are invisible, and cannot be changed by a plain UPDATE either:
 -- the WITH CHECK is what stops a member deleting a trip by setting deleted_at
@@ -707,6 +742,31 @@ drop policy if exists activity_files_remove on public.activity_files;
 create policy activity_files_remove on public.activity_files for delete to authenticated
   using (public.is_trip_member(trip_id));
 
+drop policy if exists trip_expenses_read on public.trip_expenses;
+create policy trip_expenses_read on public.trip_expenses for select to authenticated
+  using (public.is_trip_member(trip_id));
+
+-- Only as yourself, and a receipt only from the trip's own folder.
+drop policy if exists trip_expenses_add on public.trip_expenses;
+create policy trip_expenses_add on public.trip_expenses for insert to authenticated
+  with check (
+    public.is_trip_member(trip_id)
+    and created_by = auth.uid()
+    and (receipt_path is null or split_part(receipt_path, '/', 1) = trip_id::text)
+  );
+
+drop policy if exists trip_expenses_change on public.trip_expenses;
+create policy trip_expenses_change on public.trip_expenses for update to authenticated
+  using (public.is_trip_member(trip_id))
+  with check (
+    public.is_trip_member(trip_id)
+    and (receipt_path is null or split_part(receipt_path, '/', 1) = trip_id::text)
+  );
+
+drop policy if exists trip_expenses_remove on public.trip_expenses;
+create policy trip_expenses_remove on public.trip_expenses for delete to authenticated
+  using (public.is_trip_member(trip_id));
+
 drop policy if exists agent_messages_select on public.trip_agent_messages;
 create policy agent_messages_select on public.trip_agent_messages for select to authenticated
   using (public.is_trip_member(trip_id));
@@ -735,12 +795,13 @@ alter table public.trip_agent_messages replica identity full;
 alter table public.trip_bookmark_categories replica identity full;
 alter table public.trip_bookmarks replica identity full;
 alter table public.activity_files replica identity full;
+alter table public.trip_expenses replica identity full;
 
 do $do$
 declare t text;
 begin
   foreach t in array array['trips','trip_members','activities','packing_items','trip_agent_messages',
-                           'trip_bookmark_categories','trip_bookmarks','activity_files'] loop
+                           'trip_bookmark_categories','trip_bookmarks','activity_files','trip_expenses'] loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     exception when others then null;

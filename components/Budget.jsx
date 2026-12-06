@@ -4,8 +4,13 @@ import { BarChart3, Table2, Settings } from 'lucide-react';
 import { CATEGORIES, categoryOf, fmtDay, money } from '@/lib/util';
 import { splitBudget } from '@/lib/budgetSplit';
 import { categoryIcon } from '@/lib/icons';
+import { spending } from '@/lib/expenses';
+import { useTrip } from '@/components/TripProvider';
+import Spending from '@/components/Spending';
 
 export default function Budget({ trip, days, activities, members = [], onSplitChange, onEditTrip }) {
+  // What was actually paid (lib/expenses.js), where the database keeps it.
+  const { expenses, expensesOn } = useTrip();
   const [view, setView] = useState('chart');
   const [selected, setSelected] = useState(trip.budget_member_ids ?? null);
   const [saving, setSaving] = useState(false);
@@ -24,6 +29,7 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
   const budget = trip.budget == null ? null : Number(trip.budget);
   const perDay = days.length ? total / days.length : 0;
   const remaining = budget == null ? null : budget - total;
+  const spent = spending(expenses, currency);
 
   const byCat = CATEGORIES.map((c) => ({
     id: c.id,
@@ -96,6 +102,19 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
             {budget == null ? 'not set yet' : `of ${money(budget, currency)}`}
           </div>
         </div>
+        {expensesOn ? (
+          <div className="kpi">
+            <div className="kpi-label">SPENT</div>
+            <div className="kpi-value mono"
+              style={budget != null && spent.total > budget ? { color: 'var(--danger)' } : undefined}>
+              {money(spent.total, currency)}
+            </div>
+            <div className="kpi-sub">
+              {budget ? `${Math.round((spent.total / budget) * 100)}% of budget`
+                : spent.count ? `${spent.count} logged` : 'nothing logged'}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {budget != null && budget > 0 ? (
@@ -113,9 +132,11 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
         </div>
       ) : null}
 
+      {expensesOn ? <Spending trip={trip} members={members} /> : null}
+
       <section className="card budget-split" aria-labelledby="split-title">
         <h3 id="split-title">Split between travellers</h3>
-        <p className="small muted">Divide the planned total equally among selected trip members. This is a planning estimate; payments and balances are not tracked.</p>
+        <p className="small muted">Divide the planned total equally among selected trip members.</p>
         <label className="split-member"><input type="checkbox" checked={selected == null} disabled={saving}
           onChange={(e) => { setSelected(e.target.checked ? null : [...included]); setSplitMessage(''); }} />
           Include everyone, including new members</label>

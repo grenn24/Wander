@@ -242,7 +242,7 @@ test('the Assistant can change the trip, through the command bar\'s editor, and 
   assert.doesNotMatch(route, /You cannot change the trip/);
   assert.match(route, /name: 'change_trip'/);
   // Their inbox only when they have connected Gmail; files only where the database has them.
-  assert.match(route, /\{ type: 'web_search' \}, CHANGE_TOOL, DESK_TOOL, \.\.\.\(filesOn \? \[FILES_TOOL\] : \[\]\), PACKING_TOOL, NOTES_TOOL,\s+\.\.\.\(withMail \? \[MAIL_TOOL\] : \[\]\),/);
+  assert.match(route, /\{ type: 'web_search' \}, CHANGE_TOOL, DESK_TOOL, \.\.\.\(filesOn \? \[FILES_TOOL\] : \[\]\), PACKING_TOOL, NOTES_TOOL,\s+\.\.\.\(spendingOn \? \[SPENDING_TOOL\] : \[\]\),\s+\.\.\.\(withMail \? \[MAIL_TOOL\] : \[\]\),/);
   assert.match(route, /proposeEdits\(/);
   assert.match(route, /Never tell them to make the change themselves/);
   // Nothing on the server writes to the trip: Apply on the page does.

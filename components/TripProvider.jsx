@@ -15,6 +15,7 @@ import { activityCopy } from '@/lib/tripCopy';
 import { arrivalQueries, arrivalPins } from '@/lib/geo';
 import { authHeader } from '@/lib/supabase';
 import { attachFile, dropFiles } from '@/lib/activityFiles';
+import { dropReceipts, storeReceipt } from '@/lib/expenses';
 
 const Ctx = createContext(null);
 
@@ -492,6 +493,126 @@ export default function TripProvider({ tripId, children }) {
     });
   }, [supabase, tripId, fail, loadFiles, pushToast]);
 
+  /* ---------------------------------------------------------- spending --- */
+  /*
+   * What the trip actually spent (lib/expenses.js). Optional, as the files
+   * are: a database without migrations/20261206120000_trip_expenses.sql has
+   * no spending, and the Budget page and the Assistant say nothing of it.
+   */
+  const [expenses, setExpenses] = useState([]);
+  const [expensesOn, setExpensesOn] = useState(false);
+  const expenseToken = useRef(0);
+  const loadExpenses = useCallback(async (id) => {
+    if (!supabase || !id) return;
+    const mine = expenseToken.current + 1;
+    expenseToken.current = mine;
+    let r;
+    try {
+      r = await readWithSessionRecovery(supabase, () => supabase.from('trip_expenses')
+        .select('*').eq('trip_id', id).order('created_at'));
+    } catch {
+      return;
+    }
+    if (mine !== expenseToken.current) return;
+    if (r.error) {
+      if (missingTable(r.error)) { setExpensesOn(false); setExpenses([]); }
+      return;
+    }
+    setExpenses(r.data || []);
+    setExpensesOn(true);
+  }, [supabase]);
+
+  useEffect(() => {
+    setExpenses([]); setExpensesOn(false);
+    if (userId) loadExpenses(tripId);
+    return () => { expenseToken.current += 1; };
+  }, [tripId, userId, loadExpenses]);
+
+  const seenExpenseRevision = useRef(sessionRevision);
+  useEffect(() => {
+    if (seenExpenseRevision.current === sessionRevision) return;
+    seenExpenseRevision.current = sessionRevision;
+    if (userId) loadExpenses(tripId);
+  }, [sessionRevision, tripId, userId, loadExpenses]);
+
+  const expenseLoad = useRef(loadExpenses);
+  expenseLoad.current = loadExpenses;
+  useEffect(() => {
+    if (!supabase || !tripId || !userId || !expensesOn) return undefined;
+    let timer = null;
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { expenseLoad.current(tripId); }, 250);
+    };
+    const ch = supabase.channel(`trip-expenses-${tripId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_expenses', filter: `trip_id=eq.${tripId}` }, refresh)
+      .subscribe();
+    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+  }, [supabase, tripId, userId, expensesOn]);
+
+  /**
+   * Log spending or change it (`row.id` already in the list), with a new
+   * receipt (`file`) or the old one taken off (`dropReceipt`). An add carries
+   * its own id, so saving it twice — Apply pressed again after a failure —
+   * finds it already there. Resolves to the saved row; throws with a message
+   * a person can read.
+   */
+  const saveExpense = useCallback(async (row, { file = null, dropReceipt = false } = {}) => {
+    if (!supabase || !tripId) throw new Error('Not signed in.');
+    const was = expenses.find((e) => e.id === row.id) || null;
+    const receipt = file ? await storeReceipt(supabase, tripId, file) : null;
+    const clear = dropReceipt && !file ? {
+      receipt_path: null, receipt_name: null, receipt_mime: null, receipt_size: null,
+    } : {};
+    const fields = { ...row, ...(receipt || {}), ...clear };
+    delete fields.created_by; delete fields.created_at;
+    let data;
+    let error;
+    if (was) {
+      ({ data, error } = await supabase.from('trip_expenses')
+        .update({ ...fields, updated_at: new Date().toISOString() }).eq('id', row.id).select().single());
+    } else {
+      ({ data, error } = await supabase.from('trip_expenses')
+        .insert({ ...fields, trip_id: tripId }).select().single());
+      if (error && error.code === '23505' && row.id) {
+        // Saved already, by an earlier try.
+        if (receipt) dropReceipts(supabase, [receipt.receipt_path]);
+        ({ data, error } = await supabase.from('trip_expenses').select('*').eq('id', row.id).single());
+      }
+    }
+    if (error || !data) {
+      if (receipt) dropReceipts(supabase, [receipt.receipt_path]);
+      throw new Error(`Couldn't save “${row.label || 'the spending'}”.`);
+    }
+    // The receipt it had before, once nothing points at it.
+    if (was && was.receipt_path && was.receipt_path !== data.receipt_path) dropReceipts(supabase, [was.receipt_path]);
+    setExpenses((prev) => [...prev.filter((e) => e.id !== data.id), data]);
+    return data;
+  }, [supabase, tripId, expenses]);
+
+  /* The row goes at once; its receipt a little later, so Undo can put it back. */
+  const removeExpense = useCallback(async (e) => {
+    if (!supabase || !e) return false;
+    setExpenses((prev) => prev.filter((x) => x.id !== e.id));
+    const { error } = await supabase.from('trip_expenses').delete().eq('id', e.id);
+    if (error) { fail(error); loadExpenses(tripId); return false; }
+    const later = e.receipt_path ? setTimeout(() => { dropReceipts(supabase, [e.receipt_path]); }, 12000) : null;
+    pushToast(`Removed “${e.label}”.`, {
+      action: {
+        label: 'Undo',
+        run: async () => {
+          if (later) clearTimeout(later);
+          // Put back as whoever undoes it: a row is only ever added as yourself.
+          const { created_by: _b, ...row } = e;
+          const { data, error: e2 } = await supabase.from('trip_expenses').insert(row).select().single();
+          if (e2) { fail(e2); return; }
+          if (data) setExpenses((prev) => [...prev.filter((x) => x.id !== data.id), data]);
+        },
+      },
+    });
+    return true;
+  }, [supabase, tripId, fail, loadExpenses, pushToast]);
+
   /* -------------------------------------------------------- activities --- */
   /*
    * Every row this page writes is shaped by the one function the planner's
@@ -892,6 +1013,7 @@ export default function TripProvider({ tripId, children }) {
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
     files, filesOn, attachFiles, removeFile, reloadFiles: () => loadFiles(tripId),
+    expenses, expensesOn, saveExpense, removeExpense, reloadExpenses: () => loadExpenses(tripId),
   }), [
     tripId, trip, days, activities, packing, members, agentHistory, online, ready, notFound, loadError, isOwner, load,
     focusReq, requestFocus, clearFocus,
@@ -902,6 +1024,7 @@ export default function TripProvider({ tripId, children }) {
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
     files, filesOn, attachFiles, removeFile, loadFiles,
+    expenses, expensesOn, saveExpense, removeExpense, loadExpenses,
   ]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
