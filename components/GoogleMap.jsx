@@ -315,6 +315,12 @@ function GoogleMapCanvas({
    */
   frameStop = null,
   /*
+   * Points framed with the stops though no pin stands there: [{ lat, lng }].
+   * A journey alone on the map is framed from where it departs to where it
+   * arrives, not on its departure pin with the ride running off the edge.
+   */
+  frameWith = null,
+  /*
    * For a map with a place panel beside it (components/MapExplorer), all off
    * unless asked for, so every other map behaves as it did:
    *   cards         false: a marker click only selects (onFocus/onPlaceFocus);
@@ -397,7 +403,7 @@ function GoogleMapCanvas({
     stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith,
     cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
   };
 
@@ -708,9 +714,9 @@ function GoogleMapCanvas({
     return () => { alive = false; shut.remove(); };
   }, [ready, streetView]);
 
-  // Pan to a stop chosen from the list beside the map.
+  // Pan to a stop chosen from the list beside the map. One framed with its ride is framed already.
   useEffect(() => {
-    if (!ready || !mapRef.current || !focused) return;
+    if (!ready || !mapRef.current || !focused || (latest.current.frameWith || []).length) return;
     const at = stops.find((s) => s.id === focused);
     if (!at) return;
     panInView(at, 14);
@@ -1048,7 +1054,7 @@ function GoogleMapCanvas({
     const ids = list.map((a) => a.id).join('|');
     const different = ids !== drawnIds.current;
     drawnIds.current = ids;
-    const extra = latest.current.fitPlaces ? (latest.current.places || []) : [];
+    const extra = [...(latest.current.fitPlaces ? (latest.current.places || []) : []), ...(latest.current.frameWith || [])];
     extra.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
     const framed = aimed.length + extra.length;
     const only = framed === 1 ? (aimed[0] || extra[0]) : null;

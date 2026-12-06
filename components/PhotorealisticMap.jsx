@@ -18,7 +18,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
   stopColour = DEFAULT_COLOUR, placeColour = DEFAULT_COLOUR,
   onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto,
-  routeLines = null, covered, frameStop = null, gestures = 'cooperative',
+  routeLines = null, covered, frameStop = null, frameWith = null, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
   cards = true }) {
   const host = useRef(null);
@@ -39,7 +39,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   const motion = useRef(null);
   const aimed = useRef(false);
   const latest = useRef(null);
-  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop };
+  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop, frameWith };
   const [library, setLibrary] = useState(null);
   const [selection, setSelection] = useState(null);
   // Whether the chosen point gets this map's own card, or only its pin lit.
@@ -248,7 +248,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   function fit(animate = true) {
     const map = mapRef.current;
     if (!map) return;
-    const next = fit3DCamera(framedStops(latest.current.stops, latest.current.frameStop), latest.current.look,
+    const next = fit3DCamera([...framedStops(latest.current.stops, latest.current.frameStop), ...(latest.current.frameWith || [])], latest.current.look,
       host.current.clientWidth / Math.max(1, host.current.clientHeight), framing());
     closeSelection();
     moveTo(next, undefined, animate);
@@ -287,7 +287,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
       const saved = camera.current;
       const initial = saved ? { center: saved.center, heading: saved.heading || 0, tilt: saved.tilt ?? 60,
         range: zoomToRange(saved.zoom, saved.center.lat, host.current.clientHeight) }
-        : fit3DCamera(framedStops(latest.current.stops, latest.current.frameStop), latest.current.look,
+        : fit3DCamera([...framedStops(latest.current.stops, latest.current.frameStop), ...(latest.current.frameWith || [])], latest.current.look,
           host.current.clientWidth / Math.max(1, host.current.clientHeight), framing());
       map = new L.Map3DElement({ ...initial, mode: 'HYBRID', defaultUIHidden: true,
         gestureHandling: gestures.toUpperCase() });

@@ -524,14 +524,23 @@ export default function MapView({
   // With a hop's train options open, the map keeps only its two ends, numbered as in the trip.
   const openFrom = openTrain[0] ? openTrain[0].fromId : null;
   const openTo = openTrain[0] ? openTrain[0].toId || openTrain[0].key : null;
+  /*
+   * A stop open in its card is all the map shows: its pin and, for a journey,
+   * its ride from where it departs to where it arrives. Closing the card
+   * brings the rest back. Picked stops and a hop's open trains say what the
+   * map shows themselves, so neither gives way to it.
+   */
+  const soloId = place && place.kind === 'stop' && place.stop && !showingPicks && !openFrom ? place.stop.id : null;
+  const solo = useMemo(() => (soloId ? stops.find((a) => a.id === soloId) || null : null), [soloId, stops]);
   const mapStops = useMemo(() => {
+    if (solo) return [{ ...solo, pinLabel: numberOf.get(solo.id) }];
     // Filtered, a stop keeps the number it has in the day.
     const shown = showingPicks ? pickedStops.map((a) => ({ ...a, pinLabel: numberOf.get(a.id) }))
       : filtering ? shownStops.map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : stops;
     // A hop's train options show its two ends whatever the filter says.
     return openFrom ? stops.filter((a) => a.id === openFrom || a.id === openTo)
       .map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : shown;
-  }, [showingPicks, pickedStops, stops, filtering, shownStops, numberOf, openFrom, openTo]);
+  }, [solo, showingPicks, pickedStops, stops, filtering, shownStops, numberOf, openFrom, openTo]);
   function togglePick(a) {
     setPicked((current) => {
       const next = new Set(current);
@@ -553,13 +562,16 @@ export default function MapView({
    * Each journey's own ride, from where it departs to where it arrives (lib/
    * trainMap rideHops), drawn with the hops whenever they are: the bus from
    * the station to the park along its road, the train along its tracks. Only
-   * the stops the map shows, and nothing asked for while no lines are drawn.
+   * the stops the map shows, and nothing asked for while no lines are drawn,
+   * unless a journey open on its own asks to be seen.
    */
-  const rideSetting = showingPicks ? (mapPrefs.routes === 'off' ? 'auto' : mapPrefs.routes) : mapPrefs.routes;
+  const rideSetting = showingPicks || solo ? (mapPrefs.routes === 'off' ? 'auto' : mapPrefs.routes) : mapPrefs.routes;
   const rides = useMemo(() => {
     if (!rideSetting || rideSetting === 'off') return [];
-    return rideHops(showingPicks ? pickedStops : filtering ? shownStops : stops);
-  }, [rideSetting, showingPicks, pickedStops, filtering, shownStops, stops]);
+    return rideHops(solo ? [solo] : showingPicks ? pickedStops : filtering ? shownStops : stops);
+  }, [rideSetting, solo, showingPicks, pickedStops, filtering, shownStops, stops]);
+  // A journey on its own is framed from end to end.
+  const soloFrame = useMemo(() => (solo && rides.length ? [rides[0].to] : null), [solo, rides]);
   // A ferry is drawn straight, with nothing to ask.
   const routedRides = useMemo(() => rides.filter((r) => !r.straight), [rides]);
   const rideTravel = useLegs(routedRides, rideSetting);
@@ -569,6 +581,7 @@ export default function MapView({
   });
   const routeLines = useMemo(() => {
     const rideLines = linesFor(rides, rideTravel);
+    if (solo) return rideLines;
     if (showingPicks) return [...rideLines, ...linesFor(pickHops, pickTravel, { trains: true })];
     // A hop's open train options are drawn whatever the Routes setting.
     if (!travel.on) {
@@ -583,7 +596,7 @@ export default function MapView({
     return [...rideLines, ...linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
       travel, { trains: true })];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel, solo]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();
@@ -952,6 +965,8 @@ export default function MapView({
    * as a stop (added to a day since) is left to the stop's pin.
    */
   const mapPlaces = useMemo(() => {
+    // A stop open on its own has the map to itself (see `solo`).
+    if (solo) return [];
     const savedMark = (b) => ({ emoji: (categoryById.get(b.category_id) || {}).emoji || '' });
     const byPlace = new Map(shownBookmarks.filter((b) => b.place_id).map((b) => [b.place_id, b]));
     const list = places.map((p) => (p.place_id && byPlace.has(p.place_id)
@@ -971,7 +986,7 @@ export default function MapView({
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
     }];
-  }, [places, shown, shownBookmarks, categoryById, mapStops]);
+  }, [solo, places, shown, shownBookmarks, categoryById, mapStops]);
 
   /* The bookmark of the place open in the panel, found by its place, or by the bookmark it was opened from. */
   const openBookmarkId = shown && String(shown.id).startsWith('bm:') ? String(shown.id).slice(3) : null;
@@ -1240,6 +1255,7 @@ export default function MapView({
                whose pins sit at home. Picked stops and a hop's two ends are
                exactly what was asked to be seen, so those frame whole. */
             frameStop={showingPicks || openFrom ? null : notJourney}
+            frameWith={soloFrame}
             placeColour={catColor}
             /* A stop opens in the panel as a place does: one card for everything on the map. */
             onFocus={openStop}
