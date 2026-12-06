@@ -803,6 +803,46 @@ export default function TripProvider({ tripId, children }) {
     });
   }, [supabase, tripId, packing, fail, load, pushToast]);
 
+  /**
+   * A change to the list the Assistant proposed, once approved
+   * (lib/packingAsk.js, packingSaves): items added, edited and removed, with
+   * one Undo for whatever was removed. Resolves false if any of it failed.
+   */
+  const applyPacking = useCallback(async ({ add = [], edit = [], remove = [] }) => {
+    if (!supabase || !tripId) return false;
+    if (add.length) {
+      const { data, error } = await supabase.from('packing_items')
+        .insert(add.map((i) => ({ trip_id: tripId, ...i }))).select();
+      if (error) { fail(error); return false; }
+      if (data) setPacking((prev) => [...prev, ...data]);
+    }
+    if (edit.length) {
+      const results = await Promise.all(edit.map(({ id, patch }) => supabase.from('packing_items').update(patch).eq('id', id)));
+      const bad = results.find((r) => r.error);
+      if (bad) { fail(bad.error); load(tripId); return false; }
+      const patches = new Map(edit.map((e) => [e.id, e.patch]));
+      setPacking((prev) => prev.map((p) => (patches.has(p.id) ? { ...p, ...patches.get(p.id) } : p)));
+    }
+    if (remove.length) {
+      const ids = remove.map((r) => r.id);
+      const { error } = await supabase.from('packing_items').delete().in('id', ids);
+      if (error) { fail(error); load(tripId); return false; }
+      setPacking((prev) => prev.filter((p) => !ids.includes(p.id)));
+      pushToast(remove.length === 1 ? `Removed "${remove[0].label}".` : `Removed ${remove.length} items.`, {
+        action: {
+          label: 'Undo',
+          run: async () => {
+            const rows = remove.map(({ created_at: _c, ...row }) => row);
+            const { data, error: e2 } = await supabase.from('packing_items').insert(rows).select();
+            if (e2) fail(e2);
+            else if (data) setPacking((prev) => [...prev, ...data]);
+          },
+        },
+      });
+    }
+    return true;
+  }, [supabase, tripId, fail, load, pushToast]);
+
   /* ------------------------------------------------------ trip + people --- */
   /** Trip-level fields, for the command bar and anything else that needs them. */
   const updateTrip = useCallback(async (patch) => {
@@ -848,7 +888,7 @@ export default function TripProvider({ tripId, children }) {
     setTrip,
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
-    addPacking, updatePacking, deletePacking, saveNotes, removeMember,
+    addPacking, updatePacking, deletePacking, applyPacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
     files, filesOn, attachFiles, removeFile, reloadFiles: () => loadFiles(tripId),
@@ -858,7 +898,7 @@ export default function TripProvider({ tripId, children }) {
     intent, request, clearIntent,
     saveActivity, quickAddActivity, moveActivity, duplicateActivity, deleteActivity, setTransitPick, setActivityGroup,
     setActivityCoords, addLocatedActivity, addActivities, addPackingItems, appendAgentMessage, updateTrip,
-    addPacking, updatePacking, deletePacking, saveNotes, removeMember,
+    addPacking, updatePacking, deletePacking, applyPacking, saveNotes, removeMember,
     bookmarks, bookmarkCategories, bookmarksOn,
     saveBookmark, removeBookmark, addBookmarkCategory, updateBookmarkCategory, removeBookmarkCategory,
     files, filesOn, attachFiles, removeFile, loadFiles,

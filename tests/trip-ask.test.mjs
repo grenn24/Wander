@@ -168,7 +168,6 @@ test('the trip context carries the plan, the time there, and no emails', () => {
   const text = tripContext({
     trip,
     activities: acts,
-    packing: [{ label: 'Umbrella', qty: 1, packed: true }, { label: 'Socks', qty: 4, packed: false }],
     members: [{ user_id: 'u1', display_name: 'Di Heng', email: 'someone@example.com' }],
     now: new Date('2026-11-21T13:00:00Z'),
   });
@@ -178,9 +177,9 @@ test('the trip context carries the plan, the time there, and no emails', () => {
   assert.match(text, /Day 1, Sat 12 Dec 2026: nothing planned/);
   assert.match(text, /- \[3f9a2c\] 12:30–13:30, Lunch at Ameyoko Market \(food\) · Taito City, Tokyo · JPY 2,500 · located · notes: Cash only/);
   assert.match(text, /\[77aa00\] 09:00, Tokyo DisneySea \(sightseeing\) · check in time: 09:00$/m);
-  assert.match(text, /Packing list: 2 items, 1 packed\./);
-  assert.match(text, /Socks ×4/);
-  assert.match(text, /Bring the JR passes/);
+  // The route adds the packing list and the notes page, with their tokens and
+  // line numbers (tests/packing-notes-ask.test.mjs).
+  assert.doesNotMatch(text, /Packing list|Bring the/);
   assert.match(text, /Travellers: 1 \(Di Heng\)/);
   assert.doesNotMatch(text, /example\.com/);
   assert.doesNotMatch(text, /3f9a2c11-0000/, 'no full ids');

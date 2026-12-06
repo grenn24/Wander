@@ -9,6 +9,8 @@ import { retryImport } from '@/lib/chunkRetry';
 import AskChanges from '@/components/AskChanges';
 import AskDesk from '@/components/AskDesk';
 import AskFiles from '@/components/AskFiles';
+import AskPacking from '@/components/AskPacking';
+import AskNotes from '@/components/AskNotes';
 import {
   STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
 } from '@/lib/tripAsk';
@@ -217,6 +219,12 @@ function AskAnswer({
       ) : null}
       {message.filesProposal ? (
         <AskFiles message={message} onMark={(id, patch) => onMark(id, patch, 'filesProposal')} />
+      ) : null}
+      {message.packingProposal ? (
+        <AskPacking message={message} onMark={(id, patch) => onMark(id, patch, 'packingProposal')} />
+      ) : null}
+      {message.notesProposal ? (
+        <AskNotes message={message} onMark={(id, patch) => onMark(id, patch, 'notesProposal')} />
       ) : null}
 
       {/* Until the first search starts, or when there is none: what the steps

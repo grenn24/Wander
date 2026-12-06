@@ -144,7 +144,8 @@ const titleOf = (messages) => {
 // thumbnails stay, the photographs and PDFs do not (a database row is no
 // place for megabytes). What the search did is kept, so a chat reopened later
 // still shows it.
-const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.editQuestion || m.proposalError);
+const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.packingProposal || m.notesProposal
+  || m.editQuestion || m.proposalError);
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
@@ -345,6 +346,22 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
           filesProposal: {
             summary: String(ev.summary || ''),
             items: Array.isArray(ev.items) ? ev.items : [],
+            ...(Array.isArray(ev.skipped) ? { skipped: ev.skipped } : {}),
+            state: 'pending',
+          },
+        }));
+      } else if (ev.type === 'packing' || ev.type === 'notes') {
+        // The packing list or the notes page (lib/packingAsk.js, lib/notesAsk.js).
+        proposed = true;
+        const field = ev.type === 'packing' ? 'packingProposal' : 'notesProposal';
+        const list = ev.type === 'packing' ? 'items' : 'edits';
+        patchLast(tripId, (m) => ({
+          ...m,
+          proposing: false,
+          [field]: {
+            summary: String(ev.summary || ''),
+            [list]: Array.isArray(ev[list]) ? ev[list] : [],
+            ...(ev.type === 'notes' ? { base: String(ev.base || '') } : {}),
             ...(Array.isArray(ev.skipped) ? { skipped: ev.skipped } : {}),
             state: 'pending',
           },
