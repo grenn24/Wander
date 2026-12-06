@@ -6,7 +6,10 @@ import {
 } from 'lucide-react';
 import ShotStrip from '@/components/ShotStrip';
 import Lightbox from '@/components/Lightbox';
-import { ACCEPT, attach, canRecord, useRecorder } from '@/components/askAttach';
+import {
+  ACCEPT, attach, canRecord, handedPictures, useRecorder,
+} from '@/components/askAttach';
+import { HANDOFF_EVENT, takeHandoff } from '@/lib/askHandoff';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import GrowArea from '@/components/GrowArea';
@@ -148,6 +151,19 @@ export default function TripAsk({ trip, days, activities }) {
   const sendRef = useRef(send);
   sendRef.current = send;
   const reply = useCallback((said) => sendRef.current(said), []);
+
+  /*
+   * Handed over from the command bar (lib/askHandoff.js): asked at once, in
+   * a new chat. Only at the bare address, so a chat being left for it is not
+   * cleared after the question goes; the bar's event covers the bar opened
+   * on this very page, where the address does not change.
+   */
+  const [handed, setHanded] = useState(0);
+  useEffect(() => {
+    const on = (e) => { if (e.detail === trip.id) setHanded((n) => n + 1); };
+    window.addEventListener(HANDOFF_EVENT, on);
+    return () => window.removeEventListener(HANDOFF_EVENT, on);
+  }, [trip.id]);
 
   async function take(list) {
     if (!list || !list.length) return;
@@ -317,6 +333,24 @@ export default function TripAsk({ trip, days, activities }) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [want, settled]);
+
+  // After the effect above, so the new chat is this one and the question lands in it.
+  useEffect(() => {
+    if (!settled || want) return;
+    const got = takeHandoff(trip.id);
+    if (!got) return;
+    (async () => {
+      const attached = await handedPictures(got.pictures);
+      await follow(clear);
+      setGreeting(pickGreeting());
+      const t = await token();
+      if (!t) { setError('Sign in again to ask about this trip.'); return; }
+      setError('');
+      pinned.current = true;
+      ask(got.text, t, attached);
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled, want, handed]);
 
   // A new chat, saved for the first time, takes its address in place of the
   // bare one, so Back does not lead to it blank.

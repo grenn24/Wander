@@ -63,7 +63,7 @@ test('a rejected, missing or malformed match keeps the words and no pin', () => 
 
 test('the quick-add line can answer with one entry per place', () => {
   const route = read('app/api/parse/route.js');
-  assert.match(route, /required: \['understood', 'question', 'activities'\]/);
+  assert.match(route, /required: \['understood', 'elsewhere', 'question', 'activities'\]/);
   assert.match(route, /activities: \{\s*type: 'array'/);
   assert.match(route, /One place, one entry/);
   // Old tabs read a single entry until they reload.

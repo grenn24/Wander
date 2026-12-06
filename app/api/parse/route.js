@@ -82,8 +82,12 @@ const ACTIVITY = {
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['understood', 'question', 'activities'],
+  required: ['understood', 'elsewhere', 'question', 'activities'],
   properties: {
+    elsewhere: {
+      type: 'boolean',
+      description: 'True when the line is not new stops for this day; activities is then empty.',
+    },
     understood: {
       type: 'boolean',
       description: 'False only when a single short question would genuinely change the result.',
@@ -177,6 +181,14 @@ Everything else:
 - Prices like "about 30 quid" or "2000 yen" become the number alone.
 - Notes hold only what they said that fits no other field. "Add to the Ginza
   shopping portion" is an instruction, not a note.
+
+Not every line is something to add. Set elsewhere to true, with activities
+empty, when the line is not new stops for this day: a change to stops already
+planned (move, retime, rename or remove one, or add a note to one), a reminder
+or a note for the day ("remind me to buy a Suica"), the packing list, the trip
+notes page, money already spent, or a question. The app hands it to the trip's
+command bar, which does those. A line that adds a stop, whatever else it says
+about it, has elsewhere false.
 
 Only set understood to false when one short question would genuinely change
 what gets created — an ambiguous place with two obvious readings, or a time
@@ -285,6 +297,9 @@ export async function POST(req) {
       user: prompt,
       maxTokens: 4000,
     });
+
+    // Not an add: the page hands the line to the command bar (components/QuickAdd.jsx).
+    if (out.elsewhere === true) return Response.json({ understood: true, elsewhere: true, activities: [] });
 
     if (!out.understood && out.question) {
       return Response.json({ understood: false, question: String(out.question).slice(0, 200) });

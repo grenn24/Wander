@@ -23,6 +23,10 @@ import { clockText } from '@/lib/clock';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import DeskChanges from '@/components/DeskChanges';
+import AskPacking from '@/components/AskPacking';
+import AskNotes from '@/components/AskNotes';
+import { handOff } from '@/lib/askHandoff';
+import { askPath } from '@/lib/askRoute';
 import ChangeList from '@/components/ChangeList';
 import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
 import { useShortcut } from '@/lib/modKey';
@@ -108,7 +112,18 @@ export function CommandTrigger() {
 
 export function CommandProvider({ children, floating = true }) {
   const [open, setOpen] = useState(false);
-  const value = useMemo(() => ({ open: () => setOpen(true) }), []);
+  /*
+   * What to open with, from the day line (components/QuickAdd.jsx): its
+   * line, for that day, and whether to run it at once. A click's event, from
+   * a button that calls open directly, is not one.
+   */
+  const [seed, setSeed] = useState(null);
+  const value = useMemo(() => ({
+    open: (s) => {
+      setSeed(s && typeof s.text === 'string' ? { text: s.text, run: !!s.run, at: Date.now() } : null);
+      setOpen(true);
+    },
+  }), []);
   const shortcut = useShortcut('K');
 
   /*
@@ -144,14 +159,14 @@ export function CommandProvider({ children, floating = true }) {
           <kbd>{shortcut}</kbd>
         </button>
       )}
-      {open ? <CommandBar onClose={() => setOpen(false)} /> : null}
+      {open ? <CommandBar key={seed ? seed.at : 'bar'} seed={seed} onClose={() => { setOpen(false); setSeed(null); }} /> : null}
     </Ctx.Provider>
   );
 }
 
 /* ------------------------------------------------------------- the panel --- */
 
-function CommandBar({ onClose }) {
+function CommandBar({ seed, onClose }) {
   const router = useRouter();
   const pathname = usePathname();
   const { supabase, pushToast, fail } = useApp();
@@ -161,12 +176,15 @@ function CommandBar({ onClose }) {
   // Applying an approved plan, with the place check: shared with the Assistant.
   const changes = useApplyChanges();
 
-  const [text, setText] = useState('');
+  const [text, setText] = useState(seed ? seed.text : '');
   const [active, setActive] = useState(0);
   const [asking, setAsking] = useState(false);
   const busy = asking || changes.busy;
   const [plan, setPlan] = useState(null); // { summary, ops }
   const [deskPlan, setDeskPlan] = useState(null); // { summary, notes }: for the planning desk
+  // { kind: 'packing' | 'notes', proposal }: the Assistant's own card for it
+  const [listPlan, setListPlan] = useState(null);
+  const [forAssistant, setForAssistant] = useState(false); // a question, spending, files: its to answer
   const [question, setQuestion] = useState(null); // { ask, header, kind, options }
   const [answers, setAnswers] = useState([]); // every reply so far, in order
   const [picked, setPicked] = useState([]); // multi-select, before Continue
@@ -196,13 +214,22 @@ function CommandBar({ onClose }) {
     return () => clearTimeout(t);
   }, []);
 
+  // Opened from the day line to do what was written there: done at once.
+  const seeded = useRef(!!(seed && seed.run));
+  useEffect(() => {
+    if (!ready || !seeded.current) return;
+    seeded.current = false;
+    run();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
+
   const clearAsk = useCallback(() => {
     setQuestion(null); setPicked([]); setAnswer(''); setTyping(false);
   }, []);
 
   const resetChanges = changes.reset;
   const startOver = useCallback(() => {
-    setText(''); setPlan(null); setDeskPlan(null); resetChanges();
+    setText(''); setPlan(null); setDeskPlan(null); setListPlan(null); setForAssistant(false); resetChanges();
     setAnswers([]); setError(''); setGmail(null); setActive(0);
     clearAsk();
     pending.current = '';
@@ -314,7 +341,7 @@ function CommandBar({ onClose }) {
     if (!instruction && !(first && shots.length)) return;
     const said = first ? [] : [...answers, reply];
     setAnswers(said);
-    setAsking(true); setError(''); setGmail(null); clearAsk();
+    setAsking(true); setError(''); setGmail(null); setForAssistant(false); clearAsk();
 
     /*
      * Pictures become words before anything else happens, so a picture nobody
@@ -443,6 +470,31 @@ function CommandBar({ onClose }) {
         setDeskPlan(body.desk);
         return;
       }
+      /*
+       * Meant for the packing list or the notes page: written as the
+       * Assistant writes them, on the Assistant's own card.
+       */
+      if (body.route === 'packing' || body.route === 'notes') {
+        const proposal = body[body.route] || {};
+        const count = ((body.route === 'packing' ? proposal.items : proposal.edits) || []).length;
+        void appendAgentMessage({
+          role: 'assistant', kind: 'result',
+          content: proposal.summary || `Proposed changes to the ${body.route === 'packing' ? 'packing list' : 'notes'}.`,
+          meta: { [body.route]: count },
+        });
+        if (!count) {
+          setError(proposal.summary || (body.route === 'packing'
+            ? 'Nothing on the packing list needed changing for that.' : 'Nothing in the notes needed changing for that.'));
+          return;
+        }
+        setListPlan({ kind: body.route, proposal });
+        return;
+      }
+      // A question, money spent, files, a mix: offered to the Assistant.
+      if (body.route === 'assistant') {
+        setForAssistant(true);
+        return;
+      }
       if (!body.ops.length) {
         void appendAgentMessage({
           role: 'assistant', kind: 'result',
@@ -490,6 +542,23 @@ function CommandBar({ onClose }) {
     }
   }
 
+  /** Ask it in a new Assistant chat, pictures and all (lib/askHandoff.js). */
+  function toAssistant() {
+    handOff(tripId, { text: text.trim(), pictures: shots, brief: pending.current });
+    onClose();
+    router.push(askPath(tripId));
+  }
+
+  /** A packing or notes card applied or discarded, here as on the Assistant. */
+  function listMarked(_, { state }) {
+    if (state !== 'applied') { setListPlan(null); return; }
+    const page = `/trips/${tripId}/${listPlan.kind}`;
+    // The notes card says so itself, with an Undo.
+    if (listPlan.kind === 'packing') pushToast('Saved to the packing list.');
+    onClose();
+    if (pathname !== page) router.push(page);
+  }
+
   /** Start something that belongs to the page underneath. */
   function start(kind) {
     onClose();
@@ -522,7 +591,7 @@ function CommandBar({ onClose }) {
   // The preview lists intents; this is how many activities they land on.
   const edits = plan ? expandAll(plan.ops, activities).length : 0;
   // Asked to connect Gmail is an answer too: the suggestions would sit above it.
-  const answered = !!question || !!plan || !!deskPlan || !!gmail;
+  const answered = !!question || !!plan || !!deskPlan || !!listPlan || forAssistant || !!gmail;
   const showList = !answered && !busy;
 
   /** A row of the answer, whichever kind it is. */
@@ -587,6 +656,7 @@ function CommandBar({ onClose }) {
             onSubmit={() => run()}
             onChange={(e) => {
               setText(e.target.value); setError(''); setGmail(null); setPlan(null); setDeskPlan(null);
+              setListPlan(null); setForAssistant(false);
               changes.reset();
               // A new sentence is a new conversation; the old answers were
               // about a question nobody is being asked any more.
@@ -765,6 +835,26 @@ function CommandBar({ onClose }) {
                 if (pathname !== itinerary) router.push(itinerary);
               }}
               onDiscard={() => setDeskPlan(null)} />
+          </div>
+        ) : listPlan ? (
+          <div className="cmd-plan ck-pad">
+            {listPlan.kind === 'packing' ? (
+              <AskPacking bare message={{ id: 'cmd', packingProposal: listPlan.proposal }} onMark={listMarked} />
+            ) : (
+              <AskNotes bare message={{ id: 'cmd', notesProposal: listPlan.proposal }} onMark={listMarked} />
+            )}
+          </div>
+        ) : null}
+
+        {forAssistant ? (
+          <div className="cmdq ck-pad">
+            <p className="cmdq-ask"><Sparkles size={14} aria-hidden="true" />That one&rsquo;s for the Assistant.</p>
+            <div className="cmdq-foot">
+              <span className="tiny dim">Opens a new chat.</span>
+              <button className="btn sm primary" type="button" onClick={toAssistant}>
+                <Sparkles size={14} /> Ask the Assistant
+              </button>
+            </div>
           </div>
         ) : null}
       </div>

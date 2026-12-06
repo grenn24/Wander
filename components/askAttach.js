@@ -45,6 +45,16 @@ function thumbOf(url) {
   });
 }
 
+/**
+ * Pictures handed over from the command bar (lib/askHandoff.js), already
+ * shrunk there, as the photos a question carries.
+ */
+export async function handedPictures(pictures = []) {
+  return Promise.all(pictures.slice(0, MAX_PHOTOS).map(async (p) => ({
+    kind: 'image', name: p.name || 'photo', url: p.url, thumb: await thumbOf(p.url), full: p.url,
+  })));
+}
+
 const sizeOf = (a) => (a.url || a.data || a.text || '').length;
 
 /**

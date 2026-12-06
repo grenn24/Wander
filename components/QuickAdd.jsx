@@ -5,6 +5,7 @@ import { parseQuickAdd } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
 import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
+import { useCommand } from '@/components/Command';
 
 /**
  * The line at the foot of each day. You write what you mean — "dinner at that
@@ -18,6 +19,7 @@ import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
 export default function QuickAdd({
   day, label, trip, existing, onCreate, onSuggest, onManual, suggestOpen,
 }) {
+  const { open: openCommand } = useCommand();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState('');
@@ -100,6 +102,14 @@ export default function QuickAdd({
         // Asked for their email: connecting Gmail is the way on, not a guess.
         if (body.connect) { setQuestion(''); setGmail(body); return; }
         setError(body.error || 'Could not read that.');
+        return;
+      }
+
+      // Not something to add (a change, a reminder, a question): the
+      // command bar does those, for this day, as if it had been typed there.
+      if (body.elsewhere) {
+        reset();
+        openCommand({ text: `On ${label}: ${raw}`, run: true });
         return;
       }
 

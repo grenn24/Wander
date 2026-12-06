@@ -24,7 +24,7 @@ const ICONS = {
  * hold only if nobody has changed them since (notesApply); otherwise only
  * text added at the end goes in.
  */
-export default function AskNotes({ message, onMark }) {
+export default function AskNotes({ message, onMark, bare = false }) {
   const { supabase, pushToast } = useApp();
   const { tripId, saveNotes } = useTrip();
   const p = message.notesProposal;
@@ -111,7 +111,8 @@ export default function AskNotes({ message, onMark }) {
   }
 
   return (
-    <div className={`card ${s.changes}`}>
+    // `bare` in the command bar, which is a card already.
+    <div className={bare ? undefined : `card ${s.changes}`}>
       <p className="small muted cmd-summary">
         <NotebookPen size={13} aria-hidden="true" /> Notes{p.summary ? ` · ${clockText(p.summary)}` : ''}
       </p>

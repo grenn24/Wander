@@ -119,13 +119,13 @@ test('a photo is never of another branch: the area named in the description deci
 test('the trip editor hands a desk request back instead of editing every stop', async () => {
   const { cleanEdits, proposeEdits } = await import('../lib/tripEdits.js');
   assert.deepEqual(cleanEdits({ understood: true, desk: true, summary: 'Photo notes for each day', ops: [{ kind: 'edit_many' }] }, []),
-    { understood: true, desk: true, summary: 'Photo notes for each day', ops: [] });
+    { understood: true, route: 'desk', summary: 'Photo notes for each day', ops: [] });
   const out = await proposeEdits({
     instruction: 'add notes throughout the trip with pics', trip: {}, activities: [],
-    ask: async () => ({ understood: true, desk: true, question: null, summary: 'For the desk', ops: [] }),
+    ask: async () => ({ understood: true, route: 'desk', question: null, summary: 'For the desk', ops: [] }),
     match: () => { throw new Error('no flight check for a desk request'); },
   });
-  assert.equal(out.desk, true);
+  assert.equal(out.route, 'desk');
   assert.deepEqual(out.ops, []);
 });
 

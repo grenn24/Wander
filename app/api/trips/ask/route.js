@@ -3,10 +3,13 @@ import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { tripContext, cleanSourceUrl, cleanAttachments, searchStep } from '@/lib/tripAsk';
 import { commandCalendar, calendarConfigured } from '@/lib/googleCal';
 import { editCalendar, ownTurns } from '@/lib/commandCalendar';
-import { proposeEdits, editActivities, editHistory } from '@/lib/tripEdits';
+import {
+  proposeEdits, editActivities, editHistory, ASSISTANT_ROUTES,
+} from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
 import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
 import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
+import { writePacking, writeNotes } from '@/lib/listEdits';
 import {
   mailConnected, searchMail, mailForModel, MailUnavailable, readMail, mailAttachment,
 } from '@/lib/gmail';
@@ -17,8 +20,12 @@ import {
 import {
   READ_TOOL, fileForModel, EMAIL_READ_TOOL, emailReadArgs, emailFileFor, emailFileForModel,
 } from '@/lib/fileRead';
-import { PACKING_TOOL, cleanPackingCall, packingContext } from '@/lib/packingAsk';
-import { NOTES_TOOL, cleanNotesCall, notesContext } from '@/lib/notesAsk';
+import {
+  PACKING_TOOL, PACKING_RULE, cleanPackingCall, packingContext,
+} from '@/lib/packingAsk';
+import {
+  NOTES_TOOL, NOTES_RULE, NOTES_KINDS, cleanNotesCall, notesContext,
+} from '@/lib/notesAsk';
 import {
   SPENDING_TOOL, cleanSpendingCall, currenciesNamed, receiptEmailsNamed, spendingContext,
 } from '@/lib/spendingAsk';
@@ -109,9 +116,9 @@ The planning desk
 
 The packing list and the notes page
 - Both are shared by everyone on the trip, and both are listed below.
-- change_packing adds items to the packing list, each in a group and with a quantity, and edits items (rename, regroup, change the quantity, tick or untick as packed) or removes them by their token. Never add what is already on the list. Asked to build or fill out a list, add what this trip needs for its weather, length and plans, at most 40 items.
-- change_notes changes the notes page by the line numbers shown: add text after a line or at the end, replace or remove lines, or rewrite the page when they ask to reorganise or tidy it. Keep what others wrote unless they ask otherwise. Plain text: "- " lists are fine, Markdown headings and bold are not.
-- "Notes" can mean three things. The notes page is for the whole trip in words: a visa detail, a Wi-Fi password, a shortlist, who pays for what. The planning desk is for a note pinned to a day or with a picture. A stop's own notes (change_trip) are about that one stop. When unsure, a note about the whole trip goes on the notes page and one about a day on the desk.
+- change_packing: ${PACKING_RULE}
+- change_notes: ${NOTES_RULE}
+- ${NOTES_KINDS} A stop's own notes are changed with change_trip.
 - Use them when they ask, and when they say yes to an offer. As with change_trip, the call ends your answer: answer anything else first, write one short sentence saying what you are changing, and make the call last. Nothing is saved until they approve, so never say it is done.
 
 Limits
@@ -212,7 +219,7 @@ const PROPOSERS = ['change_desk', 'change_files', 'change_packing', 'change_note
  * asker's own session.
  */
 async function proposeChange({
-  instruction, trip, activities, history, calendar, user, said, earlier, notes,
+  instruction, trip, activities, history, calendar, user, said, earlier, notes, packing, members,
 }) {
   // Refused for want of the calendar only when they asked for it themselves.
   const cal = await editCalendar(() => calendar, said, earlier);
@@ -229,10 +236,23 @@ async function proposeChange({
       instruction, trip, activities: editActivities(activities), history, calendar: cal,
       // The same editor, the same flight matching, as the command bar.
       home: homeOf(user), userId: user.id, said,
+      // Never back to the Assistant: it chose to change the trip.
+      routes: ASSISTANT_ROUTES,
     });
     if (!out.understood) return { type: 'question', question: out.question };
-    // Asked of the trip, but meant for the planning desk: written there instead.
-    if (out.desk) return await writeDeskNotes({ trip, activities, notes, instruction, history });
+    // Asked of the trip, but meant for another list: written there instead.
+    if (out.route === 'desk') return await writeDeskNotes({ trip, activities, notes, instruction, history });
+    if (out.route === 'packing') {
+      return await writePacking({
+        trip, activities, members, packing, instruction, history,
+      });
+    }
+    if (out.route === 'notes') {
+      return await writeNotes({
+        trip, activities, members, notes: trip.notes || '', instruction, history,
+      });
+    }
+    if (out.route) return { type: 'proposal_error', message: 'That is not a change to the stops. Please ask again.' };
     return { type: 'proposal', summary: out.summary, ops: out.ops };
   } catch (e) {
     console.error('[ai] tripAsk change failed:', (e && e.message) || e);
@@ -826,6 +846,8 @@ ${context}`;
             calendar: calendar || commandCalendar(user.id, trip.data),
             user,
             notes,
+            packing,
+            members: people.data || [],
             // Their words, not the instruction the model wrote from them.
             said: question,
             earlier: ownTurns(history),

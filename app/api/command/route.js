@@ -7,6 +7,7 @@ import { proposeEdits, editHistory } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
 import { deskNotes } from '@/lib/deskAsk';
 import { writeDeskNotes } from '@/lib/deskEdits';
+import { writePacking, writeNotes } from '@/lib/listEdits';
 import { mailFor } from '@/lib/gmail';
 import { MailStop, mailStopped } from '@/lib/mailTool';
 
@@ -73,9 +74,18 @@ async function handleCommand(req, timing) {
       instruction, answers, trip, activities, history, calendar,
       home: homeOf(user), userId: user.id, mail,
     }));
-    if (out.desk) return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {
-      trip, instruction, answers, history,
-    })));
+    if (out.route === 'desk') {
+      return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {
+        trip, instruction, answers, history,
+      })));
+    }
+    if (out.route === 'packing' || out.route === 'notes') {
+      return Response.json(await timing.measure(out.route, () => listFor(req, body.tripId, out.route, {
+        instruction, answers, history,
+      })));
+    }
+    // A question, spending, files, a mix: the Assistant's, which the bar offers to open.
+    if (out.route) return Response.json({ understood: true, route: out.route, summary: out.summary, ops: [] });
     return Response.json(out);
   } catch (e) {
     if (e instanceof MailStop) return mailStopped(e);
@@ -103,4 +113,38 @@ async function deskFor(req, tripId, { trip, instruction, answers, history }) {
     trip, activities: acts.data || [], notes: deskNotes(desk.data), instruction, answers, history,
   });
   return { understood: true, summary: proposal.summary, desk: { summary: proposal.summary, notes: proposal.notes }, ops: [] };
+}
+
+const missing = (e) => e && (e.code === 'PGRST205' || e.code === '42P01');
+
+/*
+ * A request for the packing list or the notes page, which the editor handed
+ * back: written as the Assistant writes it (lib/listEdits.js), from the trip
+ * as the asker's own session reads it.
+ */
+async function listFor(req, tripId, route, { instruction, answers, history }) {
+  const db = asUser(req);
+  const where = route === 'packing' ? 'The packing list' : 'The notes';
+  if (!db || !/^[0-9a-f-]{36}$/i.test(String(tripId || ''))) {
+    return { understood: true, route, summary: `${where} could not be read.`, ops: [] };
+  }
+  const [trip, acts, people, pack] = await Promise.all([
+    db.from('trips').select('*').eq('id', tripId).maybeSingle(),
+    db.from('activities').select('*').eq('trip_id', tripId).order('day').order('sort_order'),
+    db.from('trip_members').select('user_id, display_name').eq('trip_id', tripId),
+    route === 'packing'
+      ? db.from('packing_items').select('id, label, category, qty, packed').eq('trip_id', tripId).order('sort_order').order('created_at')
+      : Promise.resolve({ data: [] }),
+  ]);
+  if (trip.error || acts.error || (pack.error && !missing(pack.error))) throw trip.error || acts.error || pack.error;
+  if (!trip.data) return { understood: true, route, summary: 'That trip is not available.', ops: [] };
+  const shared = {
+    trip: trip.data, activities: acts.data || [], members: people.data || [], instruction, answers, history,
+  };
+  const proposal = route === 'packing'
+    ? await writePacking({ ...shared, packing: pack.data || [] })
+    : await writeNotes({ ...shared, notes: trip.data.notes || '' });
+  return {
+    understood: true, route, summary: proposal.summary, [route]: proposal, ops: [],
+  };
 }

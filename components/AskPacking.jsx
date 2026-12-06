@@ -20,7 +20,7 @@ const ICONS = {
  * chat, so an applied change is never offered again. Nothing is saved until
  * Apply, and then against the list as it is by then (packingSaves).
  */
-export default function AskPacking({ message, onMark }) {
+export default function AskPacking({ message, onMark, bare = false }) {
   const { tripId, packing, applyPacking } = useTrip();
   const p = message.packingProposal;
   const items = Array.isArray(p.items) ? p.items : [];
@@ -76,7 +76,8 @@ export default function AskPacking({ message, onMark }) {
 
   const rows = packingRows(items);
   return (
-    <div className={`card ${s.changes}`}>
+    // `bare` in the command bar, which is a card already.
+    <div className={bare ? undefined : `card ${s.changes}`}>
       <p className="small muted cmd-summary">
         <Backpack size={13} aria-hidden="true" /> Packing list{p.summary ? ` · ${clockText(p.summary)}` : ''}
       </p>
