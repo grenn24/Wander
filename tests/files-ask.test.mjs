@@ -262,10 +262,10 @@ test('the Assistant offers read_file only when the trip has files, and stops aft
   const { readFileSync } = await import('node:fs');
   const route = readFileSync(new URL('../app/api/trips/ask/route.js', import.meta.url), 'utf8');
   assert.match(route, /const canRead = filesOn && files\.length > 0;/);
-  assert.match(route, /\.\.\.\(withRead \? \[READ_TOOL\] : \[\]\)/);
+  assert.match(route, /\.\.\.\(readsLeft && canRead \? \[READ_TOOL\] : \[\]\)/);
   assert.match(route, /const FILE_READS = 4;/);
   // The stored path is what read_file opens; it is never shown to the model (filesByStop).
   assert.match(route, /from\('activity_files'\)\.select\('id, activity_id, name, mime, size, path'\)/);
-  assert.match(route, /call\(input, mail && searches < MAIL_SEARCHES, canRead && reads < FILE_READS\)/);
+  assert.match(route, /call\(input, mail && searches < MAIL_SEARCHES, reads < FILE_READS\)/);
   assert.doesNotMatch(route, /You cannot read what is inside them/);
 });

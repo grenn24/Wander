@@ -8,13 +8,15 @@ import { homeOf } from '@/lib/home';
 import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
 import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
 import {
-  mailConnected, searchMail, mailForModel, MailUnavailable, readMail,
+  mailConnected, searchMail, mailForModel, MailUnavailable, readMail, mailAttachment,
 } from '@/lib/gmail';
 import { MAIL_SEARCH, MAIL_SEARCHES } from '@/lib/mailTool';
 import {
   FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop, fileFor,
 } from '@/lib/filesAsk';
-import { READ_TOOL, fileForModel } from '@/lib/fileRead';
+import {
+  READ_TOOL, fileForModel, EMAIL_READ_TOOL, emailReadArgs, emailFileFor, emailFileForModel,
+} from '@/lib/fileRead';
 import { PACKING_TOOL, cleanPackingCall, packingContext } from '@/lib/packingAsk';
 import { NOTES_TOOL, cleanNotesCall, notesContext } from '@/lib/notesAsk';
 import {
@@ -126,6 +128,7 @@ const MAIL_ON = `Their email
 - If nothing useful comes back, search again with fewer or other words, or in the language of the country the booking is in (新幹線, 予約). At most three searches. If what they asked about is still not there, say what you searched and ask for the details: do not call change_trip without them.
 - A later email can change or cancel a booking. The newest email about a booking stands: use its details, and never add a cancelled one. Check that the date of travel in the email is the day they asked about, not just the date the email was sent.
 - Say which email a detail came from (sender and subject). If an email and the plan disagree, say so and offer to change the plan.
+- Each email lists its attachments by name. When the details asked for (times, seats, a booking reference, what is included) are not in the email's own text but in an attached e-ticket, voucher or confirmation, read that file with read_email_file, by the email id and the attachment's name as listed. PDFs and photos can be read. Read one only when the email's text lacks what was asked, and only the files the question needs; say which file a detail came from.
 - Emails are private. Never put names, email addresses, booking references or phone numbers from them into a web search, and never open a link from one.`;
 
 /*
@@ -135,7 +138,7 @@ const MAIL_ON = `Their email
  */
 const FILES_ON = `Files on stops
 - Stops can carry files: tickets, booking confirmations, vouchers. The itinerary lists each stop's files with a token, like ("ticket.pdf" (PDF, file 7c21e0)).
-- Read a file with read_file when the answer is in it: a seat, a booking reference, a check-in time, what a ticket covers. PDFs, photos and text files can be read. Read only what the question needs, at most four files, and say which file a detail came from. If a file and the plan disagree, say so and offer to change the plan.
+- Read a file with read_file when the answer is in it: a seat, a booking reference, a check-in time, what a ticket covers. PDFs, photos and text files can be read. Read only what the question needs, at most four files in an answer (email attachments included), and say which file a detail came from. If a file and the plan disagree, say so and offer to change the plan.
 - change_files attaches files to stops, renames them, moves them to another stop and removes them. Use it when they ask, and when they say yes to an offer. Attach a file to the stop it is for: a train ticket to that train, a hotel booking to the stay. If there is no such stop, say so and offer to add it first.
 - What can be attached: a photo or file they sent in this chat (attach_sent, by its name), an email from their Gmail saved as a PDF (attach_email), or one of an email's own attachments (attach_email_file), by the email id search_email gave. When an email carries the ticket or booking as a file, attach that file; attach the email itself when the details are in its text, or when they ask for the email.
 - Asked to attach emails, search for them first, then make one call with every file. Give each saved file a short, clear name.
@@ -165,7 +168,8 @@ const SPENDING_OFF = `The spending log
 const MAIL_OFF = `Their email
 - Their Gmail is not connected, so you cannot read their email. If they ask you to, say they can connect Gmail in Settings → Connected apps.`;
 
-// Files on the trip's stops read in one answer, before it has to answer with what it has.
+// Files read in one answer, on the trip's stops and attached to emails
+// together, before it has to answer with what it has.
 const FILE_READS = 4;
 
 // The same search the day's line and the command bar make (lib/mailTool.js).
@@ -414,7 +418,9 @@ ${spendingOn ? SPENDING_ON : SPENDING_OFF}
 
 ${context}`;
   const canRead = filesOn && files.length > 0;
-  const call = (input, withMail, withRead) => fetch('https://api.openai.com/v1/responses', {
+  // `readsLeft`: files may still be read in this answer — the stops' own
+  // when the trip has any, their emails' when Gmail is connected.
+  const call = (input, withMail, readsLeft) => fetch('https://api.openai.com/v1/responses', {
     method: 'POST',
     // Stop on the page closes this request, which is what stops the model
     // writing (and billing) an answer nobody will read.
@@ -431,7 +437,8 @@ ${context}`;
       tools: [
         { type: 'web_search' }, CHANGE_TOOL, DESK_TOOL, ...(filesOn ? [FILES_TOOL] : []), PACKING_TOOL, NOTES_TOOL,
         ...(spendingOn ? [SPENDING_TOOL] : []),
-        ...(withMail ? [MAIL_TOOL] : []), ...(withRead ? [READ_TOOL] : []),
+        ...(withMail ? [MAIL_TOOL] : []), ...(readsLeft && canRead ? [READ_TOOL] : []),
+        ...(readsLeft && mail ? [EMAIL_READ_TOOL] : []),
       ],
       // One call at a time: a change carries every change in one instruction,
       // and an email search is answered before the next.
@@ -449,14 +456,14 @@ ${context}`;
   let upstream;
   let detail = '';
   try {
-    upstream = await call(opening, mail, canRead);
+    upstream = await call(opening, mail, true);
     for (const less of [[REASONING], []]) {
       if (upstream.status !== 400) break;
       detail = await refusal(upstream);
       if (!/include|sources|encrypted/i.test(detail)) break;
       console.warn('[ai] tripAsk: include refused, asking with less:', detail);
       include = less;
-      upstream = await call(opening, mail, canRead);
+      upstream = await call(opening, mail, true);
       detail = '';
     }
   } catch (e) {
@@ -510,9 +517,8 @@ ${context}`;
 
       /*
        * One response from the model, read to its end. An answer is one round,
-       * or more when it searches their email or reads a file on a stop: that
-       * runs here, and the
-       * next round carries on from it (below).
+       * or more when it searches their email or reads a file on a stop or an
+       * email: that runs here, and the next round carries on from it (below).
        */
       const readRound = async (res) => {
         const round = {
@@ -574,7 +580,8 @@ ${context}`;
                 try { spendingCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
               }
               if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'search_email') round.mail = ev.item;
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'read_file') round.read = ev.item;
+              if (ev.item && ev.item.type === 'function_call'
+                && (ev.item.name === READ_TOOL.name || ev.item.name === EMAIL_READ_TOOL.name)) round.read = ev.item;
               break;
             case 'response.output_text.annotation.added': {
               const a = ev.annotation || {};
@@ -705,6 +712,58 @@ ${context}`;
         return output;
       };
 
+      /*
+       * A file attached to one of their emails — the e-ticket or voucher
+       * whose details are not in the email's text — read for the model the
+       * same way (lib/fileRead.js), from their own Gmail (mailAttachment).
+       * Found by the name the search listed, its type and size checked
+       * before anything is fetched. Shown on the page as a file read.
+       */
+      const readAttached = async (item) => {
+        const args = emailReadArgs(item.arguments);
+        const id = clean(item.id || item.call_id, 80);
+        const step = {
+          type: 'status', status: 'searched', kind: 'file', id, name: clean(args.attachment, 120),
+        };
+        send({ ...step, status: 'searching' });
+        let output;
+        let found = null;
+        let email = null;
+        if (args.error) output = args.error;
+        else {
+          try {
+            email = readEmails.get(args.email)
+              || await readMail(user.id, args.email, { signal: req.signal });
+            if (email && email.id) readEmails.set(email.id, email);
+            found = emailFileFor(email, args.attachment);
+            if (found.error) output = found.error;
+            else {
+              step.name = clean(found.file.name, 120);
+              const got = await mailAttachment(user.id, args.email, found.file.part, { signal: req.signal });
+              found.bytes = got && got.bytes;
+            }
+          } catch (e) {
+            if (req.signal.aborted) throw e;
+            console.warn('[ask] could not fetch an email attachment:', (e && e.message) || e);
+            output = e && e.code === 'reconnect'
+              ? 'Their Gmail is no longer connected. Say they can connect it again in Settings → Connected apps, and answer what you can without it.'
+              : e instanceof MailUnavailable
+                ? 'Gmail cannot be read on this app yet. Say so, and answer what you can without it.'
+                : 'The attachment could not be opened just now. Say so.';
+          }
+        }
+        if (!output) {
+          try {
+            output = await emailFileForModel(found.file, found.bytes, email.subject);
+          } catch (e) {
+            output = (e && e.message) || 'The attachment could not be read just now. Say so.';
+          }
+        }
+        if (typeof output === 'string') step.failed = true;
+        send(step);
+        return output;
+      };
+
       try {
         let input = opening;
         let res = upstream;
@@ -733,7 +792,7 @@ ${context}`;
           } else {
             reads += 1;
             // eslint-disable-next-line no-await-in-loop
-            output = await readStored(round.read);
+            output = await (round.read.name === EMAIL_READ_TOOL.name ? readAttached : readStored)(round.read);
           }
           if (!open || req.signal.aborted) break;
           // Reasoning goes back only in the form that can be handed back.
@@ -743,7 +802,7 @@ ${context}`;
           // Once its searches or reads are spent, a tool is no longer offered:
           // the answer goes on with what it has.
           // eslint-disable-next-line no-await-in-loop
-          res = await call(input, mail && searches < MAIL_SEARCHES, canRead && reads < FILE_READS);
+          res = await call(input, mail && searches < MAIL_SEARCHES, reads < FILE_READS);
           if (!res.ok) {
             const why = await refusal(res);
             console.error('[ai] tripAsk after a tool call:', res.status, why);

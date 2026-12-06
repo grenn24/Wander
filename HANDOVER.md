@@ -430,7 +430,19 @@ in a second Responses request that replays the first
 one's output items (reasoning goes back only because the request asks for
 `reasoning.encrypted_content`; `store` stays false). At most three searches,
 then the tool is withheld so it must answer. The page shows each search as a
-`mail` step with the subjects read. Only the asker's own inbox, never a
+`mail` step with the subjects read. Each email lists its attachments by name,
+and when the booking is only in the e-ticket or voucher, `read_email_file({
+email, attachment })` reads one (`lib/fileRead.js`; bytes from `mailAttachment`
+in `lib/gmail.js`). The name is matched as `attach_email_file` matches it
+(`attachmentNamed` in `lib/gmailText.js`); PDFs up to 2.5 MB (`MAX_PDF_BYTES`,
+as for a PDF sent in the chat: every later round carries it again) and photos
+up to 10 MB (shrunk first), checked on the listed size before anything is
+fetched and on the bytes after; other types get a short reason the model passes
+on. It goes to the model as `input_file`/`input_image` like `read_file`, shares
+its four reads per answer, shows as the same file step, and is offered whenever
+Gmail is connected — it needs no `activity_files` table. The prompt says to
+read one only when the email's own text lacks what was asked. The day line and
+command bar still read email text only. Only the asker's own inbox, never a
 co-traveller's; nothing from it is stored except the answer and subjects in
 their private chat. Google side: the Gmail API must be enabled in the OAuth
 client's Cloud project, and `gmail.readonly` is a restricted scope — fine for
