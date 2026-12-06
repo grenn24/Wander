@@ -25,9 +25,14 @@ export default function AiSuggest({
   // asking for ideas should start from it rather than ignore it.
   const [note, setNote] = useState(seed);
   const ran = useRef(false);
+  // Which list is on screen. `taken` is keyed by position, so a new list
+  // starts with nothing added, and an add still in flight from the last list
+  // must not mark whatever now sits in its slot.
+  const round = useRef(0);
 
   async function ask(extra) {
-    setBusy(true); setError(''); setIdeas([]);
+    round.current += 1;
+    setBusy(true); setError(''); setIdeas([]); setTaken({});
     try {
       const res = await fetch('/api/suggest', {
         method: 'POST',
@@ -72,16 +77,19 @@ export default function AiSuggest({
   });
 
   async function take(idea, i) {
+    const r = round.current;
     setTaken((t) => ({ ...t, [i]: 'busy' }));
     await onAdd(await pinned([idea]));
-    setTaken((t) => ({ ...t, [i]: 'done' }));
+    if (r === round.current) setTaken((t) => ({ ...t, [i]: 'done' }));
   }
 
   async function takeAll() {
-    const left = ideas.filter((_, i) => taken[i] !== 'done');
+    const left = ideas.filter((_, i) => !taken[i]);
     if (!left.length) return;
+    const r = round.current;
     setBusy(true);
     await onAdd(await pinned(left));
+    if (r !== round.current) return;
     const all = {};
     ideas.forEach((_, i) => { all[i] = 'done'; });
     setTaken(all);
