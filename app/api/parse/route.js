@@ -9,7 +9,7 @@ import {
   emailsFor, mailContext, mailCost, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
 } from '@/lib/mailTool';
 import {
-  COST_CURRENCY, cleanCostCurrency, foreignCode, pricedEntries,
+  COST_CURRENCY, cleanCostCurrency, foreignCode, pricedEntries, saidCode,
 } from '@/lib/stopPrices';
 
 export const runtime = 'nodejs';
@@ -317,6 +317,7 @@ export async function POST(req) {
 
     const fallback = text.slice(0, 80);
     const said = [text, answer].join('\n');
+    const heard = [said, mailText(emails)].join('\n');
     /*
      * Every price in the trip's currency (lib/stopPrices.js). A cost from an
      * email given with no currency of its own that can only be another's
@@ -326,6 +327,7 @@ export async function POST(req) {
       .filter((a) => a && typeof a === 'object')
       .slice(0, MAX_ENTRIES)
       .map((a) => entry(a, fallback, emails.length ? FROM_MAIL : JOURNEY))
+      .map((a) => ({ ...a, cost_currency: saidCode(a.cost_currency, currency, heard) }))
       .map((a) => (emails.length && !foreignCode(a.cost_currency, currency) ? {
         ...a, cost: mailCost(a.cost, { emails, said, currency }),
       } : a)), currency);

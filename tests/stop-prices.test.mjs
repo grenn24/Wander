@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  cleanCostCurrency, foreignCode, notesWithPrice, priceText, pricedEntries, pricedOps,
+  cleanCostCurrency, foreignCode, notesWithPrice, priceText, pricedEntries, pricedOps, saidCode, saidOps,
 } from '../lib/stopPrices.js';
 import { mailCosts, proposeEdits } from '../lib/tripEdits.js';
 
@@ -28,6 +28,8 @@ test('the price as said, for the notes, and never twice', () => {
   assert.equal(priceText(2000, 'JPY'), '¥2,000');
   assert.equal(priceText(12.5, 'EUR'), '€12.50');
   assert.equal(priceText(1500, 'TWD'), 'NT$1,500');
+  assert.equal(priceText(30, 'USD'), 'US$30');
+  assert.equal(priceText(24, 'AUD'), 'A$24');
   assert.equal(notesWithPrice('', 2000, 'JPY'), 'Price: ¥2,000');
   assert.equal(notesWithPrice('Window seat', 2000, 'JPY'), 'Window seat\nPrice: ¥2,000');
   assert.equal(notesWithPrice('Total: 13,970 Yen', 13970, 'JPY'), 'Total: 13,970 Yen');
@@ -120,6 +122,45 @@ test('a price typed in another currency reaches the plan in the trip\'s', async 
   assert.equal(out.ops[0].cost, 17.4);
   assert.equal(out.ops[0].notes, 'Price: ¥2,000');
   assert.ok(!('cost_currency' in out.ops[0]));
+
+  // "$30" on a trip in Singapore dollars, which the model called US dollars: 30, and no rate asked for.
+  const dollars = await proposeEdits({
+    instruction: 'add dinner at Gyukatsu Motomura Shibuya at 7pm on the 14th, $30',
+    trip: { name: 'Japan', destination: 'Japan', start_date: '2026-12-12', end_date: '2026-12-20', currency: 'SGD' },
+    activities: [], calendar: { booked: [], status: 'ready' }, ask: async (req) => ({
+      ...(await ask(req)),
+      ops: [{ ...(await ask(req)).ops[0], cost: 30, cost_currency: 'USD' }],
+    }),
+    rates: noRates, match: none, matchStays: none, matchJourneys: none,
+  });
+  assert.equal(dollars.ops[0].cost, 30);
+  assert.equal(dollars.ops[0].notes, null);
+});
+
+test('a bare "$" on a trip in dollars is the trip\'s own; another dollar only when named', () => {
+  assert.equal(saidCode('USD', 'SGD', 'dinner at 7, $30'), 'SGD');
+  assert.equal(saidCode('USD', 'SGD', 'taxi to the hotel, 25 dollars'), 'SGD');
+  assert.equal(saidCode('USD', 'SGD', 'dinner at 7, US$30'), 'USD');
+  assert.equal(saidCode('USD', 'SGD', 'dinner, 30 USD'), 'USD');
+  assert.equal(saidCode('USD', 'SGD', 'dinner, USD30'), 'USD');
+  assert.equal(saidCode('USD', 'SGD', 'dinner, 30 US dollars'), 'USD');
+  assert.equal(saidCode('USD', 'SGD', 'a taxi plus dollars for tips'), 'SGD', '"plus dollars" names no US dollar');
+  assert.equal(saidCode('AUD', 'SGD', 'brunch, A$24'), 'AUD');
+  assert.equal(saidCode('CAD', 'SGD', 'arcade, $20'), 'SGD', '"arcade" is not CAD');
+  assert.equal(saidCode('TWD', 'SGD', 'lunch 1500 TWD'), 'TWD');
+  assert.equal(saidCode('SGD', 'USD', 'dinner, $30'), 'USD', 'the other way round too');
+  // Not a dollar either side: as given.
+  assert.equal(saidCode('JPY', 'SGD', 'ramen, 2000 yen'), 'JPY');
+  assert.equal(saidCode('USD', 'JPY', 'dinner, $30'), 'USD', 'a "$" on a trip in yen is a dollar');
+  assert.equal(saidCode(null, 'SGD', '$30'), null);
+
+  const ops = saidOps([
+    { kind: 'add_activity', cost: 30, cost_currency: 'USD' },
+    { kind: 'edit_many', items: [{ activity_id: 'a1', cost: 30, cost_currency: 'USD' }, null] },
+  ], 'SGD', 'add dinner, $30');
+  assert.equal(ops[0].cost_currency, 'SGD');
+  assert.equal(ops[1].items[0].cost_currency, 'SGD');
+  assert.equal(ops[1].items[1], null);
 });
 
 test('the day line and the editor are told to give the currency, and the day line never answers with it', async () => {
@@ -128,6 +169,7 @@ test('the day line and the editor are told to give the currency, and the day lin
   assert.match(route, /'cost', 'cost_currency',/);
   assert.match(route, /"2000 yen" is cost 2000 and JPY/);
   assert.match(route, /delete blank\.cost_currency/);
+  assert.match(route, /cost_currency: saidCode\(a\.cost_currency, currency, heard\)/);
   assert.doesNotMatch(route, /become the number alone/);
   const ask = readFileSync(new URL('../app/api/trips/ask/route.js', import.meta.url), 'utf8');
   assert.match(ask, /Give a price in the currency it was quoted in/);

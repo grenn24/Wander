@@ -423,7 +423,10 @@ as the spending log does) and drops the field before anything is shown or
 saved: `pricedEntries` in `app/api/parse/route.js`, `pricedOps` in
 `proposeEdits`. A new stop keeps the price as said in its notes ("Price:
 ¥2,000") unless they already show it. No rate (TWD, VND): a new stop costs 0
-with the price in its notes, an edit keeps its cost. The Assistant writes
+with the price in its notes, an edit keeps its cost. On a trip in dollars a
+bare "$" or "dollars" is the trip's own (`saidCode`): another dollar counts
+only when it was named (US$, USD, A$ …), as ⌘K read "$30" as US dollars four
+times in six. The Assistant writes
 change_trip prices in their own currency. Email fares go the same way; a cost
 from an email given with no currency is still checked by `mailCost`. Tests:
 `tests/stop-prices.test.mjs`.
