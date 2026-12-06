@@ -5,6 +5,7 @@ import {
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { TRANSPORT_IDS, detailsSchema, cleanDetails, onlyNew } from '@/lib/entryShape';
 import { mailFor } from '@/lib/gmail';
+import { usualEnd } from '@/lib/util';
 import {
   emailsFor, mailContext, mailCost, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
 } from '@/lib/mailTool';
@@ -54,8 +55,14 @@ const ACTIVITY = {
         + '"Ralph Lauren Ginza", "MoMA Design Store". Never two places joined by '
         + '"and". No times.',
     },
-    start_time: { type: ['string', 'null'], description: '24h HH:MM, or null' },
-    end_time: { type: ['string', 'null'], description: '24h HH:MM, or null' },
+    start_time: {
+      type: ['string', 'null'],
+      description: '24h HH:MM. Null only for a journey whose time they did not give, or a stop with nowhere to go',
+    },
+    end_time: {
+      type: ['string', 'null'],
+      description: '24h HH:MM, whenever there is a start. Null for a journey or a stay unless they gave it',
+    },
     category: { type: 'string', enum: AI_CATEGORIES },
     subtype: {
       type: ['string', 'null'],
@@ -164,16 +171,32 @@ Be exact about where:
   blank and keep the phrase in notes rather than inventing somewhere.
 - Use the trip's destination to disambiguate a bare place name.
 
-When:
-- "dinner at 7" is food at 19:00. "morning" is about 09:00, "afternoon" 14:00,
-  "evening" 19:00. Leave the time null when none is implied.
+When — every entry gets a start and an end time:
+- A time they said is the start: "dinner at 7" is food at 19:00. "morning" is
+  about 09:00, "afternoon" 14:00, "evening" 19:00.
+- With no time said, place it yourself. A meal goes at its meal time
+  (breakfast 08:00, lunch 12:30, dinner 19:00). Anything else goes after the
+  day's last timed stop, leaving time to get there, or in a free gap it fits.
+  On an empty day, pick the hour that kind of place is usually visited.
+- Never overlap a stop already timed. A stop listed with no end lasts its
+  usual length.
+- The end is what they said ("until 9", "2h", "for a couple of hours"), or
+  else the start plus a realistic length: a meal 1 to 1.5h, a café 45 min, a
+  shop 30 to 60 min, a temple or shrine 1h, a museum or gallery 2h, a show its
+  usual running time.
+- Several places in one line go back to back, in the order they would be
+  visited, each with a realistic length and time to walk between them.
 - When they add to something already planned — "to my Ginza shopping", "after
   lunch", "before the museum" — find it in the day's list by its name or place
-  and put the new entries inside that stretch, one after another, each with a
-  realistic length and in an order that makes sense on foot.
+  and put the new entries inside that stretch, in an order that makes sense on
+  foot.
 - The day's list is there to place new entries among. Return only what they
   asked to add, never the day's entries again.
-- "2h" or "for a couple of hours" sets an end time relative to the start.
+- Not journeys or stays. A flight, train, bus or ferry's time is never
+  guessed: null unless they or their email gave it, and its end null unless
+  the arrival was given too, because the app finds the real service by its
+  time. A stay is its
+  check-in time, with no end.
 
 Journeys:
 - A flight, train, bus or ferry is category "transport" with its subtype. Its
@@ -220,11 +243,14 @@ function journey(a, keys) {
 
 function entry(a, fallback, keys = JOURNEY) {
   const ref = String(a.booking_ref || '').trim().slice(0, 120);
+  const start = cleanTime(a.start_time);
+  const category = cleanCategory(a.category);
   return {
     title: String(a.title || '').trim().slice(0, 200) || fallback,
-    start_time: cleanTime(a.start_time),
-    end_time: cleanTime(a.end_time),
-    category: cleanCategory(a.category),
+    start_time: start,
+    // A start and no end, when the model forgot: its kind's usual length.
+    end_time: cleanTime(a.end_time) || usualEnd(start, category),
+    category,
     ...journey(a, keys),
     location: String(a.location || '').trim().slice(0, 300),
     cost: Number.isFinite(Number(a.cost)) ? Math.max(0, Number(a.cost)) : 0,

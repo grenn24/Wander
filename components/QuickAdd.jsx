@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Sparkles, Plus, X } from 'lucide-react';
-import { parseQuickAdd } from '@/lib/util';
+import { parseQuickAdd, usualEnd } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
 import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
@@ -95,7 +95,10 @@ export default function QuickAdd({
         // No planner configured: the local parser still understands "9am Ramen".
         if (body.code === 'no_key') {
           const { title, start_time } = parseQuickAdd(raw);
-          await onCreate([{ day, title: title || raw, start_time, category: 'sightseeing', cost: 0 }]);
+          await onCreate([{
+            day, title: title || raw, start_time, end_time: usualEnd(start_time, 'sightseeing'),
+            category: 'sightseeing', cost: 0,
+          }]);
           reset();
           return;
         }
