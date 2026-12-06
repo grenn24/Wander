@@ -7,6 +7,8 @@ import { proposeEdits, editHistory } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
 import { deskNotes } from '@/lib/deskAsk';
 import { writeDeskNotes } from '@/lib/deskEdits';
+import { mailFor } from '@/lib/gmail';
+import { MailStop, mailStopped } from '@/lib/mailTool';
 
 /*
  * The command bar's edits. The editor itself — its schema, its rules and the
@@ -61,17 +63,22 @@ async function handleCommand(req, timing) {
     return Response.json({ error: calendar.error.message, code: calendar.error.code }, { status: calendar.error.http });
   }
 
+  // "Add my flights (they're in my email)": their inbox, when they mention it,
+  // and only before any question: an answer is the details, typed.
+  const mail = answers.length ? null : mailFor(user.id, instruction, { signal: req.signal });
+
   try {
     const history = editHistory(body.history);
     const out = await timing.measure('ai', () => proposeEdits({
       instruction, answers, trip, activities, history, calendar,
-      home: homeOf(user), userId: user.id,
+      home: homeOf(user), userId: user.id, mail,
     }));
     if (out.desk) return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {
       trip, instruction, answers, history,
     })));
     return Response.json(out);
   } catch (e) {
+    if (e instanceof MailStop) return mailStopped(e);
     return aiFailure(e, 'command');
   }
 }

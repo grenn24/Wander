@@ -24,6 +24,7 @@ import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import DeskChanges from '@/components/DeskChanges';
 import ChangeList from '@/components/ChangeList';
+import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
 import { useShortcut } from '@/lib/modKey';
 
 /**
@@ -172,12 +173,21 @@ function CommandBar({ onClose }) {
   const [typing, setTyping] = useState(false); // "something else" is open
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
+  // Asked to check their email, and Gmail is not there to read (GmailNeeded).
+  const [gmail, setGmail] = useState(null);
   const [ready, setReady] = useState(false);
   const inputRef = useRef(null);
   const askRef = useRef(null);
   const pending = useRef('');
 
   useEffect(() => holdCommandPage(document), []);
+
+  // Back from connecting Gmail: what they had asked, to send again.
+  const keptAs = `cmd:${tripId}`;
+  useEffect(() => {
+    const line = takeKept(keptAs);
+    if (line) setText(line);
+  }, [keptAs]);
 
   // Portals need a DOM to aim at, so nothing escapes during SSR.
   useEffect(() => {
@@ -193,7 +203,7 @@ function CommandBar({ onClose }) {
   const resetChanges = changes.reset;
   const startOver = useCallback(() => {
     setText(''); setPlan(null); setDeskPlan(null); resetChanges();
-    setAnswers([]); setError(''); setActive(0);
+    setAnswers([]); setError(''); setGmail(null); setActive(0);
     clearAsk();
     pending.current = '';
     focusCommandField(inputRef.current);
@@ -304,7 +314,7 @@ function CommandBar({ onClose }) {
     if (!instruction && !(first && shots.length)) return;
     const said = first ? [] : [...answers, reply];
     setAnswers(said);
-    setAsking(true); setError(''); clearAsk();
+    setAsking(true); setError(''); setGmail(null); clearAsk();
 
     /*
      * Pictures become words before anything else happens, so a picture nobody
@@ -404,6 +414,8 @@ function CommandBar({ onClose }) {
         }),
       });
       const body = await res.json();
+      // Asked for their email: connecting Gmail is the way on, not a guess.
+      if (!res.ok && body.connect) { setGmail(body); return; }
       if (!res.ok) { setError(body.error || 'Could not work that out.'); return; }
       if (!body.understood && body.question) {
         pending.current = instruction;
@@ -509,7 +521,8 @@ function CommandBar({ onClose }) {
 
   // The preview lists intents; this is how many activities they land on.
   const edits = plan ? expandAll(plan.ops, activities).length : 0;
-  const answered = !!question || !!plan || !!deskPlan;
+  // Asked to connect Gmail is an answer too: the suggestions would sit above it.
+  const answered = !!question || !!plan || !!deskPlan || !!gmail;
   const showList = !answered && !busy;
 
   /** A row of the answer, whichever kind it is. */
@@ -573,7 +586,7 @@ function CommandBar({ onClose }) {
             aria-label="Search this trip, or say what to change"
             onSubmit={() => run()}
             onChange={(e) => {
-              setText(e.target.value); setError(''); setPlan(null); setDeskPlan(null);
+              setText(e.target.value); setError(''); setGmail(null); setPlan(null); setDeskPlan(null);
               changes.reset();
               // A new sentence is a new conversation; the old answers were
               // about a question nobody is being asked any more.
@@ -650,6 +663,10 @@ function CommandBar({ onClose }) {
           * into one tap and removes the second round that a vaguely worded
           * reply used to cost.
           */}
+        {gmail ? (
+          <GmailNeeded notice={gmail} box="cmdq" keep={{ key: keptAs, text: text.trim() }} />
+        ) : null}
+
         {question ? (
           <div className="cmdq ck-pad">
             {question.header ? <span className="cmdq-head">{clockText(question.header)}</span> : null}

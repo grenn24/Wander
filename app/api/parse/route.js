@@ -4,8 +4,15 @@ import {
 } from '@/lib/ai';
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { TRANSPORT_IDS, detailsSchema, cleanDetails, onlyNew } from '@/lib/entryShape';
+import { mailFor } from '@/lib/gmail';
+import {
+  emailsFor, mailContext, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
+} from '@/lib/mailTool';
 
 export const runtime = 'nodejs';
+// A line that asks for their email searches it first: a few seconds more,
+// and up to three searches when the first finds nothing.
+export const maxDuration = 60;
 
 /** Most a single line can sensibly name. */
 const MAX_ENTRIES = 8;
@@ -18,6 +25,17 @@ const MAX_ENTRIES = 8;
  * types, and seats and gates are not typed into one line.
  */
 const JOURNEY = ['carrier', 'code', 'from', 'to'];
+/*
+ * A booking email has the rest: the seat, the car, the terminal. Asked for
+ * only when their email may be read, so a typed line costs no more than it did.
+ */
+const FROM_MAIL = [...JOURNEY, 'from_terminal', 'to_terminal', 'gate', 'platform', 'car', 'seat', 'bay', 'pier'];
+const JOURNEY_SAYS = {
+  carrier: 'The airline, railway or operator',
+  code: 'The flight or service number, e.g. SQ638',
+  from: "Where it leaves from; for a flight, the airport's IATA code",
+  to: "Where it arrives; for a flight, the airport's IATA code",
+};
 
 const ACTIVITY = {
   type: 'object',
@@ -43,12 +61,7 @@ const ACTIVITY = {
     details: detailsSchema({
       keys: JOURNEY,
       description: 'Transport only; all null otherwise.',
-      describe: {
-        carrier: 'The airline, railway or operator',
-        code: 'The flight or service number, e.g. SQ638',
-        from: "Where it leaves from; for a flight, the airport's IATA code",
-        to: "Where it arrives; for a flight, the airport's IATA code",
-      },
+      describe: JOURNEY_SAYS,
     }),
     location: {
       type: 'string',
@@ -84,6 +97,33 @@ const SCHEMA = {
       description: 'One entry per place, in the order they would be visited. '
         + 'Empty when understood is false.',
       items: ACTIVITY,
+    },
+  },
+};
+
+/** The schema when their email may be read: a journey's every field, and its booking reference. */
+const FROM_MAIL_SCHEMA = {
+  ...SCHEMA,
+  properties: {
+    ...SCHEMA.properties,
+    activities: {
+      ...SCHEMA.properties.activities,
+      items: {
+        ...ACTIVITY,
+        required: [...ACTIVITY.required, 'booking_ref'],
+        properties: {
+          ...ACTIVITY.properties,
+          details: detailsSchema({
+            keys: FROM_MAIL,
+            description: 'Transport only; all null otherwise. Fields its kind does not have are null.',
+            describe: JOURNEY_SAYS,
+          }),
+          booking_ref: {
+            type: ['string', 'null'],
+            description: 'The booking reference or confirmation number in their email, or null',
+          },
+        },
+      },
     },
   },
 };
@@ -152,29 +192,32 @@ function clock(value) {
  * A journey's own fields, only for transport and only the ones its kind has,
  * by the rules every writer shares (lib/entryShape.js).
  */
-function journey(a) {
+function journey(a, keys) {
   const category = cleanCategory(a.category);
   const subtype = category === 'transport' && TRANSPORT_IDS.includes(a.subtype) ? a.subtype : null;
-  return { subtype, details: cleanDetails(category, subtype, a.details, { only: JOURNEY }) };
+  return { subtype, details: cleanDetails(category, subtype, a.details, { only: keys }) };
 }
 
-function entry(a, fallback) {
+function entry(a, fallback, keys = JOURNEY) {
+  const ref = String(a.booking_ref || '').trim().slice(0, 120);
   return {
     title: String(a.title || '').trim().slice(0, 200) || fallback,
     start_time: cleanTime(a.start_time),
     end_time: cleanTime(a.end_time),
     category: cleanCategory(a.category),
-    ...journey(a),
+    ...journey(a, keys),
     location: String(a.location || '').trim().slice(0, 300),
     cost: Number.isFinite(Number(a.cost)) ? Math.max(0, Number(a.cost)) : 0,
     notes: String(a.notes || '').trim().slice(0, 1000),
+    ...(ref ? { booking_ref: ref } : {}),
   };
 }
 
 export async function POST(req) {
   if (!aiConfigured()) return notConfigured();
   // Every answer is a paid model call: only for someone signed in.
-  if (!(await userFromRequest(req))) return notSignedIn();
+  const user = await userFromRequest(req);
+  if (!user) return notSignedIn();
 
   let body;
   try {
@@ -205,22 +248,39 @@ export async function POST(req) {
     })
     .join('\n');
 
-  const prompt = [
-    `Trip destination: ${destination || 'unspecified'}`,
-    `Currency: ${currency}`,
-    `Adding to: ${dayLabel}`,
-    'Already that day:',
-    existing || '(nothing yet)',
-    '',
-    `They wrote: "${text}"`,
-    answer ? `They then clarified: "${answer}"` : '',
-  ].join('\n');
+  /*
+   * "Add the train to Atami (check my emails)": the emails it is about, found
+   * first, when they mention their inbox. Not once they have answered a
+   * question: the answer is the details, typed.
+   */
+  const mail = answer ? null : mailFor(user.id, text, { signal: req.signal });
 
   try {
+    const emails = mail ? await emailsFor(mail, text, {
+      about: `Trip destination: ${destination || 'unspecified'}\nAdding to: ${dayLabel}`,
+    }) : [];
+    if (mail && mail.searched() && !emails.length) {
+      return Response.json({ understood: false, question: NOTHING_IN_MAIL });
+    }
+
+    const prompt = [
+      `Trip destination: ${destination || 'unspecified'}`,
+      `Currency: ${currency}`,
+      `Adding to: ${dayLabel}`,
+      'Already that day:',
+      existing || '(nothing yet)',
+      '',
+      `They wrote: "${text}"`,
+      answer ? `They then clarified: "${answer}"` : '',
+      emails.length ? `\n${mailContext(emails)}` : '',
+    ].join('\n');
+
     const out = await askJson({
       schemaName: 'parsed_activities',
-      schema: SCHEMA,
-      system: SYSTEM,
+      schema: emails.length ? FROM_MAIL_SCHEMA : SCHEMA,
+      system: emails.length
+        ? `${SYSTEM}\n\n${mailRules('set understood to false and ask which is right in the question')}`
+        : SYSTEM,
       task: 'parse',
       user: prompt,
       maxTokens: 4000,
@@ -235,7 +295,7 @@ export async function POST(req) {
     const activities = onlyNew((Array.isArray(out.activities) ? out.activities : [])
       .filter((a) => a && typeof a === 'object')
       .slice(0, MAX_ENTRIES)
-      .map((a) => entry(a, fallback)), already);
+      .map((a) => entry(a, fallback, emails.length ? FROM_MAIL : JOURNEY)), already);
     if (!activities.length) activities.push(entry({}, fallback));
 
     return Response.json({
@@ -243,8 +303,11 @@ export async function POST(req) {
       activities,
       // A tab still running the last build reads one entry from here.
       activity: activities[0],
+      // Numbers an email showed: the page treats them as typed (checkNewEntries).
+      ...(emails.length ? { confirmed: numbersIn(activities, mailText(emails)) } : {}),
     });
   } catch (e) {
+    if (e instanceof MailStop) return mailStopped(e);
     return aiFailure(e, 'parse');
   }
 }

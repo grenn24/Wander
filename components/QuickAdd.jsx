@@ -4,6 +4,7 @@ import { Loader2, Sparkles, Plus, X } from 'lucide-react';
 import { parseQuickAdd } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
+import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
 
 /**
  * The line at the foot of each day. You write what you mean — "dinner at that
@@ -22,7 +23,15 @@ export default function QuickAdd({
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
+  // Asked to check their email, and Gmail is not there to read (GmailNeeded).
+  const [gmail, setGmail] = useState(null);
   const inputRef = useRef(null);
+  // Back from connecting Gmail: the line they had written, to send again.
+  const keptAs = `qa:${trip.id}:${day}`;
+  useEffect(() => {
+    const line = takeKept(keptAs);
+    if (line) setText(line);
+  }, [keptAs]);
   /*
    * The sentence in this box is the brief for the suggestions panel, so
    * closing the panel ends it. Leaving it behind meant the next thing typed
@@ -48,7 +57,7 @@ export default function QuickAdd({
   }, [busy]);
 
   function reset() {
-    setText(''); setQuestion(''); setAnswer(''); setError('');
+    setText(''); setQuestion(''); setAnswer(''); setError(''); setGmail(null);
     pending.current = '';
     // The box itself says whether it is usable yet: `busy` here is the value
     // from when submit began, not now.
@@ -62,7 +71,7 @@ export default function QuickAdd({
     const raw = clarification ? pending.current : text.trim();
     if (!raw) return;
 
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setGmail(null);
     try {
       const res = await fetch('/api/parse', {
         method: 'POST',
@@ -88,6 +97,8 @@ export default function QuickAdd({
           reset();
           return;
         }
+        // Asked for their email: connecting Gmail is the way on, not a guess.
+        if (body.connect) { setQuestion(''); setGmail(body); return; }
         setError(body.error || 'Could not read that.');
         return;
       }
@@ -105,8 +116,10 @@ export default function QuickAdd({
         .map((a) => ({ ...a, day }));
       if (!drafts.length) { setError('Could not read that.'); return; }
       // Its flight made real and its place pinned, as every new entry is.
+      // A service number read from their email is held to as if they had typed it.
+      const said = [raw, ...(Array.isArray(body.confirmed) ? body.confirmed : [])].join(' ');
       await onCreate(await checkNewEntries(drafts, {
-        bias: trip.destination || '', said: raw, currency: trip.currency || '', zone: trip.timezone || '',
+        bias: trip.destination || '', said, currency: trip.currency || '', zone: trip.timezone || '',
       }));
       reset();
     } catch (err) {
@@ -127,7 +140,7 @@ export default function QuickAdd({
             disabled={busy}
             aria-label={`Add something to ${label}`}
             placeholder="Describe what to add or get ideas for…"
-            onChange={(e) => { setText(e.target.value); setError(''); }}
+            onChange={(e) => { setText(e.target.value); setError(''); setGmail(null); }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') { setText(''); e.currentTarget.blur(); }
             }}
@@ -173,6 +186,11 @@ export default function QuickAdd({
               onClick={reset}><X size={14} /></button>
           </div>
         </form>
+      ) : null}
+
+      {gmail ? (
+        <GmailNeeded notice={gmail} keep={{ key: keptAs, text: text.trim() }}
+          onClose={() => setGmail(null)} />
       ) : null}
 
       {error ? <div className="err qa-err">{error}</div> : null}

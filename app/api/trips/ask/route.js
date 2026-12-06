@@ -10,6 +10,7 @@ import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
 import {
   mailConnected, searchMail, mailForModel, MailUnavailable, readMail,
 } from '@/lib/gmail';
+import { MAIL_SEARCH, MAIL_SEARCHES } from '@/lib/mailTool';
 import {
   FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop, fileFor,
 } from '@/lib/filesAsk';
@@ -140,28 +141,11 @@ const FILES_OFF = `Files on stops
 const MAIL_OFF = `Their email
 - Their Gmail is not connected, so you cannot read their email. If they ask you to, say they can connect Gmail in Settings → Connected apps.`;
 
-// Searches of their inbox in one answer, before it has to answer with what it has.
-const MAIL_SEARCHES = 3;
-// Files on the trip's stops read in one answer, the same way.
+// Files on the trip's stops read in one answer, before it has to answer with what it has.
 const FILE_READS = 4;
 
-const MAIL_TOOL = {
-  type: 'function',
-  name: 'search_email',
-  description: 'Search the traveller\'s own Gmail, read only, and read the matching emails: newest first, at most five, with sender, date, subject, attachment names and text. Gmail search syntax: words, "exact phrases", from:, subject:, after:YYYY/MM/DD, before:YYYY/MM/DD, has:attachment, OR.',
-  strict: true,
-  parameters: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['query'],
-    properties: {
-      query: {
-        type: 'string',
-        description: 'A Gmail search, e.g. "hotel confirmation Kyoto after:2026/08/01" or "from:booking.com OR from:agoda.com Osaka".',
-      },
-    },
-  },
-};
+// The same search the day's line and the command bar make (lib/mailTool.js).
+const MAIL_TOOL = { type: 'function', ...MAIL_SEARCH, strict: true };
 
 const clean = (s, n) => String(s || '').slice(0, n);
 
