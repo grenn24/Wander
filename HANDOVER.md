@@ -403,6 +403,19 @@ An editor question's options are tapped as the next message. Change the edit
 rules in `lib/tripEdits.js` and both surfaces get them; the tests that pin
 those rules read that file.
 
+**The editor routes, so the command bar and the day line act like the
+Assistant.** `proposeEdits` returns a `route` (stops, desk, packing, notes,
+assistant). Desk requests go to `writeDeskNotes`, packing and notes to
+`lib/listEdits.js`, written under the Assistant's own rule text
+(`PACKING_RULE`, `NOTES_RULE`, `NOTES_KINDS`) and shown in ⌘K on the
+Assistant's AskPacking / AskNotes cards. "assistant" (questions, spending,
+files, mixed requests, or any non-stops request that read email) shows "Ask the
+Assistant", which opens a new chat with the words and pictures
+(`lib/askHandoff.js`). The Assistant's own change_trip passes
+`ASSISTANT_ROUTES`, which has no "assistant". The day line's parser sets
+`elsewhere` for a line that is not an add, and QuickAdd opens ⌘K with "On
+<day>: <line>" and runs it. Tests: `tests/consistent-routes.test.mjs`.
+
 **The Assistant reads the asker's Gmail, when they have connected it.**
 Settings → Connected apps has a Gmail row (`components/GmailLink.jsx`) beside
 Google Calendar. Both are scopes on ONE Google grant: one `google_tokens` row,

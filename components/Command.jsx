@@ -398,7 +398,7 @@ function CommandBar({ seed, onClose }) {
         signal: stop.signal,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          // Read by the server only for the planning desk, with your own session.
+          // Read by the server for the desk, packing and notes, with your own session.
           tripId,
           instruction,
           answers: said,
