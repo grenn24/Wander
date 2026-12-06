@@ -293,3 +293,67 @@ test('without their email the editor is asked as it always was', async () => {
   assert.deepEqual(asked.map((r) => r.task), ['command']);
   assert.doesNotMatch(asked[0].system, /Their email/);
 });
+
+/* ------------------------------------------------- a price in an email --- */
+
+test('a cost read from an email stands only in the trip\'s currency', async () => {
+  const { mailCost } = await import('../lib/mailTool.js');
+  const yen = { subject: 'Reservation Confirmation', text: 'Car.5 Seat.3-A\nTotal: 13,970 Yen' };
+  const look = (currency, emails = [yen], said = 'add the train (check my email)') => ({ emails, said, currency });
+  // ¥13,970 on a trip in Singapore dollars was once a cost of 13.97.
+  assert.equal(mailCost(13.97, look('SGD')), 0);
+  assert.equal(mailCost(13970, look('SGD')), 0);
+  // In the trip's own currency, the model's.
+  assert.equal(mailCost(13970, look('JPY')), 13970);
+  assert.equal(mailCost(13970, look('JPY', [{ subject: '', text: 'Total ¥13,970' }])), 13970);
+  // A number they typed themselves is theirs, as it always was.
+  assert.equal(mailCost(13970, look('SGD', [yen], 'add the train, 13,970 (check my email)')), 13970);
+  // No currency in the email to go by, or the trip's beside another: left alone.
+  assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'Total: 48.00' }])), 48);
+  assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'Total ¥5,200 (about S$48)' }])), 48);
+  // Any dollar sign is a dollar: never taken for another currency.
+  assert.equal(mailCost(48, look('SGD', [{ subject: '', text: 'Total $48' }])), 48);
+  // Words as words: "Europe" is not a euro, "won" is not a currency.
+  assert.equal(mailCost(300, look('EUR', [{ subject: 'Europe pass', text: 'Fare 3,000 yen' }])), 0);
+  assert.equal(mailCost(300, look('JPY', [{ subject: 'You won!', text: 'Fare 3,000 yen' }])), 300);
+  // Nothing to check.
+  assert.equal(mailCost(0, look('SGD')), 0);
+  assert.equal(mailCost(null, look('SGD')), null);
+});
+
+test('the editor\'s costs from an email: 0 on a new stop, left as they were on an edit', async () => {
+  const { mailCosts } = await import('../lib/tripEdits.js');
+  const look = { emails: [OUT], said: 'add the train (check my email)', currency: 'SGD' };
+  const out = mailCosts([
+    { kind: 'add_activity', title: 'Nozomi 21', cost: 13.97 },
+    { kind: 'update_activity', activity_id: 'a1', cost: 13970 },
+    { kind: 'edit_many', items: [{ activity_id: 'a1', cost: 13970 }, { activity_id: 'a2', cost: null }] },
+    { kind: 'add_activity', title: 'Lunch', cost: null },
+  ], look);
+  assert.deepEqual(out.map((op) => op.cost), [0, null, undefined, null]);
+  assert.deepEqual(out[2].items.map((it) => it.cost), [null, null]);
+});
+
+test('a fare the editor took from an email in another currency is not a cost', async () => {
+  const ask = async (req) => {
+    if (req.task === 'mailFind') {
+      await req.tools.run('search_email', '{"query":"Kyoto"}');
+      return { emails: ['m1'] };
+    }
+    return {
+      understood: true, route: 'stops', question: null, summary: 'Add the train.',
+      ops: [{
+        kind: 'add_activity', describe: 'Add Nozomi 21', activity_id: null, day: '2026-12-14', title: 'Nozomi 21 to Kyoto',
+        start_time: '08:30', end_time: '10:45', category: 'transport', subtype: null, details: null, location: 'Tokyo Station',
+        named_place: true, cost: 13.97, notes: 'Total: 13,970 Yen', trip_name: null, destination: null, start_date: null,
+        end_date: null, currency: null, timezone: null, budget: null, minutes: null, to_day: null, items: null, inside: null, booking_ref: null,
+      }],
+    };
+  };
+  const out = await proposeEdits({
+    instruction: 'add the train to kyoto (check my email)', trip: TRIP, activities: [], calendar: CAL, mail: inbox(), ask,
+    match: none, matchStays: none, matchJourneys: none,
+  });
+  assert.equal(out.ops.length, 1);
+  assert.equal(out.ops[0].cost, 0);
+});

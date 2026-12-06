@@ -6,7 +6,7 @@ import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { TRANSPORT_IDS, detailsSchema, cleanDetails, onlyNew } from '@/lib/entryShape';
 import { mailFor } from '@/lib/gmail';
 import {
-  emailsFor, mailContext, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
+  emailsFor, mailContext, mailCost, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
 } from '@/lib/mailTool';
 
 export const runtime = 'nodejs';
@@ -310,7 +310,11 @@ export async function POST(req) {
     const activities = onlyNew((Array.isArray(out.activities) ? out.activities : [])
       .filter((a) => a && typeof a === 'object')
       .slice(0, MAX_ENTRIES)
-      .map((a) => entry(a, fallback, emails.length ? FROM_MAIL : JOURNEY)), already);
+      .map((a) => entry(a, fallback, emails.length ? FROM_MAIL : JOURNEY))
+      // A fare the email gives in another currency is not a cost (lib/mailTool.js).
+      .map((a) => (emails.length ? {
+        ...a, cost: mailCost(a.cost, { emails, said: [text, answer].join('\n'), currency }),
+      } : a)), already);
     if (!activities.length) activities.push(entry({}, fallback));
 
     return Response.json({
