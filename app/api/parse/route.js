@@ -8,6 +8,9 @@ import { mailFor } from '@/lib/gmail';
 import {
   emailsFor, mailContext, mailCost, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
 } from '@/lib/mailTool';
+import {
+  COST_CURRENCY, cleanCostCurrency, foreignCode, pricedEntries,
+} from '@/lib/stopPrices';
 
 export const runtime = 'nodejs';
 // A line that asks for their email searches it first: a few seconds more,
@@ -41,7 +44,8 @@ const ACTIVITY = {
   type: 'object',
   additionalProperties: false,
   required: [
-    'title', 'start_time', 'end_time', 'category', 'subtype', 'details', 'location', 'cost', 'notes',
+    'title', 'start_time', 'end_time', 'category', 'subtype', 'details', 'location', 'cost', 'cost_currency',
+    'notes',
   ],
   properties: {
     title: {
@@ -70,7 +74,8 @@ const ACTIVITY = {
         + '"MoMA Design Store, Ginza Loft, Ginza, Tokyo". Never only a district or a '
         + 'city for a specific venue. Blank rather than invented.',
     },
-    cost: { type: 'number', description: 'Per person in the trip currency, 0 if unknown' },
+    cost: { type: 'number', description: 'Per person, as it was given (in cost_currency), 0 if unknown' },
+    cost_currency: COST_CURRENCY,
     notes: {
       type: 'string',
       description: 'Only what they said that fits no other field. Never the request '
@@ -178,7 +183,10 @@ Journeys:
   "location" is the airport it leaves from. The app looks up the real flight.
 
 Everything else:
-- Prices like "about 30 quid" or "2000 yen" become the number alone.
+- A price is the number they gave, never converted yourself, with its
+  currency in cost_currency: "2000 yen" is cost 2000 and JPY, "about 30
+  quid" 30 and GBP. cost_currency is null when they name the trip's
+  currency or none. The app converts it.
 - Notes hold only what they said that fits no other field. "Add to the Ginza
   shopping portion" is an instruction, not a note.
 
@@ -220,6 +228,8 @@ function entry(a, fallback, keys = JOURNEY) {
     ...journey(a, keys),
     location: String(a.location || '').trim().slice(0, 300),
     cost: Number.isFinite(Number(a.cost)) ? Math.max(0, Number(a.cost)) : 0,
+    // Converted, then dropped, before the answer goes back (pricedEntries).
+    cost_currency: cleanCostCurrency(a.cost_currency),
     notes: String(a.notes || '').trim().slice(0, 1000),
     ...(ref ? { booking_ref: ref } : {}),
   };
@@ -306,16 +316,26 @@ export async function POST(req) {
     }
 
     const fallback = text.slice(0, 80);
-    // The rule above is not enough on its own: a copy of the day is dropped here.
-    const activities = onlyNew((Array.isArray(out.activities) ? out.activities : [])
+    const said = [text, answer].join('\n');
+    /*
+     * Every price in the trip's currency (lib/stopPrices.js). A cost from an
+     * email given with no currency of its own that can only be another's
+     * price is not one (lib/mailTool.js).
+     */
+    const priced = await pricedEntries((Array.isArray(out.activities) ? out.activities : [])
       .filter((a) => a && typeof a === 'object')
       .slice(0, MAX_ENTRIES)
       .map((a) => entry(a, fallback, emails.length ? FROM_MAIL : JOURNEY))
-      // A fare the email gives in another currency is not a cost (lib/mailTool.js).
-      .map((a) => (emails.length ? {
-        ...a, cost: mailCost(a.cost, { emails, said: [text, answer].join('\n'), currency }),
-      } : a)), already);
-    if (!activities.length) activities.push(entry({}, fallback));
+      .map((a) => (emails.length && !foreignCode(a.cost_currency, currency) ? {
+        ...a, cost: mailCost(a.cost, { emails, said, currency }),
+      } : a)), currency);
+    // The rule above is not enough on its own: a copy of the day is dropped here.
+    const activities = onlyNew(priced, already);
+    if (!activities.length) {
+      const blank = entry({}, fallback);
+      delete blank.cost_currency;
+      activities.push(blank);
+    }
 
     return Response.json({
       understood: true,

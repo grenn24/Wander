@@ -338,8 +338,8 @@ test('the editor\'s costs from an email: 0 on a new stop, left as they were on a
   assert.deepEqual(out[2].items.map((it) => it.cost), [null, null]);
 });
 
-test('a fare the editor took from an email in another currency is not a cost', async () => {
-  const ask = async (req) => {
+function fareAsk(cost, costCurrency) {
+  return async (req) => {
     if (req.task === 'mailFind') {
       await req.tools.run('search_email', '{"query":"Kyoto"}');
       return { emails: ['m1'] };
@@ -349,15 +349,31 @@ test('a fare the editor took from an email in another currency is not a cost', a
       ops: [{
         kind: 'add_activity', describe: 'Add Nozomi 21', activity_id: null, day: '2026-12-14', title: 'Nozomi 21 to Kyoto',
         start_time: '08:30', end_time: '10:45', category: 'transport', subtype: null, details: null, location: 'Tokyo Station',
-        named_place: true, cost: 13.97, notes: 'Total: 13,970 Yen', trip_name: null, destination: null, start_date: null,
-        end_date: null, currency: null, timezone: null, budget: null, minutes: null, to_day: null, items: null, inside: null, booking_ref: null,
+        named_place: true, cost, cost_currency: costCurrency, notes: 'Total: 13,970 Yen', trip_name: null, destination: null,
+        start_date: null, end_date: null, currency: null, timezone: null, budget: null, minutes: null, to_day: null, items: null,
+        inside: null, booking_ref: null,
       }],
     };
   };
+}
+
+test('a fare the editor took from an email in another currency, given as the trip\'s, is not a cost', async () => {
   const out = await proposeEdits({
-    instruction: 'add the train to kyoto (check my email)', trip: TRIP, activities: [], calendar: CAL, mail: inbox(), ask,
-    match: none, matchStays: none, matchJourneys: none,
+    instruction: 'add the train to kyoto (check my email)', trip: TRIP, activities: [], calendar: CAL, mail: inbox(),
+    ask: fareAsk(13.97, null), match: none, matchStays: none, matchJourneys: none,
+    rates: async () => { throw new Error('nothing to convert'); },
   });
   assert.equal(out.ops.length, 1);
   assert.equal(out.ops[0].cost, 0);
+});
+
+test('a fare the editor took from an email with its currency is converted (lib/stopPrices.js)', async () => {
+  const out = await proposeEdits({
+    instruction: 'add the train to kyoto (check my email)', trip: TRIP, activities: [], calendar: CAL, mail: inbox(),
+    ask: fareAsk(13970, 'JPY'), match: none, matchStays: none, matchJourneys: none,
+    rates: async (codes, to) => new Map(codes.map((c) => [c, c === 'JPY' && to === 'SGD' ? { rate: 0.0087 } : null])),
+  });
+  assert.equal(out.ops[0].cost, 121.54);
+  assert.equal(out.ops[0].notes, 'Total: 13,970 Yen', 'the email\'s own words already give the price');
+  assert.ok(!('cost_currency' in out.ops[0]));
 });

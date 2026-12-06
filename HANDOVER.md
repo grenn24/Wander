@@ -416,6 +416,18 @@ Assistant", which opens a new chat with the words and pictures
 `elsewhere` for a line that is not an add, and QuickAdd opens ⌘K with "On
 <day>: <line>" and runs it. Tests: `tests/consistent-routes.test.mjs`.
 
+**A stop's price is converted into the trip's currency.** The day line and
+the editor give each cost as it was said, with `cost_currency` ("2000 yen" is
+2000 and JPY); `lib/stopPrices.js` converts it at the ECB rate (`lib/fx.js`,
+as the spending log does) and drops the field before anything is shown or
+saved: `pricedEntries` in `app/api/parse/route.js`, `pricedOps` in
+`proposeEdits`. A new stop keeps the price as said in its notes ("Price:
+¥2,000") unless they already show it. No rate (TWD, VND): a new stop costs 0
+with the price in its notes, an edit keeps its cost. The Assistant writes
+change_trip prices in their own currency. Email fares go the same way; a cost
+from an email given with no currency is still checked by `mailCost`. Tests:
+`tests/stop-prices.test.mjs`.
+
 **The Assistant reads the asker's Gmail, when they have connected it.**
 Settings → Connected apps has a Gmail row (`components/GmailLink.jsx`) beside
 Google Calendar. Both are scopes on ONE Google grant: one `google_tokens` row,

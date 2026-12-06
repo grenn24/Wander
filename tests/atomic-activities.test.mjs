@@ -103,7 +103,8 @@ test('a quick add saves what was asked for, not a copy of the day it was shown',
   assert.equal(onlyNew([{ title: 'Römerberg', start_time: null }], day).length, 1, 'asked for again on its own, it stays');
   assert.deepEqual(onlyNew(answer, []), answer);
   const route = read('app/api/parse/route.js');
-  assert.match(route, /onlyNew\(\(Array\.isArray\(out\.activities\)/);
+  assert.match(route, /const priced = await pricedEntries\(\(Array\.isArray\(out\.activities\)/);
+  assert.match(route, /const activities = onlyNew\(priced, already\)/);
   assert.match(route, /never the day's entries again/);
 });
 
