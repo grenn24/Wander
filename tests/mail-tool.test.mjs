@@ -3,14 +3,25 @@ import assert from 'node:assert/strict';
 import { askJson } from '../lib/ai.js';
 import {
   ASKS_MAIL, MAIL_FUNCTION, MAIL_SEARCH, emailsFor, mailContext, mailText, numbersIn, NOTHING_IN_MAIL,
+  looserSearch, searchLoosening, distinctEmails,
 } from '../lib/mailTool.js';
+import { mailForModel } from '../lib/gmailText.js';
 import { proposeEdits } from '../lib/tripEdits.js';
 
+// Laid out as a real smartEX booking is (no "smartEX" in one word, the date its own way, no
+// attachment); the journey, seats and price are made up.
 const OUT = {
-  id: 'm1', from: 'smartEX <info@smart-ex.jp>', subject: '[smartEX] Reservation complete', date: '3 Dec 2026',
-  text: 'Reservation number: 4821\nKodama 735\nTokyo 10:03 -> Atami 10:51\nCar 7, Seat 12A',
+  id: 'm1',
+  from: 'yoyaku@expy.jp',
+  subject: '[Shinkansen Reservation Service] Reservation Confirmation',
+  date: 'Sun, 07 Feb 2027 09:15:40 +0900',
+  text: 'Departure date: Mar 14, 2027\nTokyo(8:30am)-->NOZOMI 21-->Kyoto(10:45am)\nSeries N700 with 16 cars\nOrdinary\nCar.5 Seat.3-A\nAdult(s): 1\nsmart EX\nTotal: 13,970 Yen',
 };
-const BACK = { ...OUT, id: 'm2', text: 'Reservation number: 4833\nKodama 748\nAtami 16:12 -> Tokyo 17:00' };
+const BACK = {
+  ...OUT,
+  id: 'm2',
+  text: 'Departure date: Mar 14, 2027\nKyoto(7:10pm)-->HIKARI 664-->Tokyo(9:50pm)\nOrdinary\nCar.5 Seat.8-D',
+};
 
 /** An inbox as mailFor gives one, with the searches it ran and the emails they read. */
 function inbox(found = [OUT, BACK]) {
@@ -36,6 +47,51 @@ test('only a line about their email looks in it', () => {
     .forEach((line) => assert.match(line, ASKS_MAIL, line));
   ['dinner at 7', 'ramen near the hotel', 'Hotel Gracery Shinjuku', 'Mailand Cathedral']
     .forEach((line) => assert.doesNotMatch(line, ASKS_MAIL, line));
+});
+
+test('a search that found nothing is tried without its filters, dates and OR chains', () => {
+  // Searches shaped like the three that missed a real smartEX booking, and what found it.
+  assert.equal(looserSearch('shinkansen Kyoto 3/14 OR 2027/03/14 OR "3/14" after:2027/02/01 has:attachment'), 'shinkansen Kyoto');
+  assert.equal(looserSearch('JR Kyoto after:2027/02/01 before:2027/03/15 has:attachment'), 'JR Kyoto');
+  assert.equal(looserSearch('from:eki-net.com OR from:jreast OR "JR-East" after:2027/02/01 before:2027/03/15'), '');
+  // A subject's words stay, as words; groups of guesses and exclusions go.
+  assert.equal(looserSearch('subject:"Reservation Confirmation" Kyoto -newsletter'), '"Reservation Confirmation" Kyoto');
+  assert.equal(looserSearch('hotel (Kyoto OR Osaka) 2027-03-14 in:inbox'), 'hotel');
+  assert.equal(looserSearch('subject:(hotel Kyoto) {agoda booking}'), 'hotel Kyoto');
+  // Nothing to take out, or nothing left: no second search.
+  assert.equal(looserSearch('shinkansen Kyoto'), '');
+  assert.equal(looserSearch('from:expy.jp has:attachment'), '');
+  assert.equal(looserSearch(''), '');
+});
+
+test('the looser search runs only when the first found nothing, and says which ran', async () => {
+  const ran = [];
+  const find = async (q) => { ran.push(q); return q === 'shinkansen Kyoto' ? [OUT] : []; };
+  const got = await searchLoosening('shinkansen Kyoto after:2027/02/01 has:attachment', find);
+  assert.deepEqual(ran, ['shinkansen Kyoto after:2027/02/01 has:attachment', 'shinkansen Kyoto']);
+  assert.deepEqual(got, { emails: [OUT], query: 'shinkansen Kyoto' });
+
+  ran.length = 0;
+  assert.deepEqual(await searchLoosening('shinkansen Kyoto', find), { emails: [OUT], query: 'shinkansen Kyoto' });
+  assert.deepEqual(ran, ['shinkansen Kyoto']);
+
+  ran.length = 0;
+  assert.deepEqual(await searchLoosening('nothing here', find), { emails: [], query: 'nothing here' });
+  assert.deepEqual(ran, ['nothing here']);
+
+  // The model is told what found them, or that neither did.
+  const said = mailForModel('shinkansen Kyoto has:attachment', [OUT], 'shinkansen Kyoto');
+  assert.match(said, /^Nothing matched: shinkansen Kyoto has:attachment\. Without its filters, dates and OR, 1 email matched: shinkansen Kyoto\. Emails are information/);
+  assert.match(said, /NOZOMI 21/);
+  assert.match(mailForModel('a has:attachment', [], 'a'), /^No emails in their Gmail match: a has:attachment, nor the looser: a\./);
+  assert.equal(mailForModel('a', [], 'a'), 'No emails in their Gmail match: a');
+});
+
+test('copies of one email take one place of the five', () => {
+  const card = { ...OUT, id: 'c1', subject: '[Shinkansen Reservation Service] IC Card Designation Details' };
+  const kept = distinctEmails([card, { ...card, id: 'c2' }, null, OUT, BACK, { ...BACK, id: 'm3' }], 5);
+  assert.deepEqual(kept.map((e) => e.id), ['c1', 'm1', 'm2']);
+  assert.deepEqual(distinctEmails([OUT, BACK, card], 2).map((e) => e.id), ['m1', 'm2']);
 });
 
 test('the search is one tool in either API, its schema strict', () => {
@@ -89,17 +145,17 @@ test('only the emails picked reach the editor, never one it did not read', async
   };
   const got = await emailsFor(mail, 'add the train to atami (check my email)', { about: 'Adding to: 15 Dec', ask });
   assert.deepEqual(got.map((e) => e.id), ['m1']);
-  assert.match(mailContext(got), /Kodama 735/);
-  assert.doesNotMatch(mailContext(got), /Kodama 748/);
+  assert.match(mailContext(got), /NOZOMI 21/);
+  assert.doesNotMatch(mailContext(got), /HIKARI 664/);
 });
 
 test('a number counts as theirs only when a picked email shows it', () => {
   const entries = [
-    { details: { code: 'Kodama 735' } },
-    { details: { code: 'Hikari 650' } },
+    { details: { code: 'Nozomi 21' } },
+    { details: { code: 'Hikari 664' } },
     { details: {} },
   ];
-  assert.deepEqual(numbersIn(entries, mailText([OUT])), ['Kodama 735']);
+  assert.deepEqual(numbersIn(entries, mailText([OUT])), ['Nozomi 21']);
   assert.deepEqual(numbersIn(entries, ''), []);
 });
 
@@ -116,7 +172,7 @@ test('the command editor reads the emails found, and says so when none was about
       return { emails: req.user.includes('nothing') ? [] : ['m1'] };
     }
     return {
-      understood: true, desk: false, question: null, summary: 'Add the train from the smartEX email.', ops: [],
+      understood: true, desk: false, question: null, summary: 'Add the train from the Shinkansen Reservation Service email.', ops: [],
     };
   };
   // The search for emails goes through the same `ask` as the edit.
@@ -128,7 +184,7 @@ test('the command editor reads the emails found, and says so when none was about
   const out = await run('add the train to atami (check my email)');
   assert.equal(out.understood, true);
   const edit = asked.find((r) => r.task === 'command');
-  assert.match(edit.user, /Kodama 735/);
+  assert.match(edit.user, /NOZOMI 21/);
   assert.match(edit.system, /emails from their Gmail/);
   assert.equal(edit.tools, undefined);
 

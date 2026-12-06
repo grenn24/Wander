@@ -413,7 +413,13 @@ in `AppProvider` asks for the new scope plus whatever is held, with
 `include_granted_scopes`. Disconnecting either revokes both — Google has no
 partial revoke — and the confirmation says so. With Gmail held, the route
 offers `search_email({ query })` (Gmail search syntax): `lib/gmail.js` reads at
-most five messages per search, `lib/gmailText.js` turns them into fenced text,
+most five messages per search (ten listed, copies of one email left out), and
+a search that finds nothing runs once more without its filters, OR chains and
+dates (`looserSearch` in `lib/mailTool.js`) — models add `has:attachment`, a
+guessed sender and the trip's date in some format, and a real smartEX booking
+(no attachment, "Mon DD, YYYY", sent by expy.jp) was missed that way. The
+prompts ask for one or two words the email would contain. `lib/gmailText.js`
+turns the emails into fenced text,
 and the answer continues in a second Responses request that replays the first
 one's output items (reasoning goes back only because the request asks for
 `reasoning.encrypted_content`; `store` stays false). At most three searches,

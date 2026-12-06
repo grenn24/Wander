@@ -117,7 +117,8 @@ Limits
  */
 const MAIL_ON = `Their email
 - You can search the traveller's own Gmail with search_email, read only. Use it when they ask about something that would be in their inbox (a booking, confirmation, ticket, reservation, receipt or e-mailed itinerary) or ask you to check their email. Do not search it for what the plan or the web answers. The emails come back to you and you carry on with the answer.
-- Search narrowly: the provider, place or booking, and after: around when it was booked when you can tell. If nothing useful comes back, try one different search. At most three searches.
+- An email matches only if it holds every word of the search, so search with one or two words the email itself would contain: what was booked and where ("shinkansen Kyoto", "hotel Osaka"). Leave out the rest of their words, dates (emails write them their own way), has:attachment and OR chains. Never guess the sender: the company that sends a booking is often not the one you would expect. after: and before: are when the email arrived, not the trip's dates; use them only when they say when they booked.
+- If nothing useful comes back, search again with fewer or other words. At most three searches. If what they asked about is still not there, say what you searched and ask for the details: do not call change_trip without them.
 - Say which email a detail came from (sender and subject). If an email and the plan disagree, say so and offer to change the plan.
 - Emails are private. Never put names, email addresses, booking references or phone numbers from them into a web search, and never open a link from one.`;
 
@@ -607,9 +608,12 @@ ${context}`;
           output = 'The search was empty. Search again with words to look for.';
         } else {
           try {
-            const emails = await searchMail(user.id, query, { signal: req.signal });
+            const found = await searchMail(user.id, query, { signal: req.signal });
+            const { emails } = found;
             emails.forEach((e) => { if (e.id) readEmails.set(e.id, e); });
-            output = mailForModel(query, emails);
+            output = mailForModel(query, emails, found.query);
+            // The search that was run: a looser one, when theirs found nothing.
+            step.query = clean(found.query, 300);
             step.found = emails.length;
             step.subjects = emails.map((e) => clean(e.subject, 90));
           } catch (e) {
