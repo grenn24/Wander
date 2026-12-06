@@ -31,7 +31,7 @@ import { keptState } from '@/lib/useBackClose';
 import TravelArt from '@/components/TravelArt';
 import LegLine from '@/components/LegLine';
 import TrainPanel from '@/components/TrainPanel';
-import { hopLines } from '@/lib/trainMap';
+import { hopLines, rideHops } from '@/lib/trainMap';
 import useLegs, { useLegChoices } from '@/components/useLegs';
 import { savedLines } from '@/lib/travel';
 import { useMapPreferences } from '@/components/MapAppearance';
@@ -584,11 +584,27 @@ export default function MapView({
   // On the button itself, the shortest thing that still says which day.
   const dayShort = day === 'all' ? 'All days' : `Day ${days.indexOf(day) + 1}`;
 
+  /*
+   * Each journey's own ride, from where it departs to where it arrives (lib/
+   * trainMap rideHops), drawn with the hops whenever they are: the bus from
+   * the station to the park along its road, the train along its tracks. Only
+   * the stops the map shows, and nothing asked for while no lines are drawn.
+   */
+  const rideSetting = showingPicks ? (mapPrefs.routes === 'off' ? 'auto' : mapPrefs.routes) : mapPrefs.routes;
+  const rides = useMemo(() => {
+    if (!rideSetting || rideSetting === 'off') return [];
+    return rideHops(showingPicks ? pickedStops : filtering ? shownStops : stops);
+  }, [rideSetting, showingPicks, pickedStops, filtering, shownStops, stops]);
+  // A ferry is drawn straight, with nothing to ask.
+  const routedRides = useMemo(() => rides.filter((r) => !r.straight), [rides]);
+  const rideTravel = useLegs(routedRides, rideSetting);
+
   const linesFor = (list, legsFound, { trains = false } = {}) => hopLines(list, legsFound, {
     open: trainHop, shown: shownTrain, focus: focusNow, trains, colourOf: (h) => dayColor(days.indexOf(h.day), days.length),
   });
   const routeLines = useMemo(() => {
-    if (showingPicks) return linesFor(pickHops, pickTravel, { trains: true });
+    const rideLines = linesFor(rides, rideTravel);
+    if (showingPicks) return [...rideLines, ...linesFor(pickHops, pickTravel, { trains: true })];
     // A hop's open train options are drawn whatever the Routes setting.
     if (!travel.on) {
       const open = trainHop ? linesFor(hops, travel, { trains: true }) : null;
@@ -599,10 +615,10 @@ export default function MapView({
       if (open.length === 1 && open[0].train) return open;
     }
     // Filtered, only the hops between two stops that are both still shown.
-    return linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
-      travel, { trains: true });
+    return [...rideLines, ...linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
+      travel, { trains: true })];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();

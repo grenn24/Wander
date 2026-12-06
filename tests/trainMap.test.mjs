@@ -117,3 +117,42 @@ test('a route mark moves clear of a stop pin, the nearest way round', async () =
   const everywhere = [box(0, 0, 400, 400)];
   assert.equal(clearSpot(label, everywhere), null, 'nowhere clear');
 });
+
+test('a journey draws its own ride, departure to arrival, the way it travels', async () => {
+  const { rideHops, hopLines } = await import('../lib/trainMap.js');
+  const day = '2027-03-04';
+  const ends = (q, lat, lng) => ({ to: q, _arrive: { q, lat, lng } });
+  const journey = (id, subtype, details, at = { lat: 35.69, lng: 139.70 }) => ({
+    id, day, category: 'transport', subtype, ...at, details,
+  });
+  const stops = [
+    journey('t', 'train', ends('Matsumoto', 36.2309, 137.9644)),
+    journey('b', 'bus', ends('Kamikochi', 36.2497, 137.6383), { lat: 36.2309, lng: 137.9644 }),
+    journey('c', 'car', ends('Hotel', 36.25, 137.64)),
+    journey('f', 'ferry', ends('Pier 2', 35.70, 139.72)),
+    journey('x', 'transfer', ends('Station', 35.70, 139.71)),
+    journey('p', 'flight', ends('Kansai Airport', 34.43, 135.24)),
+    journey('n', 'train', { to: 'Nagano' }),
+    journey('h', 'bus', { from: 'Hotel' }),
+    journey('s', 'bus', ends('Same stop', 35.6901, 139.7001)),
+    { id: 'm', day, category: 'food', lat: 35.0, lng: 139.0, details: { to: 'not a journey' } },
+  ];
+  const rides = rideHops(stops);
+  assert.deepEqual(rides.map((r) => [r.key, r.only || null, !!r.straight]), [
+    ['ride:t', 'TRANSIT', false], ['ride:b', 'DRIVE', false], ['ride:c', 'DRIVE', false],
+    ['ride:f', null, true], ['ride:x', null, false],
+  ], 'train on tracks, bus and car by road, ferry straight, a transfer as any hop; no flight, no unfound or empty ride');
+  const bus = rides[1];
+  assert.deepEqual([bus.from, bus.to], [{ lat: 36.2309, lng: 137.9644 }, { lat: 36.2497, lng: 137.6383 }]);
+  assert.equal(bus.day, day);
+  assert.equal(bus.hop, undefined, 'no pair of stops to keep a chosen way under');
+
+  const road = [{ lat: 36.2309, lng: 137.9644 }, { lat: 36.24, lng: 137.8 }, { lat: 36.2497, lng: 137.6383 }];
+  const legs = { byKey: { 'ride:b': { options: [{ mode: 'DRIVE', minutes: 70, estimate: false, polyline: encodePath(road) }], drawn: 'DRIVE' } } };
+  const lines = hopLines(rides, legs, { colourOf: () => '#123456' });
+  assert.equal(lines[1].estimate, false, 'the bus along its road');
+  assert.equal(lines[1].path.length, 3);
+  assert.equal(lines[1].colour, '#123456');
+  assert.equal(lines[3].estimate, true, 'the ferry dashed, straight across');
+  assert.equal(rideHops(null).length, 0);
+});

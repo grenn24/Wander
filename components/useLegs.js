@@ -217,7 +217,7 @@ export default function useLegs(hops, setting, choices = NONE) {
     };
   }, [countries]);
 
-  const signature = hops.map((h) => legKey(h.from, h.to, 'TRANSIT', h.prefer)).join('|');
+  const signature = hops.map((h) => legKey(h.from, h.to, h.only || 'TRANSIT', h.prefer)).join('|');
   // The borders file is fetched only for a stop this device has not placed yet.
   const unplaced = (on || own) && hops.some((h) => countryOf(h.from) === undefined);
 
@@ -235,8 +235,8 @@ export default function useLegs(hops, setting, choices = NONE) {
     hops.forEach((h) => {
       const country = countryOf(h.from);
       if (country === undefined) return;
-      // With Routes off, only what the app answers itself.
-      const modes = on ? TRAVEL_MODES : ownModes(country);
+      // With Routes off, only what the app answers itself; a ride only its own way.
+      const modes = (on ? TRAVEL_MODES : ownModes(country)).filter((mode) => !h.only || mode === h.only);
       modes.forEach((mode) => {
         if (!canAsk(country, mode)) return;
         const key = legKey(h.from, h.to, mode, h.prefer);
@@ -278,16 +278,18 @@ export default function useLegs(hops, setting, choices = NONE) {
         const before = `${h.key}|${mode}`;
         if (answer !== undefined) { got[mode] = answer; last.current.set(before, answer); } else if (last.current.has(before)) got[mode] = last.current.get(before);
       });
+      // A ride (lib/trainMap rideHops) goes its own one way: a bus by road, not on foot.
+      const itsWay = (o) => !h.only || o.mode === h.only;
       if (!on) {
         // Routes off: the trains the app found itself, and nothing else.
         const trains = placedHop && ownModes(country).length
-          ? travelOptions(h.km, country, got).filter((o) => o.mode === 'TRANSIT' && o.trains) : [];
+          ? travelOptions(h.km, country, got).filter((o) => o.mode === 'TRANSIT' && o.trains && itsWay(o)) : [];
         byKey[h.key] = { km: h.km, options: trains, drawn: null, country };
         return;
       }
       const name = gapCountry(country);
-      const options = placedHop ? travelOptions(h.km, country, got)
-        : TRAVEL_MODES.map((mode) => ({ mode, minutes: null, waiting: true }));
+      const options = (placedHop ? travelOptions(h.km, country, got)
+        : TRAVEL_MODES.map((mode) => ({ mode, minutes: null, waiting: true }))).filter(itsWay);
       // A gap is an estimate nothing could route; the model's and the walk's say their own why.
       if (name && options.some((o) => o.estimate && !o.source)) gaps.add(name);
       if (options.some((o) => o.source === 'timetable')) timetable = true;
@@ -299,7 +301,7 @@ export default function useLegs(hops, setting, choices = NONE) {
         gap: name,
         options,
         chosen,
-        drawn: chosen || drawnMode(setting, h.km, country),
+        drawn: h.only || chosen || drawnMode(setting, h.km, country),
       };
     });
     return { on, byKey, gaps: [...gaps], timetable, modelled };
