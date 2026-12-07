@@ -249,8 +249,23 @@ function keepOriginals(tripId, messageId, attachments) {
  *
  * `token` is the asker's Supabase access token; the route reads the trip
  * with it. `again` re-asks the last question in place of its answer.
+ *
+ * A question sent while an answer is still being written (`interrupt`) stops
+ * that answer and goes at once, the way it does in other chat apps: what was
+ * written so far stays as stopped, and the new answer reads both questions.
+ * Sent twice in quick succession, the second stops the first's answer too.
  */
-async function run(tripId, question, token, { again = false, attachments = [] } = {}) {
+async function run(tripId, question, token, { again = false, attachments = [], interrupt = false } = {}) {
+  if (interrupt) {
+    const key = read(tripId).key;
+    for (let r = running.get(tripId); r; r = running.get(tripId)) {
+      r.ctrl.abort();
+      // eslint-disable-next-line no-await-in-loop
+      await r.done;
+    }
+    // Another chat opened meanwhile (or they signed out): not asked in it.
+    if (read(tripId).key !== key) return;
+  }
   const s = read(tripId);
   if (s.busy) return;
   let messages = s.messages;
@@ -429,17 +444,20 @@ async function run(tripId, question, token, { again = false, attachments = [] } 
     }));
   } catch (e) {
     const stopped = e && e.name === 'AbortError';
+    const was = read(tripId).messages;
+    // Words, or a change already proposed: worth keeping, stopped as it is.
+    const kept = !!got || (was.length > 0 && changed(was[was.length - 1]));
     patchLast(tripId, (m) => ({
       ...m,
       content: got,
       searching: false,
       proposing: false,
       steps: settledSteps(m.steps),
-      status: stopped && got ? 'stopped' : stopped ? 'cancelled' : 'error',
+      status: stopped && kept ? 'stopped' : stopped ? 'cancelled' : 'error',
       error: stopped ? '' : (e && e.message) || 'Something went wrong. Please try again.',
     }));
-    // Stopped before a word arrived: nothing worth keeping on screen.
-    if (stopped && !got) {
+    // Stopped before anything arrived: nothing worth keeping on screen.
+    if (stopped && !kept) {
       const st = read(tripId);
       set(tripId, { ...st, messages: st.messages.slice(0, -1) });
     }
@@ -685,7 +703,7 @@ export function useAskThread(tripId) {
     chatsReady: list.ready,
     canSave: list.canSave,
     load: useCallback(() => loadChats(tripId), [tripId]),
-    ask: useCallback((q, token, attachments) => run(tripId, q, token, { attachments: attachments || [] }), [tripId]),
+    ask: useCallback((q, token, attachments) => run(tripId, q, token, { attachments: attachments || [], interrupt: true }), [tripId]),
     again: useCallback((token) => run(tripId, '', token, { again: true }), [tripId]),
     stop: useCallback(() => stop(tripId), [tripId]),
     clear: useCallback(() => newChat(tripId), [tripId]),

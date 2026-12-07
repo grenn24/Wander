@@ -134,9 +134,11 @@ export default function TripAsk({ trip, days, activities }) {
     return data && data.session && data.session.access_token;
   }
 
+  // Sent while an answer is still being written, it stops that answer and
+  // goes at once (askThread.js).
   async function send(said) {
     const q = String(said || '').trim();
-    if ((!q && !files.length) || busy || voice.state !== 'idle') return;
+    if ((!q && !files.length) || voice.state !== 'idle') return;
     const t = await token();
     if (!t) { setError('Sign in again to ask about this trip.'); return; }
     setError('');
@@ -462,7 +464,6 @@ export default function TripAsk({ trip, days, activities }) {
             </button>
           ) : (
             <button className={`btn ghost planbox-clip${listening ? ` ${s.recOn}` : ''}`} type="button"
-              disabled={busy}
               data-tip={listening ? 'Done talking' : 'Talk instead of typing'}
               aria-label={listening ? 'Done talking' : 'Talk instead of typing'}
               onClick={listening ? voice.stop : voice.start}>
@@ -470,7 +471,8 @@ export default function TripAsk({ trip, days, activities }) {
             </button>
           )
         ) : null}
-        {busy ? (
+        {/* While an answer is written: Stop, until there is something to send instead. */}
+        {busy && !text.trim() && !files.length ? (
           <button type="button" className="btn planbox-go" aria-label="Stop" data-tip="Stop" onClick={stop}>
             <Square size={14} />
           </button>
