@@ -38,7 +38,8 @@ function allow(id) {
 }
 
 export async function POST(req) {
-  if (!aiConfigured()) return notConfigured();
+  // Speech to text is OpenAI's whichever provider answers the rest (AI_PROVIDER).
+  if (!aiConfigured('openai')) return notConfigured('openai');
   const user = await userFromRequest(req);
   if (!user) return notSignedIn();
   if (!allow(user.id)) {

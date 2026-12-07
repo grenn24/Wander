@@ -299,6 +299,34 @@ production, so keeping it in code means it is versioned and cannot drift.
 `OPENAI_MODEL` stays an environment variable, because which models an account
 can actually use genuinely does vary.
 
+#### Claude instead of OpenAI
+
+```
+AI_PROVIDER       = anthropic        # or "claude"; anything else (or unset) means OpenAI
+ANTHROPIC_API_KEY = sk-ant-...
+ANTHROPIC_MODEL   = claude-haiku-5-5 # optional; the fast tier, default claude-haiku-5-5
+```
+
+With `AI_PROVIDER=anthropic`, every text task — planning, parsing, suggestions,
+packing, reading pictures, the command bar, guide questions and the trip
+Assistant (its web search included) — runs on Claude through the Anthropic SDK.
+The smart tier is `claude-opus-5-5`, the fast and tiny tiers `claude-haiku-5-5`
+(`CLAUDE_TIERS` in `lib/ai.js`). The translation from OpenAI's request shapes
+lives in `lib/aiClaude.js`.
+
+Effort levels are not the same scale. OpenAI's go `none`, `minimal`, `low`,
+`medium`, `high`; Claude's go `low`, `medium`, `high`, `xhigh`, `max`, and
+Claude always thinks at least a little (it decides how much itself). So `none`
+and `minimal` map to `low`, and the rest map across by name. The per-task
+measurements in `TASKS` were made on OpenAI's models and have not been
+repeated on Claude.
+
+Two things stay on OpenAI whichever provider is set, because Claude does not
+offer them: voice transcription (`/api/transcribe`) and drawn trip covers
+(`/api/trips/cover`). Keep `OPENAI_API_KEY` set if you want those; without it
+they return a 503 and the rest works on Claude. The guide-writing CLI
+(`npm run guides`) is also OpenAI-only.
+
 Trip covers are drawn at the best quality, at the largest size the image model
 allows (`lib/coverDraw.js`): 1536x1024 for `gpt-image-1`, which turns anything
 larger down, and 2304x1536 for its successors. That costs more and takes far

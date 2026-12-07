@@ -1,5 +1,5 @@
 import {
-  aiConfigured, notConfigured, aiFailure, aiModel, aiEffort, AI_CATEGORIES,
+  aiConfigured, notConfigured, aiFailure, aiTextStream, AI_CATEGORIES,
   cleanCategory, cleanTime, askJson,
 } from '@/lib/ai';
 import { parsePartial } from '@/lib/partialJson';
@@ -572,8 +572,8 @@ and will be removed before the traveller sees it.` : '';
 
   let upstream;
   try {
-    upstream = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
+    upstream = await aiTextStream({
+      task: 'plan',
       /*
        * Without a draft, a traveller who leaves while the model is still
        * thinking takes the request with them, rather than leaving it to run
@@ -581,46 +581,21 @@ and will be removed before the traveller sees it.` : '';
        * the plan is finished for when it wakes; Cancel stops it through the
        * draft instead.
        */
-      ...(draftId ? {} : { signal: req.signal }),
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: aiModel('plan'),
-        stream: true,
-        max_completion_tokens: 32000,
-        ...(aiEffort('plan') ? { reasoning_effort: aiEffort('plan') } : {}),
-        messages: [
-          { role: 'system', content: SYSTEM },
-          {
-            role: 'user',
-            content: `Today is ${today || 'unknown'}. Plan this trip:`
-              + `\n\n${prompt}${scopeBlock}${fixedBlock(fixed)}${calendarBlock}`
-              + `${resume ? resumeInstruction(resume) : ''}`,
-          },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'trip_plan', strict: true, schema: SCHEMA },
-        },
-      }),
+      signal: draftId ? null : req.signal,
+      maxTokens: 32000,
+      system: SYSTEM,
+      messages: [{
+        role: 'user',
+        content: `Today is ${today || 'unknown'}. Plan this trip:`
+          + `\n\n${prompt}${scopeBlock}${fixedBlock(fixed)}${calendarBlock}`
+          + `${resume ? resumeInstruction(resume) : ''}`,
+      }],
+      schema: SCHEMA,
+      schemaName: 'trip_plan',
     });
   } catch (e) {
-    return aiFailure(e, 'plan');
-  }
-
-  if (!upstream.ok) {
-    let detail = '';
-    try {
-      const body = await upstream.json();
-      detail = (body.error && body.error.message) || '';
-    } catch (e) { /* non-JSON body */ }
     // Named in the log, where it is useful; never in the reply, where it is not.
-    return aiFailure(
-      new Error(`${upstream.status} ${detail || 'no detail'} (model ${aiModel('plan')})`),
-      'plan',
-    );
+    return aiFailure(e, 'plan');
   }
 
   // Applied to every activity, streamed and final alike, so the preview and

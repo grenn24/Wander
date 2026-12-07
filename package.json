@@ -13,6 +13,7 @@
     "guides": "node --env-file-if-exists=.env.local scripts/guides/cli.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@supabase/supabase-js": "^2.45.0",
     "dompurify": "3.5.1",
     "html2canvas-pro": "2.6.6",
