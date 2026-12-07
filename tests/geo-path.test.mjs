@@ -26,3 +26,25 @@ test('a corner is kept, and a short way is left alone', () => {
   assert.deepEqual(thinPath([{ lat: 1, lng: 1 }, { lat: null, lng: 2 }, { lat: 3, lng: 3 }], 15),
     [{ lat: 1, lng: 1 }, { lat: 3, lng: 3 }]);
 });
+
+test('a flight follows the shortest way over the globe', async () => {
+  const { greatCircle, haversine } = await import('../lib/geo.js');
+  const sin = { lat: 1.3644, lng: 103.9915 };
+  const hnd = { lat: 35.5494, lng: 139.7798 };
+  const arc = greatCircle(sin, hnd, 32);
+  assert.equal(arc.length, 33);
+  assert.ok(Math.abs(arc[0].lat - sin.lat) < 1e-9 && Math.abs(arc[0].lng - sin.lng) < 1e-9, 'starts at the departure');
+  assert.ok(Math.abs(arc[32].lat - hnd.lat) < 1e-9 && Math.abs(arc[32].lng - hnd.lng) < 1e-9, 'ends at the arrival');
+  const whole = haversine(sin.lat, sin.lng, hnd.lat, hnd.lng);
+  const along = arc.slice(1).reduce((km, p, i) => km + haversine(arc[i].lat, arc[i].lng, p.lat, p.lng), 0);
+  assert.ok(Math.abs(along - whole) < 0.5, `no longer than the straight way over the globe (${along} vs ${whole})`);
+
+  // Tokyo to Los Angeles goes over the Pacific, across the date line, and bows north.
+  const lax = { lat: 33.9416, lng: -118.4085 };
+  const pacific = greatCircle(hnd, lax, 20);
+  const middle = pacific[10];
+  assert.ok(Math.abs(middle.lng) > 150, `mid-Pacific, not over Europe (${middle.lng})`);
+  assert.ok(middle.lat > 45, `north of both ends (${middle.lat})`);
+
+  assert.deepEqual(greatCircle(sin, sin), [sin, sin], 'one place: just the two');
+});

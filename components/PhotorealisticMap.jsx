@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { haversine, NEARBY_KINDS } from '@/lib/geo';
+import { haversine, greatCircle, NEARBY_KINDS } from '@/lib/geo';
 import { fit3DCamera, framedStops, rangeToZoom, validMapPoint, viewport3D, zoomToRange } from '@/lib/map3dCamera';
 import { move3DCamera } from '@/lib/map3dMotion';
 import { createMapPopup, placePopupMeta } from '@/lib/mapPopup';
@@ -454,7 +454,8 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     if (routeLines) {
       routeLines.forEach((h) => {
         const real = h.path && h.path.length > 1 && !h.estimate;
-        draw(real ? h.path : [h.from, h.to], h.colour, real);
+        // A flight over the globe's curve: two ends alone would cut through it.
+        draw(real ? h.path : h.geodesic ? greatCircle(h.from, h.to) : [h.from, h.to], h.colour, real);
       });
     } else {
       const days = new Map();

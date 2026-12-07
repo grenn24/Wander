@@ -568,7 +568,9 @@ export default function MapView({
   const rideSetting = showingPicks || solo ? (mapPrefs.routes === 'off' ? 'auto' : mapPrefs.routes) : mapPrefs.routes;
   const rides = useMemo(() => {
     if (!rideSetting || rideSetting === 'off') return [];
-    return rideHops(solo ? [solo] : showingPicks ? pickedStops : filtering ? shownStops : stops);
+    // A flight only on its own: across a day's map its line says nothing.
+    if (solo) return rideHops([solo], { flights: true });
+    return rideHops(showingPicks ? pickedStops : filtering ? shownStops : stops);
   }, [rideSetting, solo, showingPicks, pickedStops, filtering, shownStops, stops]);
   // A journey on its own is framed from end to end.
   const soloFrame = useMemo(() => (solo && rides.length ? [rides[0].to] : null), [solo, rides]);

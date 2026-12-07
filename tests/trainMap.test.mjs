@@ -156,3 +156,19 @@ test('a journey draws its own ride, departure to arrival, the way it travels', a
   assert.equal(lines[3].estimate, true, 'the ferry dashed, straight across');
   assert.equal(rideHops(null).length, 0);
 });
+
+test('a flight is an arc over the globe, only when asked for', async () => {
+  const { rideHops, hopLines } = await import('../lib/trainMap.js');
+  const flight = {
+    id: 'f', day: '2027-03-04', category: 'transport', subtype: 'flight', lat: 1.3644, lng: 103.9915,
+    details: { to: 'Haneda Airport (HND)', _arrive: { q: 'Haneda Airport (HND)', lat: 35.5494, lng: 139.7798 } },
+  };
+  assert.deepEqual(rideHops([flight]), [], 'not across a day');
+  const [arc] = rideHops([flight], { flights: true });
+  assert.equal(arc.key, 'ride:f');
+  assert.deepEqual([arc.straight, arc.geodesic, arc.only], [true, true, undefined], 'nothing to ask for');
+  assert.deepEqual(arc.to, { lat: 35.5494, lng: 139.7798 });
+  const [line] = hopLines([arc], { byKey: {} });
+  assert.deepEqual([line.estimate, line.geodesic, line.path], [true, true, null], 'dashed, and curved over the globe');
+  assert.equal(hopLines([{ ...arc, geodesic: undefined }], { byKey: {} })[0].geodesic, undefined);
+});

@@ -1098,8 +1098,10 @@ function GoogleMapCanvas({
     trainMarks.current.forEach((mk) => { mk.map = null; });
     trainMarks.current = [];
     setTrainTip(null);
-    const dashed = (path, colour) => new L.Polyline({
+    // Geodesic for a flight: the shortest way over the globe, curved as Google draws one.
+    const dashed = (path, colour, geodesic = false) => new L.Polyline({
       path,
+      geodesic,
       strokeOpacity: 0,
       icons: [{
         icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.65, scale: 3 },
@@ -1114,7 +1116,7 @@ function GoogleMapCanvas({
     if (hops) {
       hops.forEach((h) => {
         if (h.train) { drawTrain(h.train); return; }
-        if (!(h.path && h.path.length > 1 && !h.estimate)) { lines.current.push(dashed([h.from, h.to], h.colour)); return; }
+        if (!(h.path && h.path.length > 1 && !h.estimate)) { lines.current.push(dashed([h.from, h.to], h.colour, !!h.geodesic)); return; }
         const line = new L.Polyline({ path: h.path, strokeColor: h.colour, strokeOpacity: 0.9, strokeWeight: 4, map });
         // A train says which lines it rides when pointed at, and opens its options when clicked.
         if (h.tip) {
