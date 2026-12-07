@@ -572,16 +572,15 @@ export default function MapView({
   /*
    * Each journey's own ride, from where it departs to where it arrives (lib/
    * trainMap rideHops), drawn with the hops whenever they are: the bus from
-   * the station to the park along its road, the train along its tracks. Only
-   * the stops the map shows, and nothing asked for while no lines are drawn,
-   * unless a journey open on its own asks to be seen.
+   * the station to the park along its road, the train along its tracks, a
+   * flight over the globe. Only the stops the map shows, and nothing asked
+   * for while no lines are drawn, unless a journey open on its own asks to be
+   * seen.
    */
   const rideSetting = showingPicks || solo ? (mapPrefs.routes === 'off' ? 'auto' : mapPrefs.routes) : mapPrefs.routes;
   const rides = useMemo(() => {
     if (!rideSetting || rideSetting === 'off') return [];
-    // A flight only on its own: across a day's map its line says nothing.
-    if (solo) return rideHops([solo], { flights: true });
-    return rideHops(showingPicks ? pickedStops : filtering ? shownStops : stops);
+    return rideHops(solo ? [solo] : showingPicks ? pickedStops : filtering ? shownStops : stops);
   }, [rideSetting, solo, showingPicks, pickedStops, filtering, shownStops, stops]);
   // A journey on its own is framed from end to end.
   const soloFrame = useMemo(() => (solo && rides.length ? [rides[0].to] : null), [solo, rides]);
