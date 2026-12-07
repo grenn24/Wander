@@ -13,7 +13,8 @@ import AskPacking from '@/components/AskPacking';
 import AskSpending from '@/components/AskSpending';
 import AskNotes from '@/components/AskNotes';
 import {
-  STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, tidyCitations,
+  STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, stripCiteTags,
+  tidyCitations,
 } from '@/lib/tripAsk';
 import { clockRehype, clockText } from '@/lib/clock';
 import AskSearch from './AskSearch';
@@ -199,15 +200,17 @@ function AskAnswer({
     if (!sites.some((x) => x.url === src.url)) sites.push(src);
   });
 
-  const waiting = writing && !message.content;
+  // Saved answers from before this was caught still carry the raw tags.
+  const content = stripCiteTags(message.content);
+  const waiting = writing && !content;
   const steps = Array.isArray(message.steps) ? message.steps : NO_STEPS;
   return (
     <div className={s.answer}>
       {steps.length ? <AskSearch steps={steps} writing={writing} gathering={waiting} /> : null}
 
-      {message.content ? (
+      {content ? (
         <div className={s.md}>
-          <Markdown remarkPlugins={PLUGINS} rehypePlugins={REHYPE} components={components}>{message.content}</Markdown>
+          <Markdown remarkPlugins={PLUGINS} rehypePlugins={REHYPE} components={components}>{content}</Markdown>
         </div>
       ) : null}
 
@@ -255,9 +258,9 @@ function AskAnswer({
         </div>
       ) : null}
 
-      {!writing && (message.content || message.error) ? (
+      {!writing && (content || message.error) ? (
         <div className={s.acts}>
-          {message.content ? <CopyButton text={message.content} label="Copy answer" /> : null}
+          {content ? <CopyButton text={content} label="Copy answer" /> : null}
           {last ? (
             <button type="button" className="btn ghost sm icon-btn" data-tip="Ask again" aria-label="Ask again" onClick={onAgain}>
               <RotateCw size={15} />
