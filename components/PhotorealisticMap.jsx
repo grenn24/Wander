@@ -18,7 +18,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
   stopColour = DEFAULT_COLOUR, placeColour = DEFAULT_COLOUR,
   onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto,
-  routeLines = null, covered, frameStop = null, frameWith = null, gestures = 'cooperative',
+  routeLines = null, covered, frameStop = null, frameWith = null, keepView = 0, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
   cards = true }) {
   const host = useRef(null);
@@ -38,6 +38,8 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   const selectedRef = useRef(null);
   const motion = useRef(null);
   const aimed = useRef(false);
+  // The last keepView already honoured (GoogleMap's keepView: stops brought back where the camera is).
+  const keptView = useRef(keepView);
   const latest = useRef(null);
   latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop, frameWith };
   const [library, setLibrary] = useState(null);
@@ -474,6 +476,9 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   useEffect(() => {
     if (!library) return;
     if (restored.current) { restored.current = false; aimed.current = true; return; }
+    const keep = keepView !== keptView.current && aimed.current;
+    keptView.current = keepView;
+    if (keep) return;
     fit(aimed.current);
     aimed.current = true;
   }, [library, extent, look?.lat, look?.lng]);

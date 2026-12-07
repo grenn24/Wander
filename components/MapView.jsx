@@ -532,6 +532,17 @@ export default function MapView({
    */
   const soloId = place && place.kind === 'stop' && place.stop && !showingPicks && !openFrom ? place.stop.id : null;
   const solo = useMemo(() => (soloId ? stops.find((a) => a.id === soloId) || null : null), [soloId, stops]);
+  /*
+   * Closing that card brings the rest back where the map is looking, not
+   * framed afresh: a new number each time tells the map to keep its view for
+   * the stops drawn with it. Picks or trains taking over frame themselves.
+   */
+  const [soloWas, setSoloWas] = useState(soloId);
+  const [keepView, setKeepView] = useState(0);
+  if (soloWas !== soloId) {
+    setSoloWas(soloId);
+    if (soloWas && !soloId && !showingPicks && !openFrom) setKeepView((n) => n + 1);
+  }
   const mapStops = useMemo(() => {
     if (solo) return [{ ...solo, pinLabel: numberOf.get(solo.id) }];
     // Filtered, a stop keeps the number it has in the day.
@@ -1258,6 +1269,7 @@ export default function MapView({
                exactly what was asked to be seen, so those frame whole. */
             frameStop={showingPicks || openFrom ? null : notJourney}
             frameWith={soloFrame}
+            keepView={keepView}
             placeColour={catColor}
             /* A stop opens in the panel as a place does: one card for everything on the map. */
             onFocus={openStop}

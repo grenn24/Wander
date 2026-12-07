@@ -321,6 +321,12 @@ function GoogleMapCanvas({
    */
   frameWith = null,
   /*
+   * A number that, each time it changes, has the stops drawn with it shown
+   * where the map is already looking rather than framed: a card closing
+   * brings back what it hid without throwing the view away.
+   */
+  keepView = 0,
+  /*
    * For a map with a place panel beside it (components/MapExplorer), all off
    * unless asked for, so every other map behaves as it did:
    *   cards         false: a marker click only selects (onFocus/onPlaceFocus);
@@ -392,6 +398,8 @@ function GoogleMapCanvas({
   const fitted = useRef(false);
   // Which stops were drawn last, to tell a different stop to look at from the same one moved.
   const drawnIds = useRef('');
+  // The last keepView already honoured.
+  const keptView = useRef(keepView);
   const initialCamera = useRef(camera.current);
   const restoreCamera = useRef(camera.current);
   const [ready, setReady] = useState(false);
@@ -403,7 +411,7 @@ function GoogleMapCanvas({
     stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
     cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
   };
 
@@ -1058,8 +1066,13 @@ function GoogleMapCanvas({
     extra.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
     const framed = aimed.length + extra.length;
     const only = framed === 1 ? (aimed[0] || extra[0]) : null;
+    const keep = latest.current.keepView !== keptView.current && fitted.current;
+    keptView.current = latest.current.keepView;
     if (latest.current.follow) {
       // nothing to aim at: you are the centre until you say otherwise
+    } else if (keep) {
+      // Brought back where the map is looking (see keepView).
+      owedFit.current = null;
     } else if (only && different && fitted.current) {
       /*
        * A different stop to look at — the first one picked from the list, a
