@@ -5,6 +5,7 @@ import {
 } from '../lib/ai.js';
 import {
   claudeSchema, claudeContent, claudeTool, claudeToolOutput, claudeEffort, claudeMessages,
+  schemaCost, fitsStrict, jsonIn,
 } from '../lib/aiClaude.js';
 import { relayStream } from '../lib/aiStream.js';
 
@@ -114,7 +115,8 @@ test('OpenAI message parts and tools are translated to Claude\'s', () => {
     { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'JVBE' }, title: 'ticket.pdf' },
   ]);
   const params = { type: 'object', additionalProperties: false, required: ['q'], properties: { q: { type: 'string' } } };
-  const want = { name: 'search_email', description: 'd', input_schema: params, strict: true };
+  // Never strict on Claude: strict schemas share a small budget per request.
+  const want = { name: 'search_email', description: 'd', input_schema: params };
   // Chat Completions' shape and the Responses API's.
   assert.deepEqual(claudeTool({ type: 'function', function: { name: 'search_email', description: 'd', parameters: params, strict: true } }), want);
   assert.deepEqual(claudeTool({ type: 'function', name: 'search_email', description: 'd', parameters: params, strict: true }), want);
@@ -186,6 +188,47 @@ test('askJson on Claude asks for strict JSON, runs a tool, and hands back the wh
   assert.deepEqual(second.messages[2].content, [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'Email m1: Hotel Osaka booking' }]);
 });
 
+test('a schema past Claude\'s strict limits is counted, and its answer still read', () => {
+  const nullable = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, { type: ['string', 'null'] }]));
+  const of = (props, required = Object.keys(props)) => claudeSchema({ type: 'object', additionalProperties: false, required, properties: props });
+  assert.deepEqual(schemaCost(of(nullable(3))), { unions: 3, optional: 0 });
+  assert.equal(fitsStrict(of(nullable(16))), true);
+  assert.equal(fitsStrict(of(nullable(17))), false, '17 nullable fields: a 400 on Claude');
+  const plain = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`p${i}`, { type: 'string' }]));
+  assert.equal(fitsStrict(of(plain, [])), false, '25 optional fields: a 400 on Claude');
+  assert.deepEqual(jsonIn('{"a":1}'), { a: 1 });
+  assert.deepEqual(jsonIn('```json\n{"a":1}\n```'), { a: 1 });
+  assert.deepEqual(jsonIn('Here it is: {"a":{"b":2}} — done.'), { a: { b: 2 } });
+  assert.throws(() => jsonIn('no object here'));
+});
+
+test('askJson on Claude with a big schema puts it in the instructions instead', async () => {
+  const sent = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return sse(textAnswer('```json\n{"f0":"x"}\n```'));
+  };
+  const props = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`f${i}`, { type: ['string', 'null'] }]));
+  try {
+    const out = await withEnv({ AI_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'sk-ant-test', NODE_ENV: 'production' }, () => askJson({
+      task: 'parse',
+      system: 'Read it.',
+      user: 'A booking',
+      schemaName: 'big',
+      schema: { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props },
+      maxTokens: 2000,
+    }));
+    assert.deepEqual(out, { f0: 'x' });
+  } finally {
+    globalThis.fetch = was;
+  }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].output_config.format, undefined, 'no structured outputs: Claude would refuse the schema');
+  assert.match(sent[0].system, /^Read it\.\n\nAnswer with one JSON object/);
+  assert.match(sent[0].system, /"f19"/);
+});
+
 test('a streamed Claude answer relays its words', async () => {
   const was = globalThis.fetch;
   globalThis.fetch = async () => sse(textAnswer('Kyoto in spring is busy.'));
@@ -206,6 +249,29 @@ test('a streamed Claude answer relays its words', async () => {
       out += decoder.decode(value, { stream: true });
     }
     assert.equal(out, 'Kyoto in spring is busy.');
+  } finally {
+    globalThis.fetch = was;
+  }
+});
+
+test('a streamed answer to a big schema passes on bare JSON only', async () => {
+  const was = globalThis.fetch;
+  let body = null;
+  globalThis.fetch = async (url, init) => {
+    body = JSON.parse(init.body);
+    return sse(textAnswer('Here you go:\n```json\n{"days":[{"n":1},{"n":2}]}\n```\nEnjoy!'));
+  };
+  const props = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`f${i}`, { type: ['string', 'null'] }]));
+  try {
+    const source = await withEnv({ AI_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'sk-ant-test' }, () => aiTextStream({
+      task: 'plan', system: 'Plan.', messages: [{ role: 'user', content: 'Kyoto' }], maxTokens: 4000,
+      schema: { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props },
+    }));
+    let out = '';
+    for await (const chunk of source.text) out += chunk;
+    assert.equal(out, '{"days":[{"n":1},{"n":2}]}');
+    assert.equal(body.output_config.format, undefined);
+    assert.match(body.system, /Answer with one JSON object/);
   } finally {
     globalThis.fetch = was;
   }
