@@ -921,7 +921,8 @@ function Planner() {
               </div>
               {noKey ? (
                 <p className="small muted">
-                  Add <code>OPENAI_API_KEY</code> to <code>.env.local</code> and restart the dev
+                  Add <code>OPENAI_API_KEY</code> (or <code>ANTHROPIC_API_KEY</code> with
+                  {' '}<code>AI_PROVIDER=anthropic</code>) to <code>.env.local</code> and restart the dev
                   server. Everything else in Wander works without it — you can still build this
                   trip by hand.
                 </p>

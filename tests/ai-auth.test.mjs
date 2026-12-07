@@ -16,8 +16,9 @@ function routesCallingOpenAI(dir = 'app/api') {
     if (statSync(new URL(`../${path}`, import.meta.url)).isDirectory()) out.push(...routesCallingOpenAI(path));
     else if (name === 'route.js') {
       const src = read(path);
-      // proposeEdits is the trip editor's model call (lib/tripEdits.js).
-      if (/askJson\(|proposeEdits\(|api\.openai\.com/.test(src)) out.push(path);
+      // proposeEdits is the trip editor's model call (lib/tripEdits.js);
+      // aiTextStream a streamed answer from either provider (lib/ai.js).
+      if (/askJson\(|proposeEdits\(|aiTextStream\(|api\.openai\.com/.test(src)) out.push(path);
     }
   }
   return out;

@@ -1,4 +1,4 @@
-import { aiConfigured, notConfigured, aiFailure, aiModel, aiEffort } from '@/lib/ai';
+import { aiConfigured, notConfigured, aiFailure, aiTextStream } from '@/lib/ai';
 import { relayStream } from '@/lib/aiStream';
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { guideDoc } from '@/lib/guideStore';
@@ -81,29 +81,18 @@ export async function POST(req) {
 
   let upstream;
   try {
-    upstream = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
+    upstream = await aiTextStream({
+      task: 'ask',
       signal: req.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-      body: JSON.stringify({
-        model: aiModel('ask'),
-        stream: true,
-        max_completion_tokens: 4000,
-        ...(aiEffort('ask') ? { reasoning_effort: aiEffort('ask') } : {}),
-        messages: [
-          { role: 'system', content: `${SYSTEM(new Date().toISOString().slice(0, 10))}\n\n${journalContext(doc)}` },
-          ...history,
-          { role: 'user', content: `${where ? `${where}\n\n` : ''}${question}` },
-        ],
-      }),
+      maxTokens: 4000,
+      system: `${SYSTEM(new Date().toISOString().slice(0, 10))}\n\n${journalContext(doc)}`,
+      messages: [
+        ...history,
+        { role: 'user', content: `${where ? `${where}\n\n` : ''}${question}` },
+      ],
     });
   } catch (e) {
     return aiFailure(e, 'ask');
-  }
-  if (!upstream.ok) {
-    let detail = '';
-    try { detail = ((await upstream.json()).error || {}).message || ''; } catch (e) { /* non-JSON body */ }
-    return aiFailure(new Error(`${upstream.status} ${detail || 'no detail'} (model ${aiModel('ask')})`), 'ask');
   }
 
   const stream = relayStream(upstream, async ({ text, send, gone }) => {

@@ -1,4 +1,9 @@
-import { aiConfigured, notConfigured, aiFailure, aiModel, aiEffort, askJson } from '@/lib/ai';
+import {
+  aiConfigured, notConfigured, aiFailure, aiModel, aiEffort, askJson, aiProvider,
+} from '@/lib/ai';
+import {
+  claude, claudeMessages, claudeTool, claudeToolOutput, FALLBACK,
+} from '@/lib/aiClaude';
 import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { tripContext, cleanSourceUrl, cleanAttachments, searchStep } from '@/lib/tripAsk';
 import { commandCalendar, calendarConfigured } from '@/lib/googleCal';
@@ -468,6 +473,43 @@ ${context}`;
       input,
     }),
   });
+  /*
+   * The same answer on Claude, when AI_PROVIDER=anthropic: its own web search,
+   * the same tools of ours. They are offered whole on every round, never
+   * withdrawn once spent — changing `tools` part way would invalidate the
+   * thinking Claude hands back — so a call past the limit is answered with
+   * "no more" below instead.
+   */
+  const onClaude = aiProvider() === 'anthropic';
+  const claudeTools = onClaude ? [
+    { type: 'web_search_20260318', name: 'web_search' },
+    ...[
+      CHANGE_TOOL, DESK_TOOL, ...(filesOn ? [FILES_TOOL] : []), PACKING_TOOL, NOTES_TOOL,
+      ...(spendingOn ? [SPENDING_TOOL] : []),
+      ...(mail ? [MAIL_TOOL, EMAIL_READ_TOOL] : []), ...(canRead ? [READ_TOOL] : []),
+    ].map(claudeTool),
+  ] : null;
+  // `container`: where its web searches filter their results, kept across rounds.
+  const callClaude = async (messages, container = null) => {
+    const effort = aiEffort('tripAsk');
+    const s = claude().beta.messages.stream({
+      ...FALLBACK,
+      model: aiModel('tripAsk'),
+      // Thinking and words share this budget, as on OpenAI.
+      max_tokens: 14000,
+      system: instructions,
+      messages,
+      tools: claudeTools,
+      // One call at a time, as on OpenAI.
+      tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+      ...(effort ? { output_config: { effort } } : {}),
+      ...(container ? { container } : {}),
+    }, { signal: req.signal });
+    // Opened here, so a refused key or model is an error status, not a broken stream.
+    await s.withResponse();
+    return s;
+  };
+
   const refusal = async (res) => {
     try { return ((await res.json()).error || {}).message || ''; } catch { return ''; /* non-JSON body */ }
   };
@@ -476,8 +518,10 @@ ${context}`;
   let upstream;
   let detail = '';
   try {
-    upstream = await call(opening, mail, true);
-    for (const less of [[REASONING], []]) {
+    if (onClaude) {
+      upstream = await callClaude(claudeMessages(opening));
+    } else upstream = await call(opening, mail, true);
+    for (const less of onClaude ? [] : [[REASONING], []]) {
       if (upstream.status !== 400) break;
       detail = await refusal(upstream);
       if (!/include|sources|encrypted/i.test(detail)) break;
@@ -490,7 +534,7 @@ ${context}`;
     if (req.signal.aborted) return new Response(null, { status: 499 });
     return aiFailure(e, 'tripAsk');
   }
-  if (!upstream.ok) {
+  if (!onClaude && !upstream.ok) {
     if (!detail) detail = await refusal(upstream);
     return aiFailure(new Error(`${upstream.status} ${detail || 'no detail'} (model ${aiModel('tripAsk')})`), 'tripAsk');
   }
@@ -507,6 +551,8 @@ ${context}`;
 
   const encoder = new TextEncoder();
   let reader = null;
+  // The Claude round being read, to close when the page goes.
+  let live = null;
   // False once the page has gone: nothing more is sent, or worked out, for it.
   let open = true;
   const stream = new ReadableStream({
@@ -519,6 +565,7 @@ ${context}`;
           // The page went away between reads.
           open = false;
           if (reader) reader.cancel().catch(() => {});
+          if (live) live.abort();
         }
       };
       if (naming) naming.then((title) => { if (title) send({ type: 'title', title }); });
@@ -536,6 +583,65 @@ ${context}`;
       let gap = false; // a round has just ended in an email search
 
       /*
+       * What a round says, whichever provider says it. Claude's events are
+       * put in the shape of OpenAI's items (readRoundClaude, below), so both
+       * come through here.
+       */
+      const words = (delta) => {
+        if (typeof delta !== 'string' || !delta) return;
+        if (gap && wrote) send({ type: 'text', delta: '\n\n' });
+        gap = false;
+        wrote = true;
+        send({ type: 'text', delta });
+      };
+      const cite = (raw, title) => {
+        const url = cleanSourceUrl(raw);
+        if (url && !cited.has(url)) {
+          cited.add(url);
+          send({ type: 'source', url, title: clean(title, 200) });
+        }
+      };
+      // A search starting, then what it did: the query and the sites it
+      // turned up, a page it opened, or a phrase it looked for on one.
+      const itemAdded = (item) => {
+        if (item && item.type === 'web_search_call') send({ type: 'status', status: 'searching', id: clean(item.id, 80) });
+        if (item && item.type === 'function_call' && PROPOSERS.includes(item.name)) {
+          send({ type: 'status', status: 'proposing' });
+        }
+        if (item && item.type === 'function_call' && item.name === 'change_trip') {
+          send({ type: 'status', status: 'proposing' });
+          // Started now, while the instruction is still being written; a
+          // failure is decided on once the instruction is known.
+          if (!calendar) {
+            calendar = commandCalendar(user.id, trip.data);
+            calendar.catch(() => {});
+          }
+        }
+      };
+      const itemDone = (round, item) => {
+        // Everything this round said, for the next round to carry.
+        if (item) round.items.push(item);
+        if (item && item.type === 'web_search_call') {
+          const step = searchStep(item);
+          send({ type: 'status', status: 'searched', ...step, query: step.query || '' });
+        }
+        if (!item || item.type !== 'function_call') return;
+        let args = null;
+        try { args = JSON.parse(item.arguments || '{}'); } catch { /* cut off mid-call */ }
+        if (item.name === 'change_trip') {
+          const said = clean(args && args.instruction, 2000).trim();
+          if (said) changes.push(said);
+        }
+        if (item.name === 'change_desk' && args) deskCall = args;
+        if (item.name === 'change_files' && args) filesCall = args;
+        if (item.name === 'change_packing' && args) packingCall = args;
+        if (item.name === 'change_notes' && args) notesCall = args;
+        if (item.name === 'change_spending' && args) spendingCall = args;
+        if (item.name === 'search_email') round.mail = item;
+        if (item.name === READ_TOOL.name || item.name === EMAIL_READ_TOOL.name) round.read = item;
+      };
+
+      /*
        * One response from the model, read to its end. An answer is one round,
        * or more when it searches their email or reads a file on a stop or an
        * email: that runs here, and the next round carries on from it (below).
@@ -547,69 +653,17 @@ ${context}`;
         const handle = (ev) => {
           switch (ev.type) {
             case 'response.output_text.delta':
-              if (typeof ev.delta === 'string' && ev.delta) {
-                if (gap && wrote) send({ type: 'text', delta: '\n\n' });
-                gap = false;
-                wrote = true;
-                send({ type: 'text', delta: ev.delta });
-              }
+              words(ev.delta);
               break;
-            // A search starting, then what it did: the query and the sites it
-            // turned up, a page it opened, or a phrase it looked for on one.
             case 'response.output_item.added':
-              if (ev.item && ev.item.type === 'web_search_call') send({ type: 'status', status: 'searching', id: clean(ev.item.id, 80) });
-              if (ev.item && ev.item.type === 'function_call' && PROPOSERS.includes(ev.item.name)) {
-                send({ type: 'status', status: 'proposing' });
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_trip') {
-                send({ type: 'status', status: 'proposing' });
-                // Started now, while the instruction is still being written; a
-                // failure is decided on once the instruction is known.
-                if (!calendar) {
-                  calendar = commandCalendar(user.id, trip.data);
-                  calendar.catch(() => {});
-                }
-              }
+              itemAdded(ev.item);
               break;
             case 'response.output_item.done':
-              // Everything this round said, for the next round to carry.
-              if (ev.item) round.items.push(ev.item);
-              if (ev.item && ev.item.type === 'web_search_call') {
-                const step = searchStep(ev.item);
-                send({ type: 'status', status: 'searched', ...step, query: step.query || '' });
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_trip') {
-                let args = null;
-                try { args = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-                const said = clean(args && args.instruction, 2000).trim();
-                if (said) changes.push(said);
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_desk') {
-                try { deskCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_files') {
-                try { filesCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_packing') {
-                try { packingCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_notes') {
-                try { notesCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'change_spending') {
-                try { spendingCall = JSON.parse(ev.item.arguments || '{}'); } catch { /* cut off mid-call */ }
-              }
-              if (ev.item && ev.item.type === 'function_call' && ev.item.name === 'search_email') round.mail = ev.item;
-              if (ev.item && ev.item.type === 'function_call'
-                && (ev.item.name === READ_TOOL.name || ev.item.name === EMAIL_READ_TOOL.name)) round.read = ev.item;
+              itemDone(round, ev.item);
               break;
             case 'response.output_text.annotation.added': {
               const a = ev.annotation || {};
-              const url = a.type === 'url_citation' ? cleanSourceUrl(a.url) : '';
-              if (url && !cited.has(url)) {
-                cited.add(url);
-                send({ type: 'source', url, title: clean(a.title, 200) });
-              }
+              if (a.type === 'url_citation') cite(a.url, a.title);
               break;
             }
             case 'response.completed':
@@ -653,6 +707,88 @@ ${context}`;
           take(lines);
         }
         take([buf + decoder.decode()]);
+        return round;
+      };
+
+      /*
+       * One Claude response, read to its end, as readRound reads OpenAI's:
+       * its web searches and tool calls turned into the items above, its
+       * citations into sources. `message` is the whole response, thinking
+       * included, which the next round must carry back unchanged.
+       */
+      const readRoundClaude = async (stream) => {
+        live = stream;
+        const round = {
+          ended: false, closing: null, items: [], mail: null, read: null, message: null, paused: false,
+        };
+        const blocks = new Map(); // index -> a tool call being written
+        const queries = new Map(); // web search id -> its query
+        try {
+          for await (const ev of stream) {
+            if (!open) break;
+            if (ev.type === 'content_block_start') {
+              const b = ev.content_block;
+              if (b.type === 'server_tool_use' && b.name === 'web_search') {
+                blocks.set(ev.index, { kind: 'search', id: b.id, json: '' });
+                itemAdded({ type: 'web_search_call', id: b.id });
+              } else if (b.type === 'tool_use') {
+                blocks.set(ev.index, { kind: 'call', id: b.id, name: b.name, json: '' });
+                itemAdded({ type: 'function_call', id: b.id, call_id: b.id, name: b.name });
+              } else if (b.type === 'web_search_tool_result') {
+                const found = Array.isArray(b.content) ? b.content : [];
+                itemDone(round, {
+                  type: 'web_search_call',
+                  id: b.tool_use_id,
+                  action: { type: 'search', query: queries.get(b.tool_use_id) || '', sources: found.map((r) => ({ url: r.url })) },
+                });
+              }
+            } else if (ev.type === 'content_block_delta') {
+              const d = ev.delta;
+              if (d.type === 'text_delta') words(d.text);
+              else if (d.type === 'input_json_delta' && blocks.has(ev.index)) blocks.get(ev.index).json += d.partial_json;
+              else if (d.type === 'citations_delta' && d.citation && d.citation.type === 'web_search_result_location') {
+                cite(d.citation.url, d.citation.title);
+              }
+            } else if (ev.type === 'content_block_stop' && blocks.has(ev.index)) {
+              const b = blocks.get(ev.index);
+              blocks.delete(ev.index);
+              if (b.kind === 'search') {
+                try { queries.set(b.id, (JSON.parse(b.json || '{}') || {}).query || ''); } catch { /* cut off */ }
+              } else {
+                itemDone(round, {
+                  type: 'function_call', id: b.id, call_id: b.id, name: b.name, arguments: b.json || '{}',
+                });
+              }
+            }
+          }
+          if (!open) return round;
+          const msg = await stream.finalMessage();
+          round.message = msg.content;
+          round.container = (msg.container && msg.container.id) || null;
+          round.ended = true;
+          switch (msg.stop_reason) {
+            case 'max_tokens':
+              round.closing = { type: 'done', cut: true };
+              break;
+            // Its web search ran long: carried on below, from where it paused.
+            case 'pause_turn':
+              round.paused = true;
+              break;
+            case 'refusal':
+              console.warn('[ai] tripAsk: Claude declined:', (msg.stop_details && msg.stop_details.category) || 'no category');
+              send({ type: 'error', message: 'I can\'t help with that one. Try asking another way.' });
+              break;
+            default:
+              round.closing = { type: 'done' };
+          }
+        } catch (e) {
+          if (!open || req.signal.aborted || stream.aborted) return round;
+          round.ended = true;
+          console.error('[ai] tripAsk stream failed:', (e && e.message) || e);
+          send({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
+        } finally {
+          live = null;
+        }
         return round;
       };
 
@@ -785,27 +921,59 @@ ${context}`;
       };
 
       try {
-        let input = opening;
+        let input = onClaude ? claudeMessages(opening) : opening;
         let res = upstream;
         let searches = 0;
         let reads = 0;
+        let pauses = 0; // Claude: web searches that ran long and were carried on
+        let refused = 0; // Claude: calls past the limit, answered "no more"
+        let container = null; // Claude: the last container its searches ran in
+        const next = async () => {
+          try {
+            res = await callClaude(input, container);
+            return true;
+          } catch (e) {
+            if (!req.signal.aborted) {
+              console.error('[ai] tripAsk after a tool call:', (e && e.message) || e);
+              send({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
+            }
+            return false;
+          }
+        };
         for (;;) {
           // eslint-disable-next-line no-await-in-loop
-          const round = await readRound(res);
+          const round = await (onClaude ? readRoundClaude(res) : readRound(res));
           if (!open || req.signal.aborted) break;
           if (!round.ended) {
             send({ type: 'error', message: 'The answer stopped early. Please try again.' });
             break;
           }
+          if (round.container) container = round.container;
+          // Claude's own search loop paused: send it back as it is, and it resumes.
+          if (round.paused) {
+            if (pauses >= 5) {
+              send({ type: 'error', message: 'The answer stopped early. Please try again.' });
+              break;
+            }
+            pauses += 1;
+            input = [...input, { role: 'assistant', content: round.message }];
+            // eslint-disable-next-line no-await-in-loop
+            if (!(await next())) break;
+            continue;
+          }
           // The answer is over: finished, cut short, or failed (already said).
           const asked = round.mail || round.read;
-          if (!asked || !round.closing || round.closing.cut
-            || (round.mail ? searches >= MAIL_SEARCHES : reads >= FILE_READS)) {
+          const spent = round.mail ? searches >= MAIL_SEARCHES : reads >= FILE_READS;
+          if (!asked || !round.closing || round.closing.cut || (spent && (!onClaude || refused >= 1))) {
             finished = round.closing;
             break;
           }
           let output;
-          if (round.mail) {
+          if (spent) {
+            // Claude still has the tool (see claudeTools): told once, then ended.
+            refused += 1;
+            output = 'No more of these in this answer. Answer now with what you have.';
+          } else if (round.mail) {
             searches += 1;
             // eslint-disable-next-line no-await-in-loop
             output = await searchInbox(round.mail);
@@ -815,10 +983,22 @@ ${context}`;
             output = await (round.read.name === EMAIL_READ_TOOL.name ? readAttached : readStored)(round.read);
           }
           if (!open || req.signal.aborted) break;
+          gap = true;
+          if (onClaude) {
+            // Its whole turn back, unchanged, and an answer to every call in it.
+            const results = round.message.filter((bl) => bl.type === 'tool_use').map((bl) => ({
+              type: 'tool_result',
+              tool_use_id: bl.id,
+              content: bl.id === asked.call_id ? claudeToolOutput(output) : 'Noted.',
+            }));
+            input = [...input, { role: 'assistant', content: round.message }, { role: 'user', content: results }];
+            // eslint-disable-next-line no-await-in-loop
+            if (!(await next())) break;
+            continue;
+          }
           // Reasoning goes back only in the form that can be handed back.
           const carried = round.items.filter((it) => it.type !== 'reasoning' || it.encrypted_content);
           input = [...input, ...carried, { type: 'function_call_output', call_id: asked.call_id, output }];
-          gap = true;
           // Once its searches or reads are spent, a tool is no longer offered:
           // the answer goes on with what it has.
           // eslint-disable-next-line no-await-in-loop
@@ -904,6 +1084,7 @@ ${context}`;
     cancel() {
       open = false;
       if (reader) reader.cancel().catch(() => {});
+      if (live) live.abort();
     },
   });
   return new Response(stream, {

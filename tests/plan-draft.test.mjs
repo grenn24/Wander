@@ -208,7 +208,7 @@ test('a detached answer is read to the end after the browser has gone, and stop(
 test('the route keeps the plan in a draft only when it can, and the page reads it', () => {
   const route = read('app/api/plan/route.js');
   assert.match(route, /const draftId = await openDraft\(db\)/);
-  assert.match(route, /\.\.\.\(draftId \? \{\} : \{ signal: req\.signal \}\)/, 'without a draft, leaving still stops the model');
+  assert.match(route, /signal: draftId \? null : req\.signal/, 'without a draft, leaving still stops the model');
   assert.match(route, /detached: !!draftId/);
   assert.match(route, /if \(draftId\) after\(\(\) => finished\)/);
   assert.match(route, /await draft\.finish\('done', plan\);\s*send\(\{ t: 'done', plan \}\)/, 'kept before it is sent');
