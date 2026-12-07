@@ -500,8 +500,9 @@ ${context}`;
       system: instructions,
       messages,
       tools: claudeTools,
-      // One call at a time, as on OpenAI.
-      tool_choice: { type: 'auto', disable_parallel_tool_use: true },
+      // No disable_parallel_tool_use: web search filters its results by running
+      // code, and the API refuses that flag alongside it (400). Calls that come
+      // together are answered below, one for real and the rest told to wait.
       ...(effort ? { output_config: { effort } } : {}),
       ...(container ? { container } : {}),
     }, { signal: req.signal });
@@ -986,10 +987,15 @@ ${context}`;
           gap = true;
           if (onClaude) {
             // Its whole turn back, unchanged, and an answer to every call in it.
+            // Searches and reads run one at a time: any other asked alongside
+            // is told to ask again, rather than left thinking it ran.
+            const waits = new Set(['search_email', READ_TOOL.name, EMAIL_READ_TOOL.name]);
             const results = round.message.filter((bl) => bl.type === 'tool_use').map((bl) => ({
               type: 'tool_result',
               tool_use_id: bl.id,
-              content: bl.id === asked.call_id ? claudeToolOutput(output) : 'Noted.',
+              content: bl.id === asked.call_id ? claudeToolOutput(output)
+                : waits.has(bl.name) ? 'Not run: one search or read at a time. Ask again if you still need it.'
+                  : 'Noted.',
             }));
             input = [...input, { role: 'assistant', content: round.message }, { role: 'user', content: results }];
             // eslint-disable-next-line no-await-in-loop
