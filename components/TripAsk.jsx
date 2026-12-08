@@ -318,7 +318,12 @@ export default function TripAsk({ trip, days, activities }) {
       landing.current = was === undefined;
       follow(() => open(want)).then((got) => {
         landing.current = false;
-        if (got === true) { window.scrollTo(0, 0); return; }
+        if (got === true) {
+          // An opened chat starts at its latest message, and follows from there.
+          pinned.current = true;
+          requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'end' }));
+          return;
+        }
         if (got === null) return; // another switch took over
         // Deleted, someone else's, or not to be read: the address goes back
         // to what is on screen.
