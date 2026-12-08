@@ -13,7 +13,7 @@ import { TRANSPORT_IDS, detailsSchema, cleanDetails } from '@/lib/entryShape';
 import { after } from 'next/server';
 import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { openDraft, draftWriter } from '@/lib/planDraft';
-import { listEvents, connection, holds } from '@/lib/googleCal';
+import { listEventsOnDays, connection, holds } from '@/lib/googleCal';
 import { hasExclusiveScope } from '@/lib/planScope';
 import { cleanFixed, fixedBlock, isHomeFlight } from '@/lib/flightPlan';
 import { homeOf } from '@/lib/home';
@@ -448,11 +448,7 @@ async function theirCalendar(user, prompt, today, fixed) {
     const end = new Date(`${when.start_date}T00:00:00Z`);
     end.setUTCDate(end.getUTCDate() + days - 1);
 
-    const events = await listEvents(
-      user.id,
-      new Date(`${when.start_date}T00:00:00Z`).toISOString(),
-      new Date(`${end.toISOString().slice(0, 10)}T23:59:59Z`).toISOString(),
-    );
+    const events = await listEventsOnDays(user.id, when.start_date, end.toISOString().slice(0, 10));
     if (!events.length) return null;
     return { from: when.start_date, days, events };
   } catch (e) {

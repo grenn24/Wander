@@ -1,5 +1,5 @@
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
-import { listEvents, NeedsReconnect } from '@/lib/googleCal';
+import { listEventsOnDays, NeedsReconnect } from '@/lib/googleCal';
 
 export const runtime = 'nodejs';
 
@@ -25,12 +25,8 @@ export async function GET(req) {
   }
 
   try {
-    // The whole of the last day, not up to midnight at the start of it.
-    const events = await listEvents(
-      user.id,
-      new Date(`${from}T00:00:00Z`).toISOString(),
-      new Date(`${to}T23:59:59Z`).toISOString(),
-    );
+    // The whole of each day where the trip is, not UTC's midnight to midnight.
+    const events = await listEventsOnDays(user.id, from, to);
     return Response.json({ events });
   } catch (e) {
     if (e instanceof NeedsReconnect) {
