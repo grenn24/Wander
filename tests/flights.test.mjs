@@ -11,7 +11,7 @@ import {
   cleanFixed, fixedBlock, isHomeFlight, dayIndexOf, fixedFlights,
 } from '../lib/flightPlan.js';
 import {
-  flightsToLookUp, findRealFlights, findRealFlightsForEdits, airlineSaid,
+  flightsToLookUp, findRealFlights, findRealFlightsForEdits, airlineSaid, retitle,
 } from '../lib/realFlights.js';
 import { placesToLookUp, applyChanges, expandAll } from '../lib/tripChanges.js';
 import { proposeEdits } from '../lib/tripEdits.js';
@@ -528,6 +528,42 @@ test('another airline never stands in for the one asked for', async () => {
   // Their own number that Google does not list needs no warning.
   const theirs = await change({ code: 'NH 999' }, '09:00', 'we booked NH999');
   assert.equal(theirs.summary, 'Change the Sapporo flight to NH 999');
+});
+
+test('a title never names the flight that was swapped out', async () => {
+  const legs = (code) => [{ details: { code } }];
+  // The same airline's number is put right, in brackets or not.
+  assert.equal(retitle('Flight from Los Angeles to San Francisco (Delta DL2272)', 'DL2272', legs('DL719')),
+    'Flight from Los Angeles to San Francisco (Delta DL719)');
+  assert.equal(retitle('Delta DL 2272 to SFO', 'DL2272', legs('DL719')), 'Delta DL719 to SFO');
+  // Another airline's: an aside in brackets goes; otherwise the stop's own title stays.
+  assert.equal(retitle('Flight to San Francisco (United UA1245)', 'UA1245', legs('F92857')), 'Flight to San Francisco');
+  assert.equal(retitle('United UA1245 to SFO', 'UA1245', legs('F92857')), null);
+  assert.equal(retitle('United UA1245 to SFO', 'UA1245', legs('F92857'), { keep: true }), 'United to SFO');
+  // Nothing to put right.
+  assert.equal(retitle('Flight to San Francisco', 'UA1245', legs('F92857')), 'Flight to San Francisco');
+  assert.equal(retitle('Flight UA1245', 'UA1245', [{ details: { code: 'NH1' } }, { details: { code: 'UA1245' } }]), 'Flight UA1245');
+  assert.equal(retitle('Flight UA12450', 'UA1245', legs('F92857')), 'Flight UA12450', 'a longer number is another flight');
+
+  const blank = Object.fromEntries(['kind', 'describe', 'activity_id', 'day', 'title', 'start_time',
+    'end_time', 'category', 'subtype', 'details', 'location', 'named_place', 'cost', 'notes', 'items']
+    .map((k) => [k, null]));
+  const trip = { start_date: '2026-12-03', end_date: '2026-12-08', currency: 'JPY' };
+  const cheap = {
+    id: 'f1', day: '2026-12-05', title: 'Flight to Sapporo', start_time: '17:00', end_time: '18:35',
+    category: 'transport', subtype: 'flight', details: { from: 'HND', to: 'CTS', code: 'NH73', carrier: 'ANA' },
+  };
+  const match = (drafts, opts) => findRealFlights(drafts, { ...opts, search: fakeSearch(), index });
+  const [changed, added] = await findRealFlightsForEdits([
+    {
+      ...blank, kind: 'update_activity', activity_id: 'f1', start_time: '09:00', title: 'Flight to Sapporo (JAL JL999)', details: { code: 'JL999' },
+    },
+    {
+      ...blank, kind: 'add_activity', day: '2026-12-05', start_time: '10:30', title: 'JAL JL 998 to Sapporo', category: 'transport', subtype: 'flight', details: { from: 'HND', to: 'CTS', code: 'JL998' },
+    },
+  ], { activities: [cheap], trip, said: 'switch to jal', match });
+  assert.equal(changed.title, 'Flight to Sapporo (JAL JL513)');
+  assert.equal(added.title, 'JAL JL513 to Sapporo');
 });
 
 test('the shared editor hands both the command bar and the Assistant real flights', async () => {
