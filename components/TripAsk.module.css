@@ -123,6 +123,36 @@
   padding: 1px 5px; border-radius: 5px; background: var(--surface-2);
 }
 .md strong { font-weight: 650; }
+.md li::marker { color: var(--text-3); }
+/* Money and times in a sentence (monoFigures): the mono face, sized to the words around it. */
+.md :not([data-when]):global(.mono) { font-size: .9em; }
+
+/* "> [!TIP]" and its kin: the one thing not to miss, in a box of its kind's colour. */
+.callout {
+  --tone: var(--accent);
+  display: flex; gap: 10px; margin: 4px 0 14px; padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent); border-radius: 12px;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+}
+.callout[data-kind="warning"] { --tone: var(--warn); }
+.callout[data-kind="caution"] { --tone: var(--danger); }
+.callout > svg { flex: none; margin-top: 4px; color: var(--tone); }
+.callout > div { min-width: 0; }
+.callout > div > :last-child { margin-bottom: 0; }
+
+/* A day's timings (answerSchedules): times in a column, as the itinerary sets them. */
+.md [data-schedule] {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px;
+  list-style: none; padding-left: 0;
+}
+.md [data-schedule] > li {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline;
+  margin: 0; padding: 7px 0; border-top: 1px solid var(--border);
+}
+.md [data-schedule] > li:first-child { border-top: 0; padding-top: 0; }
+.md [data-schedule] > li:last-child { padding-bottom: 0; }
+.md [data-when] { font-size: var(--fs-sm); color: var(--text-2); white-space: nowrap; }
+.md [data-what] > :last-child { margin-bottom: 0; }
 
 /* Tables scroll sideways on a phone rather than pushing the page wider. */
 .tableWrap { overflow-x: auto; margin: 4px 0 14px; }

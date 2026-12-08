@@ -3,7 +3,9 @@ import { memo, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy, Globe, Loader2, RotateCw } from 'lucide-react';
+import {
+  Check, CircleAlert, Copy, Globe, Info, Lightbulb, Loader2, OctagonAlert, RotateCw, TriangleAlert,
+} from 'lucide-react';
 import { activityIcon } from '@/lib/icons';
 import { retryImport } from '@/lib/chunkRetry';
 import AskChanges from '@/components/AskChanges';
@@ -13,8 +15,8 @@ import AskPacking from '@/components/AskPacking';
 import AskSpending from '@/components/AskSpending';
 import AskNotes from '@/components/AskNotes';
 import {
-  STOP_HREF, cleanSourceUrl, htmlBreaks, isCitation, parseMapSpec, parsePlacesSpec, sourceSite, stopFor, stripCiteTags,
-  tidyCitations,
+  STOP_HREF, answerCallouts, answerSchedules, cleanSourceUrl, htmlBreaks, isCitation, monoFigures, parseMapSpec,
+  parsePlacesSpec, sourceSite, stopFor, stripCiteTags, tidyCitations,
 } from '@/lib/tripAsk';
 import { clockRehype, clockText } from '@/lib/clock';
 import AskSearch from './AskSearch';
@@ -36,8 +38,17 @@ const AskPlaces = dynamic(() => retryImport(() => import('./AskPlaces')), {
 
 const PLUGINS = [remarkGfm];
 const NO_STEPS = Object.freeze([]);
-// Times as the person reads them, 12- or 24-hour (lib/clock.js), whichever way the answer wrote them.
-const REHYPE = [htmlBreaks, tidyCitations, clockRehype];
+// Times as the person reads them, 12- or 24-hour (lib/clock.js), whichever way the answer wrote them;
+// then callouts, a day's timings in columns, and money and times in the mono face.
+const REHYPE = [htmlBreaks, tidyCitations, clockRehype, answerCallouts, answerSchedules, monoFigures];
+
+const CALLOUT = {
+  note: [Info, 'Note'],
+  tip: [Lightbulb, 'Tip'],
+  important: [CircleAlert, 'Important'],
+  warning: [TriangleAlert, 'Warning'],
+  caution: [OctagonAlert, 'Caution'],
+};
 
 /* The map's own frame, shimmering, until it can be drawn in it. */
 function Pending({ label }) {
@@ -146,6 +157,18 @@ function AskAnswer({
         return <a className={s.cite} href={url} target="_blank" rel="noopener noreferrer" data-tip={url}>{sourceSite(url)}</a>;
       }
       return <a href={url} target="_blank" rel="noopener noreferrer">{children}</a>;
+    },
+    // "> [!TIP]" and its kin (answerCallouts): a box with the kind's icon.
+    blockquote({ node, children }) {
+      const kind = CALLOUT[node && node.properties && node.properties.dataCallout];
+      if (!kind) return <blockquote>{children}</blockquote>;
+      const [Icon, label] = kind;
+      return (
+        <div className={s.callout} data-kind={node.properties.dataCallout} role="note" aria-label={label}>
+          <Icon size={16} aria-hidden="true" />
+          <div>{children}</div>
+        </div>
+      );
     },
     img({ alt }) {
       return alt ? <span>{alt}</span> : null;

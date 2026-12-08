@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import {
   stopTokens, stopFor, stopHref, STOP_HREF, parseMapSpec, cleanSourceUrl, isCitation, sourceSite,
   tripContext, askSuggestions, askGreetings, tidyCitations, htmlBreaks, parsePlacesSpec,
+  answerCallouts, answerSchedules, monoFigures,
   cleanAttachments, attachmentNote, MAX_TEXT_CHARS,
   searchStep, withStep, settledSteps, stepsSummary, stepsWhere, STEP_SITES, MAX_STEPS,
 } from '../lib/tripAsk.js';
@@ -398,4 +399,34 @@ test('a <br> the model writes is a line break; other HTML stays as words', () =>
   assert.match(html, /line<br\/>two/);
   assert.match(html, /ok &lt;b&gt;x&lt;\/b&gt;/, 'anything but a break is still escaped');
   assert.doesNotMatch(html, /&lt;br/i);
+});
+
+const rich = (md) => renderToStaticMarkup(createElement(Markdown, {
+  remarkPlugins: [remarkGfm], rehypePlugins: [answerCallouts, answerSchedules, monoFigures],
+}, md));
+
+test('a GitHub alert is a callout; an unknown one stays a quote', () => {
+  const html = rich('> [!WARNING]\n> Closed **Mondays**.\n\n> [!tip] Go early.\n\n> [!FOO]\n> plain');
+  assert.match(html, /<blockquote data-callout="warning">\s*<p>Closed <strong>Mondays<\/strong>.<\/p>/);
+  assert.match(html, /<blockquote data-callout="tip">\s*<p>Go early.<\/p>/);
+  assert.match(html, /<blockquote>\s*<p>\[!FOO\]/);
+  assert.match(rich('> [!WAR'), /data-callout="warning"/, 'a marker still being written is a callout already');
+  assert.doesNotMatch(rich('> [!WAR'), /\[!/);
+});
+
+test('a list of bold times is a timetable; anything else stays a list', () => {
+  const html = rich('1. **09:30–10:15** — [Senso-ji](#stop-abc), then walk\n2. **11:00** Lunch');
+  assert.match(html, /<ol data-schedule="">/);
+  assert.match(html, /<span class="mono" data-when="">09:30–10:15<\/span><div data-what=""><a href="#stop-abc">Senso-ji<\/a>, then walk<\/div>/);
+  assert.match(html, /data-when="">11:00<\/span><div data-what="">Lunch<\/div>/);
+  assert.doesNotMatch(rich('- **09:30** go\n- **Then** rest'), /data-schedule/);
+  assert.doesNotMatch(rich('- **09:30** only one'), /data-schedule/);
+});
+
+test('money and times read in the mono face, not in code or links', () => {
+  const html = rich('About **¥2,000**, SGD 62 or 13,970 yen; opens 9:30 am, last entry 16:30. `at 12:00` [at 13:00](https://x.jp) Car 7, Day 1, 2026.');
+  for (const x of ['¥2,000', 'SGD 62', '13,970 yen', '9:30 am', '16:30']) assert.ok(html.includes(`<span class="mono">${x}</span>`), x);
+  assert.match(html, /<code>at 12:00<\/code>/);
+  assert.match(html, />at 13:00<\/a>/);
+  assert.doesNotMatch(html, /mono">(?:7|1|2026)</);
 });
