@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(req) {
   if (!placesKey()) return notConfigured();
   let body;
-  try { body = await req.json(); } catch (e) {
+  try { body = (await req.json()) || {}; } catch (e) {
     return Response.json({ error: 'Malformed request.' }, { status: 400 });
   }
   const q = String(body.query || '').trim().slice(0, 300);
