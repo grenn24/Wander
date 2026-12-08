@@ -10,7 +10,9 @@ import {
 import {
   cleanFixed, fixedBlock, isHomeFlight, dayIndexOf, fixedFlights,
 } from '../lib/flightPlan.js';
-import { flightsToLookUp, findRealFlights, findRealFlightsForEdits } from '../lib/realFlights.js';
+import {
+  flightsToLookUp, findRealFlights, findRealFlightsForEdits, airlineSaid,
+} from '../lib/realFlights.js';
 import { placesToLookUp, applyChanges, expandAll } from '../lib/tripChanges.js';
 import { proposeEdits } from '../lib/tripEdits.js';
 import { cleanHome, homeOf, homeName } from '../lib/home.js';
@@ -328,8 +330,11 @@ test('only flights between airports are searched, and a named one is trusted', (
   ];
   const targets = flightsToLookUp(rows, 'We are on nh776 from Sapporo');
   assert.deepEqual(targets, [
-    { index: 0, from: 'HND', to: 'CTS', date: '2026-12-05', near: '10:30', kind: 'hop', code: '', trusted: false },
-    { index: 1, from: 'CTS', to: 'ITM', date: '2026-12-06', near: null, kind: 'hop', code: 'NH776', trusted: true },
+    { index: 0, from: 'HND', to: 'CTS', date: '2026-12-05', near: '10:30', kind: 'hop', code: '', trusted: false, airline: null },
+    {
+      index: 1, from: 'CTS', to: 'ITM', date: '2026-12-06', near: null, kind: 'hop', code: 'NH776', trusted: true,
+      airline: { prefix: 'NH', name: '' },
+    },
   ]);
   assert.equal(flightsToLookUp(rows, '')[1].trusted, false, 'a number the planner wrote is only a hint');
 });
@@ -468,6 +473,61 @@ test('the editor proposes the real flight: a new one, a moved one, a connection'
     { activities: [booked], trip, said: 'move my flight', match });
   assert.equal(dayOnly[0].details.code, 'NH59');
   assert.equal(dayOnly[0].start_time, '07:00');
+});
+
+test('another airline never stands in for the one asked for', async () => {
+  const offers = readOffers(DOMESTIC['HND>CTS'], 'JPY');
+  // The editor's own airline is preferred when Google has it that day.
+  assert.equal(pickOffer(offers, { near: '10:30', airline: { prefix: 'NH' } }).legs[0].code, 'NH59');
+  assert.equal(pickOffer(offers, { near: '10:30', airline: { name: 'Japan Airlines' } }), offers[1]);
+  // Named by the traveller: that airline or nothing.
+  assert.equal(pickOffer(offers, { near: '10:30', airline: { prefix: 'QF' }, only: true }), null);
+  assert.equal(pickOffer(offers, { near: '10:30', airline: { prefix: 'QF' } }).legs[0].code, 'JL513');
+  assert.equal(airlineSaid('actually replace with jal', { prefix: 'JL' }, offers), true);
+  assert.equal(airlineSaid('change it to Delta Airlines', { prefix: 'DL', name: 'Delta' }, []), true);
+  assert.equal(airlineSaid('make it later', { prefix: 'JL' }, offers), false);
+
+  const blank = Object.fromEntries(['kind', 'describe', 'activity_id', 'day', 'title', 'start_time',
+    'end_time', 'category', 'subtype', 'details', 'location', 'named_place', 'cost', 'notes', 'items']
+    .map((k) => [k, null]));
+  const trip = { start_date: '2026-12-03', end_date: '2026-12-08', currency: 'JPY' };
+  // The flight there now, matched earlier to the cheapest of the day.
+  const cheap = {
+    id: 'f1', day: '2026-12-05', title: 'Flight to Sapporo', start_time: '17:00', end_time: '18:35',
+    category: 'transport', subtype: 'flight', notes: '',
+    details: { from: 'HND', to: 'CTS', code: 'NH73', carrier: 'ANA' },
+  };
+  const match = (drafts, opts) => findRealFlights(drafts, { ...opts, search: fakeSearch(), index });
+  const change = (details, startTime, said) => proposeEdits({
+    instruction: said,
+    trip,
+    activities: [cheap],
+    ask: async () => ({
+      understood: true,
+      question: null,
+      summary: `Change the Sapporo flight to ${details.code}`,
+      ops: [{
+        ...blank, kind: 'update_activity', describe: 'Change the flight', activity_id: 'f1', start_time: startTime, details,
+      }],
+    }),
+    match,
+  });
+
+  // "Replace it with JAL": the editor's number does not fly, JAL's nearest does.
+  const jal = await change({ code: 'JL 999' }, '09:00', 'actually replace with jal');
+  assert.equal(jal.ops[0].details.code, 'JL513');
+  assert.equal(jal.ops[0].details.carrier, 'JAL');
+  assert.equal(jal.summary, 'Change the Sapporo flight to JL 999. JL999 isn\'t on Google Flights that day, so it\'s JAL JL513 at 11am.');
+  assert.equal(jal.ops[0].flight_note, undefined, 'the note lives in the summary');
+
+  // An airline with no flight that day is kept as written, and said so.
+  const qantas = await change({ code: 'QF 5', carrier: 'Qantas' }, '09:00', 'switch to qantas');
+  assert.equal(qantas.ops[0].describe, 'Change the flight', 'nothing swapped in');
+  assert.match(qantas.summary, /QF5 isn't on Google Flights that day; check it before you book\.$/);
+
+  // Their own number that Google does not list needs no warning.
+  const theirs = await change({ code: 'NH 999' }, '09:00', 'we booked NH999');
+  assert.equal(theirs.summary, 'Change the Sapporo flight to NH 999');
 });
 
 test('the shared editor hands both the command bar and the Assistant real flights', async () => {
