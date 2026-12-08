@@ -25,7 +25,7 @@ import s from './TripAsk.module.css';
 // with the first answer that has a map in it.
 const AskMap = dynamic(() => retryImport(() => import('./AskMap')), {
   ssr: false,
-  loading: () => <Pending label="Loading the map" />,
+  loading: () => <Pending label="Drawing the map" />,
 });
 
 // Pictures of places, likewise, with the first answer that has some.

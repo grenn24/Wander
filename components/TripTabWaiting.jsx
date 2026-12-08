@@ -14,7 +14,7 @@ import ask from './TripAsk.module.css';
  * a tab's code is fetched the first time it is opened.
  */
 
-const LABEL = 'Loading the trip';
+const LABEL = 'Opening the trip';
 
 /* The heading every tab but the map and the Assistant opens with. */
 function Head({ sub = 220, acts = [], meter = false }) {

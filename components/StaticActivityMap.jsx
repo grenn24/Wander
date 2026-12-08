@@ -103,6 +103,6 @@ export default function StaticActivityMap({ at, pinned, category, compact, title
           <RotateCw size={13} /> Try again
         </button>
       </div>
-        : <Waiting className="amap-static-wait" label="Loading the map preview"><Skel className="skel-fill" /></Waiting>}
+        : <Waiting className="amap-static-wait" label="Drawing the map preview"><Skel className="skel-fill" /></Waiting>}
   </div>;
 }

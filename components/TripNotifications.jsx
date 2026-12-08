@@ -90,7 +90,7 @@ export default function TripNotifications({ trip }) {
       <>
         <SettingRow name={NAME}><Skel className="skel-switch" /></SettingRow>
         <SettingRow name="Delivery"
-          sub={<Waiting label="Loading"><Skel className="skel-line" w="min(200px, 70%)" /></Waiting>} />
+          sub={<Waiting label="Checking your notifications"><Skel className="skel-line" w="min(200px, 70%)" /></Waiting>} />
       </>
     );
   } else if (!s) {

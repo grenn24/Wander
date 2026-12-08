@@ -349,7 +349,7 @@ export default function Lightbox({ photos, index, alt = '', onIndex, onClose, st
           * reused <img> keeps the old picture on screen until the new source
           * decodes, which is most of what "slow to switch" was.
           */}
-        {loaded || !soft ? null : <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />}
+        {loaded || !soft ? null : <Loader2 size={22} className="spin lb-wait" aria-label="Opening the photo" />}
         <div className="lb-stack">
           {carry ? (
             <img key={`c-${carry}`} aria-hidden="true" src={carry} alt="" draggable={false}

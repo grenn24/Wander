@@ -4,6 +4,7 @@ import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudMoon, CloudRain, CloudSnow, CloudSun, Moon, Sun,
 } from 'lucide-react';
 import Popover from '@/components/Popover';
+import Waiting, { Skel } from '@/components/Waiting';
 import useWheelScrollX from '@/components/useWheelScrollX';
 import { authHeader } from '@/lib/supabase';
 import { itineraryEntries } from '@/lib/lodging';
@@ -228,7 +229,28 @@ function WeatherPanel({ weather, day, isToday, past, open }) {
       </div>
       <p className="small muted">{[fmtDay(day), weather.place].filter(Boolean).join(' · ')}</p>
 
-      {!d && !failed ? <p className="small muted">Loading…</p> : null}
+      {/* The hours and facts drawn in outline while they are fetched. */}
+      {!d && !failed ? (
+        <Waiting label="Fetching the forecast">
+          <div className={s.hours} aria-hidden="true" style={{ overflow: 'hidden' }}>
+            {[0, 1, 2, 3, 4, 5].map((k) => (
+              <div key={k} className={s.hour}>
+                <Skel className="skel-line" w={30} />
+                <Skel w={16} h={16} style={{ borderRadius: 999 }} />
+                <Skel className="skel-line" w={22} />
+              </div>
+            ))}
+          </div>
+          <div className={s.facts} aria-hidden="true">
+            {['62%', '48%', '56%', '40%'].map((w) => (
+              <div key={w} style={{ display: 'grid', gap: 6 }}>
+                <Skel className="skel-line" w="40%" />
+                <Skel className="skel-line" w={w} />
+              </div>
+            ))}
+          </div>
+        </Waiting>
+      ) : null}
       {failed ? <p className="small muted">Couldn&rsquo;t load the details.</p> : null}
 
       {hours.length ? (

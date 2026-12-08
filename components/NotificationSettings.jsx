@@ -252,7 +252,7 @@ export default function NotificationSettings() {
       <SettingsGroup {...head}>
         <SettingRow name="Email notifications" more={said('load')}
           sub={msg.error ? '' : (
-            <Waiting label="Loading your notification settings">
+            <Waiting label="Fetching your notification settings">
               <Skel className="skel-line" w="min(260px, 80%)" />
             </Waiting>
           )}>

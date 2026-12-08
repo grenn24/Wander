@@ -368,7 +368,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
           if (yes) remove(item);
         }}><Trash2 size={13} /></button>
       </div>
-      {waiting ? <div className={`${styles.picture} ${styles.loading}`} aria-label="Loading picture" /> : null}
+      {waiting ? <div className={`${styles.picture} ${styles.loading}`} aria-label="Fetching the picture" /> : null}
       {shown ? <div className={styles.picture} role="button" tabIndex={0} aria-label="Open picture" data-tip="Open picture"
         onClick={() => setViewing(item.id)}
         onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setViewing(item.id); } }}>
@@ -422,7 +422,7 @@ function Desk({ containerRef, storageKey, tripId, days, activeDay }) {
     {/* Until the desk has loaded, a line where its status will be; if it
         could not load, the error under the toolbar says so instead. */}
     <span role="status">{preparing ? 'Preparing pictures' : ready ? message : error ? null : (
-      <><span className="sr-only">Loading shared desk</span><Skel className="skel-line" w={170} /></>
+      <><span className="sr-only">Opening the shared desk</span><Skel className="skel-line" w={170} /></>
     )}</span>
   </div>;
 

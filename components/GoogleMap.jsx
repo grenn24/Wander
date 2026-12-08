@@ -202,7 +202,7 @@ export default function GoogleMap({
   // Resolve the saved choice before mounting either billable renderer.
   if (!preferencesReady) {
     return (
-      <Waiting className="map-el" style={{ position: 'relative' }} label="Loading the map">
+      <Waiting className="map-el" style={{ position: 'relative' }} label="Drawing the map">
         <Skel className="skel-fill" />
       </Waiting>
     );
@@ -1513,7 +1513,7 @@ function GoogleMapCanvas({
       {/* The map's own shape until Google's script has built it; its tiles
           then come in on the canvas's grey. */}
       {!ready && !failed ? (
-        <Waiting className={loadStyles.status} label="Loading the map">
+        <Waiting className={loadStyles.status} label="Drawing the map">
           <Skel className="skel-fill" />
         </Waiting>
       ) : null}

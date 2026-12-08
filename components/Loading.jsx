@@ -18,7 +18,7 @@
 
 const PATH = 'M9,42 C38,4 80,6 111,24';
 
-export default function Loading({ label = 'Loading', full = false, className = '' }) {
+export default function Loading({ label = 'One moment', full = false, className = '' }) {
   return (
     <div className={`loader${full ? ' loader-full' : ''}${className ? ` ${className}` : ''}`}
       role="status" aria-live="polite">

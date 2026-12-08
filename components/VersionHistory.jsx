@@ -238,7 +238,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
             <p className="err" role="alert">{error} <button type="button" className="btn sm" onClick={load}>Retry</button></p>
           ) : !versions ? (
             <div className={s.list} aria-busy="true">
-              <span className="sr-only">Loading history</span>
+              <span className="sr-only">Fetching the history</span>
               {[0, 1, 2].map((i) => <Skel key={i} className="skel-row" as="div" />)}
             </div>
           ) : !versions.length ? (
@@ -298,7 +298,7 @@ export default function VersionHistory({ onClose, leaving = false }) {
                                   {!current ? (
                                     <button type="button" className="btn sm primary" onClick={() => restore(v)}
                                       disabled={!ready(v)} aria-busy={busy === v.id || undefined}>
-                                      <RotateCcw size={15} /> {busy === v.id ? 'Restoring…' : 'Restore this version'}
+                                      <RotateCcw size={15} /> {busy === v.id ? 'Restoring' : 'Restore this version'}
                                     </button>
                                   ) : null}
                                   <button type="button" className="btn sm" onClick={() => startNaming(v)}>

@@ -92,7 +92,7 @@ export default function DeleteAccount() {
 
       {p ? (
         <ConfirmModal leaving={shown.leaving} title="Delete your account?"
-          confirmLabel={busy === 'delete' ? 'Deleting…' : 'Delete account'}
+          confirmLabel={busy === 'delete' ? 'Deleting' : 'Delete account'}
           confirmDisabled={!ready || busy === 'delete'}
           onClose={() => { if (busy !== 'delete') { setPlan(null); setError(''); } }}
           onConfirm={confirm}>

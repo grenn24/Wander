@@ -793,7 +793,7 @@ export default function GlobeView() {
             onStop={chooseStop} onStopHover={setHoverStop} onDrawn={() => setDrawn(true)} />
         </div>
         <div className={s.loading} data-done={drawn ? '' : undefined} aria-hidden={drawn ? 'true' : undefined}>
-          {drawn ? null : <div className={s.loadingCard}><Loading label="Loading your globe" /></div>}
+          {drawn ? null : <div className={s.loadingCard}><Loading label="Gathering your places" /></div>}
         </div>
 
         <button type="button" className={`btn ${s.overview}`} data-tip="Whole globe"

@@ -874,7 +874,8 @@ service, never into one page.**
 - What to show while waiting depends on what is waited for. Content on its way
   (a list, a panel, settings, a map) is drawn in outline: `.skel` blocks the
   size of what replaces them, inside the real layout classes, wrapped in
-  `Waiting.jsx` so a screen reader still hears what is loading. Never a line
+  `Waiting.jsx` so a screen reader still hears what is loading (its label
+  names the wait, "Fetching the forecast", never the bare word "Loading"). Never a line
   of text or a lone spinner where the content will be. A trip's tabs have
   their outlines in `TripTabWaiting.jsx` (the layout's wait and each tab's
   first code fetch); measure against the loaded tab when a tab's layout

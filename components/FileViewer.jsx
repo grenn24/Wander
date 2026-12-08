@@ -118,7 +118,7 @@ export default function FileViewer({ file, url, saveUrl, onClose }) {
       </div>
 
       <div className="lb-doc" onMouseDown={outside}>
-        {!url && kind !== 'none' ? <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />
+        {!url && kind !== 'none' ? <Loader2 size={22} className="spin lb-wait" aria-label="Opening the file" />
           : kind === 'pdf' ? (
             <PdfPages url={url} name={file.name} zoom={zoom} setZoom={setZoom} control={pdf}
               onReady={setReady} onFail={() => setFailed(true)} />
@@ -135,7 +135,7 @@ export default function FileViewer({ file, url, saveUrl, onClose }) {
                     <a className="btn primary" href={saveUrl}>
                       <Download size={15} aria-hidden="true" /> Download
                     </a>
-                  ) : <Loader2 size={18} className="spin" aria-label="Loading" />}
+                  ) : <Loader2 size={18} className="spin" aria-label="Opening the file" />}
                 </div>
               )}
       </div>
@@ -379,7 +379,7 @@ function PdfPages({ url, name, zoom, setZoom, control, onReady, onFail }) {
     setDragging(false);
   }
 
-  if (!doc) return <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />;
+  if (!doc) return <Loader2 size={22} className="spin lb-wait" aria-label="Opening the file" />;
   return (
     // Focusable, so the arrow keys and Page Down scroll it once it is clicked or tabbed to.
     <div className={`lb-pages${dragging ? ' is-dragging' : ''}`} ref={scroller} tabIndex={0}
@@ -491,7 +491,7 @@ function TextFile({ url, csv, onFail }) {
     return () => { alive = false; };
   }, [url]);
 
-  if (text == null) return <Loader2 size={22} className="spin lb-wait" aria-label="Loading" />;
+  if (text == null) return <Loader2 size={22} className="spin lb-wait" aria-label="Opening the file" />;
   const table = csv ? parseCsv(text, MAX_ROWS) : null;
   return (
     <div className="card lb-paper">
