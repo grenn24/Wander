@@ -2293,10 +2293,10 @@ body:has(.lp)::before { display: none; }
   border: 1px solid var(--border); border-radius: 9px; font-size: var(--fs-sm);
   background: var(--surface-1);
 }
-.cmd-ops li svg { flex: none; color: var(--text-3); }
-.cmd-ops li span:first-of-type { flex: 1; min-width: 0; }
+.cmd-ops li > svg { flex: none; color: var(--text-3); }
+.cmd-ops li > span:first-of-type { flex: 1; min-width: 0; }
 .cmd-ops li.is-destructive { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
-.cmd-ops li.is-destructive svg { color: var(--danger); }
+.cmd-ops li.is-destructive > svg { color: var(--danger); }
 .cmd-day { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 
 .cmd-actions { display: flex; align-items: center; gap: 8px; margin-top: 11px; }

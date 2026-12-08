@@ -222,7 +222,7 @@ export default function AskChanges({
   return (
     <div className={`card ${s.changes}`}>
       {p.summary ? <p className="small muted cmd-summary">{clockText(p.summary)}</p> : null}
-      <ChangeList ops={ops} activities={activities} />
+      <ChangeList ops={ops} activities={activities} capped={false} />
       {changes.error ? <p className="err" role="alert">{changes.error}</p> : null}
       <div className="cmd-actions">
         <span className="tiny dim">
