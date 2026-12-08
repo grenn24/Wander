@@ -944,6 +944,9 @@ export default function Itinerary({
                 </button>;
               })}
               <span className="grow" />
+              {/* The facts and Map travel as one: on a phone with no room left
+                  on the row they drop together, rather than Map alone. */}
+              <span className="day-end">
               <span className="day-facts">
                 <DayWeather weather={weather[d]} day={d} isToday={d === today} past={d < today} />
                 {first ? <span><Clock size={12} /> {last ? '' : 'from '}{fmtTime(first.a.start_time)}
@@ -961,11 +964,12 @@ export default function Itinerary({
                   with nothing but a gate. */}
               {activities.some((a) => a.day === d
                 && ((a.lat != null && a.lng != null) || (a.location || '').trim())) ? (
-                <Link className="btn ghost sm" href={`/trips/${trip.id}/map?day=${d}&show=stops`}
+                <Link className="btn ghost sm day-map" href={`/trips/${trip.id}/map?day=${d}&show=stops`}
                   data-tip={`See Day ${i + 1}'s stops on the map`}>
-                  <MapIcon size={15} aria-hidden="true" /> Map
+                  <MapIcon size={15} aria-hidden="true" /> <span className="day-map-label">Map</span>
                 </Link>
               ) : null}
+              </span>
             </div>
 
             <div className="acts">

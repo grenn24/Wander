@@ -4545,3 +4545,38 @@ body::before {
   .travel-art { width: 150px; }
 }
 @media print { .travel-art { display: none; } }
+
+/* ----------------------------------------- phone day header: one row ---- */
+/* The header is sticky, so every line it wraps onto is a line of the day the
+   page can no longer show. On a phone the date, the stay, the weather and the
+   total filled the row, and Map dropped to a line of its own: a 106px band
+   over the stops, with "Map" sitting where the first one should be.
+   Here it is one row. Map keeps its icon (the word stays for screen readers),
+   the facts stack in their corner, the stay button draws smaller but keeps a
+   44px touch target, and a night that is both a checkout and a check-in
+   overlaps its two beds. Only if all that still does not fit (a long date,
+   Today and two stays on a narrow phone) do the facts and Map move down, as
+   one group on the right. */
+.day-end { display: contents; }
+@media (max-width: 640px) {
+  .itin .day-head { align-items: center; gap: 4px 8px; padding-block: 5px; }
+  .itin .day-head > * { flex: none; }
+  .itin .day-head .grow { display: none; }
+  .itin .day-date { white-space: nowrap; }
+  .itin .day-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .itin .day-facts {
+    flex-direction: column; align-items: flex-end; justify-content: center;
+    gap: 0; line-height: 1.3;
+  }
+  .itin .day-facts .day-weather { padding-block: 2px; margin-block: -2px; }
+  .itin .day-head .stay-indicator { position: relative; width: 36px; height: 36px; }
+  .itin .day-head .stay-indicator::after { content: ''; position: absolute; inset: -4px; }
+  .itin .day-head .stay-indicator + .stay-indicator {
+    margin-left: -18px; box-shadow: 0 0 0 2px var(--surface-0);
+  }
+  .itin .day-head .day-map { width: 36px; padding: 0; justify-content: center; }
+  .itin .day-head .day-map-label {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+  }
+}
