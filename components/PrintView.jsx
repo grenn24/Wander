@@ -1,5 +1,5 @@
 'use client';
-import { categoryOf, fmtDayLong, fmtRange, fmtTime, money, sortActs } from '@/lib/util';
+import { categoryOf, fmtDayLong, fmtRange, fmtTime, money, sortActs, sortByTrip } from '@/lib/util';
 import { clockText } from '@/lib/clock';
 
 /**
@@ -12,12 +12,12 @@ export default function PrintView({ trip, days, activities, packing, members }) 
 
   const currency = trip.currency || 'SGD';
   const total = activities.reduce((s, a) => s + Number(a.cost || 0), 0);
-  const refs = activities.filter((a) => (a.booking_ref || '').trim());
+  const refs = activities.filter((a) => (a.booking_ref || '').trim()).sort(sortByTrip);
 
   const byDay = {};
   days.forEach((d) => { byDay[d] = []; });
   activities.forEach((a) => { if (!byDay[a.day]) byDay[a.day] = []; byDay[a.day].push(a); });
-  const strays = activities.filter((a) => !days.includes(a.day));
+  const strays = activities.filter((a) => !days.includes(a.day)).sort(sortByTrip);
 
   const packGroups = {};
   packing.forEach((i) => {

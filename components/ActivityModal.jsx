@@ -466,7 +466,10 @@ export default function ActivityModal({
               </> : null}
               <div className="field">
                 <label className="label" htmlFor="ax">Cost ({currency})</label>
-                <input id="ax" className="input mono" inputMode="decimal" value={draft.cost ?? ''}
+                {/* A cost of nothing shows as the placeholder, not as a 0 that
+                    typing "1500" after made "01500". It still saves as 0. */}
+                <input id="ax" className="input mono" inputMode="decimal"
+                  value={draft.cost === 0 || draft.cost == null ? '' : draft.cost}
                   aria-invalid={costError ? 'true' : undefined}
                   aria-describedby={costError ? 'ax-err' : undefined}
                   placeholder="0" onChange={(e) => set({ cost: e.target.value })} />
