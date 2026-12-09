@@ -830,7 +830,7 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 .tabbar a {
   flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
   border: none; background: transparent; color: var(--text-3); font-size: var(--fs-xs);
-  padding: 6px 2px; min-height: 46px; justify-content: center; cursor: pointer;
+  padding: 6px 2px; min-height: 40px; justify-content: center; cursor: pointer;
   border-radius: 8px; font-weight: 600; text-decoration: none;
 }
 .tabbar a[aria-current="true"] { color: var(--accent); }
@@ -3348,7 +3348,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 .shell { --tabbar-h: 0px; }
 /* Reserve footer space before its first measurement (and without JS). */
 @media (max-width: 860px) {
-  .shell { --tabbar-h: calc(80px + env(safe-area-inset-bottom) + var(--vv-bottom, 0px)); }
+  .shell { --tabbar-h: calc(60px + env(safe-area-inset-bottom) + var(--vv-bottom, 0px)); }
 }
 
 /* ------------------------------------------------------------- presence --- */
