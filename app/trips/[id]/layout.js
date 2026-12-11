@@ -173,7 +173,10 @@ function TripChrome({ tripId, children }) {
           )}
         </TopBar>
 
-        <TodayButton trip={trip} activities={activities} onOpen={() => setTouring(true)} />
+        {/* The Today banner belongs to the itinerary alone. */}
+        {active === 'itinerary' && (
+          <TodayButton trip={trip} activities={activities} onOpen={() => setTouring(true)} />
+        )}
         <div className="body">
           <nav className="rail" aria-label="Trip sections">
             {TRIP_NAV.map((t) => {
