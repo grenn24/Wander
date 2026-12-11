@@ -7,6 +7,7 @@ import { useApp } from '@/components/AppProvider';
 import { dayRange, sortActs, parseQuickAdd, nextSortOrder, humanError } from '@/lib/util';
 import { isSessionTokenError, readWithSessionRecovery } from '@/lib/sessionRecovery';
 import { createSerialQueue } from '@/lib/asyncWork';
+import { createRowWrites } from '@/lib/rowWrites';
 import { mergeAgentHistory } from '@/lib/agentHistory';
 import { removeDownload } from '@/public/offline-store';
 import { moveStay } from '@/lib/lodging';
@@ -43,6 +44,12 @@ export default function TripProvider({ tripId, children }) {
   const [trip, setTrip] = useState(null);
   const [activities, setActivities] = useState([]);
   const [packing, setPacking] = useState([]);
+  // Ticks and edits on the packing list, in order per item, and kept on screen
+  // through realtime reloads until the database has them (lib/rowWrites.js).
+  const packWrites = useRef(null);
+  if (!packWrites.current) packWrites.current = createRowWrites();
+  const packingNow = useRef(packing);
+  packingNow.current = packing;
   const [members, setMembers] = useState([]);
   const [agentHistory, setAgentHistory] = useState([]);
   const historyQueue = useRef(null);
@@ -91,6 +98,7 @@ export default function TripProvider({ tripId, children }) {
     token.current = mine;
     failedLoad.current = false;
     setLoadError('');
+    const packSince = packWrites.current.readStarted();
     try {
       const [t, a, p, m, h] = await readWithSessionRecovery(supabase, () => Promise.all([
         supabase.from('trips').select('*').eq('id', id).maybeSingle(),
@@ -110,7 +118,7 @@ export default function TripProvider({ tripId, children }) {
       setNotFound(false);
       setTrip(t.data);
       if (!a.error) setActivities((a.data || []).slice().sort(sortActs));
-      if (!p.error) setPacking(p.data || []);
+      if (!p.error) setPacking(packWrites.current.overlay(p.data || [], packSince));
       if (!m.error) setMembers(m.data || []);
       if (!h.error) setAgentHistory((prev) => mergeAgentHistory(h.data || [], [
         ...prev.filter((row) => row.trip_id === id),
@@ -916,18 +924,21 @@ export default function TripProvider({ tripId, children }) {
     if (data) setPacking((prev) => [...prev, data]);
   }, [supabase, tripId, fail]);
 
+  /*
+   * Shown at once, saved in order. Ticking and unticking quickly used to send
+   * racing requests, and the realtime reload between them flicked the tick
+   * back; lib/rowWrites.js says how this stops both. A failure puts back what
+   * the database still holds, once, when the item's last change fails.
+   */
   const updatePacking = useCallback(async (id, patch) => {
     if (!supabase) return;
-    let before = null;
-    setPacking((prev) => prev.map((p) => {
-      if (p.id !== id) return p;
-      before = p;
-      return { ...p, ...patch };
-    }));
-    const { error } = await supabase.from('packing_items').update(patch).eq('id', id);
-    if (error) {
-      fail(error);
-      if (before) setPacking((prev) => prev.map((p) => (p.id === id ? before : p)));
+    const current = packingNow.current.find((p) => p.id === id);
+    setPacking((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    const out = await packWrites.current.write(id, patch, current,
+      (change) => supabase.from('packing_items').update(change).eq('id', id));
+    if (out && out.error) {
+      fail(out.error);
+      setPacking((prev) => prev.map((p) => (p.id === id ? { ...p, ...out.values } : p)));
     }
   }, [supabase, fail]);
 

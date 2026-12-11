@@ -513,6 +513,12 @@ to copy.
   pending autosaves for genuine conflicts. Save failures must return `false`
   to the editor, not display a false Saved status. Covered by notes-sync tests.
 
+- Packing item changes (ticks, edits) go through `lib/rowWrites.js`: one
+  request per item at a time, and a realtime reload cannot overwrite an item
+  whose writes are still out or settled after that reload set off. Without it,
+  quick ticks raced and the reload between them flicked the tick back. Covered
+  by `tests/row-writes.test.mjs`.
+
 - Activity editors mount `StaticActivityMap` until expansion; only the expanded
   panel mounts `GoogleMap`. Previews always use light road maps; saved map type
   and theme preferences apply only to interactive maps. Static previews use the authenticated
