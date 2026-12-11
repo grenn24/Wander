@@ -229,8 +229,9 @@ function TripChrome({ tripId, children }) {
           {TRIP_NAV.map((t) => {
             const Icon = TAB_ICONS[t.id];
             return (
-              <Link key={t.id} href={tabHref(t.id)} aria-current={active === t.id}>
-                <span className="ico" aria-hidden="true"><Icon size={18} /></span>{t.label}
+              <Link key={t.id} href={tabHref(t.id)} aria-current={active === t.id} title={t.label}>
+                <span className="ico" aria-hidden="true"><Icon size={20} /></span>
+                <span className="sr-only">{t.label}</span>
               </Link>
             );
           })}
