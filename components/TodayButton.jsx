@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { CalendarCheck, ChevronRight, Clock, Globe, Timer } from 'lucide-react';
 import { offTripClock, tripNow } from '@/public/trip-time';
 import { fmtTime } from '@/lib/util';
+import { activityIcon } from '@/lib/icons';
 
 // "in 25 min", "in 1 h 5 min". tripNow counts whole minutes, rounded up.
 function countdown(minutes) {
@@ -26,12 +27,12 @@ export default function TodayButton({ trip, activities, onOpen }) {
 
   // Every line wraps. Nothing in here is cut off with an ellipsis: a long
   // title simply takes another line, and the card grows to hold it.
-  let title;
-  if (!trip.timezone) title = 'Choose the destination time zone in trip settings';
-  else if (lead) title = lead.title;
-  else title = 'Your day is clear';
-
   const showLead = !!trip.timezone && !!lead;
+  let title; let Icon;
+  if (!trip.timezone) { title = 'Choose the destination time zone in trip settings'; Icon = Globe; }
+  else if (lead) { title = lead.title; Icon = activityIcon(lead); }
+  else { title = 'Your day is clear'; Icon = CalendarCheck; }
+
   // A flight leaves on its airport's clock, which can differ from the trip's;
   // the day view marks that in the accent with the zone's offset, so this does.
   const mark = showLead ? offTripClock(lead, trip.timezone).start : null;
@@ -39,15 +40,22 @@ export default function TodayButton({ trip, activities, onOpen }) {
   const eta = showLead && upNext ? countdown(state.minutesUntil) : '';
 
   return <button type="button" className="today-entry" onClick={onOpen}>
+    <span className="today-entry-icon" aria-hidden="true"><Icon size={18} /></span>
     <span className="today-entry-body">
       <span className="today-entry-meta">
-        {showLead ? <>
-          {upNext ? null : <span className="pulse" aria-hidden="true" />}
-          {upNext ? 'Up next' : 'Now'}
-          {when ? <>{' · '}{upNext ? '' : 'since '}<span className={`mono${mark ? ' off-clock' : ''}`}>{when}</span>
-            {mark ? <> <span className="mono off-clock">{mark.label}</span></> : null}</> : null}
-          {eta ? ` · ${eta}` : null}
-        </> : 'Today'}
+        {/* "Up next" goes without saying once a time or countdown is shown,
+            and leaving it out keeps the line to one row on a phone. */}
+        {!showLead ? <span className="today-entry-item">Today</span>
+          : !upNext ? <span className="today-entry-item"><span className="pulse" aria-hidden="true" />Now</span>
+          : !when && !eta ? <span className="today-entry-item">Up next</span> : null}
+        {when ? <span className="today-entry-item">
+          <Clock size={14} aria-hidden="true" />
+          <span>{upNext ? '' : 'since '}<span className={`mono${mark ? ' off-clock' : ''}`}>{when}</span>
+            {mark ? <> <span className="mono off-clock">{mark.label}</span></> : null}</span>
+        </span> : null}
+        {eta ? <span className="today-entry-item">
+          <Timer size={14} aria-hidden="true" />{eta}
+        </span> : null}
       </span>
       <span className="today-entry-title">{title}</span>
     </span>
