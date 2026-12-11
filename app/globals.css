@@ -3614,10 +3614,15 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   margin: 8px 0 0; font-size: var(--fs-sm); color: var(--text-2);
 }
 .today-place svg { flex: none; color: var(--text-3); }
+.today-later { margin-left: 2px; font-size: .6em; color: var(--text-2); }
 .today-notes {
   margin: 16px 0 0; max-width: 34ch; font-size: var(--fs-sm); line-height: 1.6;
-  color: var(--text-2); white-space: pre-wrap;
+  color: var(--text-3); white-space: pre-wrap; text-align: center;
+  background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden;
 }
+.today-notes[data-open] { display: block; color: var(--text-2); }
 .today-free { margin: 0; font-size: var(--fs-lg); color: var(--text-3); }
 
 /* Next is a line along the foot, not a second card competing with the first. */

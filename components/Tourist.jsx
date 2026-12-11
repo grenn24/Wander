@@ -33,6 +33,33 @@ import { tripNow } from '@/public/trip-time';
  * Nothing here offers to take you to where you already are.
  */
 
+/**
+ * The leg, as a departure board would put it.
+ *
+ * "Singapore Changi Airport (SIN)" is what the booking says; "SIN" is what
+ * the board says, and the title has already named the cities. The flight
+ * number goes too when the title already carries it.
+ */
+const code = (s) => String(s || '').match(/\(([A-Z0-9]{3,4})\)\s*$/)?.[1] || s;
+function legLine(act) {
+  const d = act.details || {};
+  const named = d.code && String(act.title || '').includes(d.code);
+  return transportLine(act.subtype, {
+    ...d,
+    from: code(d.from),
+    to: code(d.to),
+    code: named ? '' : d.code,
+    carrier: named ? '' : d.carrier,
+  });
+}
+
+/** Days a flight lands after it leaves, as the "+1" on a ticket. */
+function landsLater(act) {
+  const to = act.details?.arrival_date;
+  if (!to || !act.day || to <= act.day) return 0;
+  return Math.round((Date.parse(to) - Date.parse(act.day)) / 86400000);
+}
+
 /** Where a place is, handed to whatever the phone uses for directions. */
 function directions(act) {
   if (!act) return '';
@@ -49,6 +76,7 @@ export default function Tourist({ onClose }) {
   const [date, setDate] = useState(() => new Date());
   const [ready, setReady] = useState(false);
   const [routeTo, setRouteTo] = useState(null); // the stop being routed to
+  const [noteOpen, setNoteOpen] = useState(null); // the activity whose notes are open
 
   useEffect(() => { setReady(true); }, []);
 
@@ -86,9 +114,10 @@ export default function Tourist({ onClose }) {
   const onIt = !!now;
   const after = now ? next : null;
   const Icon = lead ? activityIcon(lead) : Ticket;
-  const place = lead ? shortPlace(lead.location) : '';
-  const leg = lead && lead.category === 'transport'
-    ? transportLine(lead.subtype, lead.details) : '';
+  const leg = lead && lead.category === 'transport' ? legLine(lead) : '';
+  // A leg already says where; the street address of an airport says nothing more.
+  const place = lead && !leg ? shortPlace(lead.location) : '';
+  const later = lead ? landsLater(lead) : 0;
   const leadAway = !onIt && live && lead ? away : null;
   const leadTo = onIt ? '' : directions(lead);
   const afterTo = directions(after);
@@ -110,7 +139,7 @@ export default function Tourist({ onClose }) {
       </header>
 
       <main className="today-now">
-        <p className="tiny dim">{trip.timezone ? `Local time · ${trip.timezone}` : "Set the destination time zone in trip settings to show what is happening now."}</p>
+        {trip.timezone ? null : <p className="tiny dim">Set a time zone in trip settings.</p>}
         {lead ? (
           <>
             <span className="today-mark" aria-hidden="true"><Icon size={26} /></span>
@@ -122,18 +151,23 @@ export default function Tourist({ onClose }) {
             <p className="today-at mono">
               {lead.start_time ? fmtTime(lead.start_time) : ''}
               {lead.end_time ? ` – ${fmtTime(lead.end_time)}` : ''}
+              {lead.end_time && later ? <sup className="today-later">+{later}</sup> : null}
             </p>
             {leg ? <p className="today-leg mono">{leg}</p> : null}
-            {lead.subtype === 'flight' ? <p className="small muted">
-              Depart {lead.day} · {lead.details?.departure_timezone || 'zone not set'}<br />
-              Arrive {lead.details?.arrival_date || 'date not set'} · {lead.details?.arrival_timezone || 'zone not set'}
-            </p> : null}
             {place ? <p className="today-place"><MapPin size={14} /> {place}</p> : null}
             {lead.booking_ref ? <p className="today-ref mono">{lead.booking_ref}</p> : null}
             {Number(lead.cost) > 0 ? (
               <p className="today-cost mono">{money(lead.cost, trip.currency)}</p>
             ) : null}
-            {lead.notes ? <p className="today-notes">{clockText(lead.notes)}</p> : null}
+            {/* Two lines at a glance; the rest is a tap away. */}
+            {lead.notes ? (
+              <button type="button" className="today-notes"
+                data-open={noteOpen === lead.id ? '' : undefined}
+                aria-expanded={noteOpen === lead.id}
+                onClick={() => setNoteOpen(noteOpen === lead.id ? null : lead.id)}>
+                {clockText(lead.notes)}
+              </button>
+            ) : null}
             {/* Directions only where you have not arrived yet. */}
             {leadTo ? (
               <button className="btn primary today-go" type="button"
