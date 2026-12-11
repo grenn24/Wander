@@ -10,6 +10,7 @@ import { stopFor } from '@/lib/tripAsk';
 import { fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
 import Waiting, { Skel } from '@/components/Waiting';
 import s from './TripAsk.module.css';
+import { authHeader } from '@/lib/supabase';
 
 /**
  * A map an answer asked for: stops from the trip by their token, other
@@ -59,14 +60,14 @@ export default function AskMap({ spec, trip, days, activities, onOpenStop, onAdd
     if (!todo.length) return;
     placed.current = true;
     setPlacing(true);
-    fetch('/api/places/resolve', {
+    (async () => fetch('/api/places/resolve', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
       body: JSON.stringify({
         items: todo.map((a) => ({ id: a.id, query: a.location, title: a.title, category: a.category, day: a.day })),
         bias: (trip && trip.destination) || '',
       }),
-    })
+    }))()
       .then((res) => (res.ok ? res.json() : { results: [] }))
       .then(({ results }) => Promise.all((results || []).filter((r) => r.found)
         .map((r) => setActivityCoords(r.id, r.lat, r.lng, r.label, r.place_id, r.photo_ref))))

@@ -2,6 +2,7 @@ import { after } from 'next/server';
 import { MODES, computeRoute, routesKey, routesNotConfigured, routesFailure } from '@/lib/routes';
 import { railTransit } from '@/lib/railTransit';
 import { cachedRoute, keepRoute, routeCacheKey } from '@/lib/routeCache';
+import { notSignedIn, userFromRequest } from '@/lib/supabaseServer';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +23,9 @@ const FRESH = { 'Cache-Control': 'private, max-age=120' };
  *           (transit in Japan), so it is not asked for nothing
  */
 export async function POST(req) {
+  // Signed-in readers only: Google bills for every route it is asked for, and
+  // the app only asks from pages behind sign-in.
+  if (!(await userFromRequest(req))) return notSignedIn();
   let body;
   try {
     body = await req.json();

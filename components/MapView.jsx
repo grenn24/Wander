@@ -44,6 +44,7 @@ import {
   showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
 import m from './MapView.module.css';
+import { authHeader } from '@/lib/supabase';
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
@@ -658,7 +659,7 @@ export default function MapView({
     try {
       const res = await fetch('/api/places/resolve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify({
           items: todo.map((a) => ({ id: a.id, query: a.location })),
           bias: trip.destination || '',

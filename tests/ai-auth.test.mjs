@@ -31,13 +31,7 @@ test('every route that calls a model checks who is asking', () => {
     assert.ok(routes.includes(`app/api/${known}/route.js`), `${known} is found`);
   }
   for (const path of routes) {
-    const src = read(path);
-    if (path === 'app/api/places/resolve/route.js') {
-      // The lookup is open, as Google's search is; only its model ranking needs a sign-in.
-      assert.match(src, /reviewAmbiguous && unsure && \(await userFromRequest\(req\)\)/, path);
-    } else {
-      assert.match(src, /userFromRequest\(req\)|asUser\(req\)/, `${path} identifies the caller`);
-    }
+    assert.match(read(path), /userFromRequest\(req\)|asUser\(req\)/, `${path} identifies the caller`);
   }
 });
 
@@ -52,6 +46,9 @@ test('the pages that call those routes send the token', () => {
     ['app/plan/page.js', '/api/plan'],
     ['app/plan/page.js', '/api/places/resolve'],
     ['lib/entryChecks.js', '/api/places/resolve'],
+    ['components/MapView.jsx', '/api/places/resolve'],
+    ['components/AskMap.jsx', '/api/places/resolve'],
+    ['components/TripProvider.jsx', '/api/places/resolve'],
   ];
   for (const [file, route] of calls) {
     const src = read(file);

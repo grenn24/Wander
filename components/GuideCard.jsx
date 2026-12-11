@@ -5,6 +5,7 @@ import Flag from '@/components/Flag';
 import { daysLabel, placeLine } from '@/lib/guideKit';
 import { imageURL, srcSet, sourceOf } from '@/lib/guideFormat';
 import s from './Guides.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 /**
  * A guide on a shelf: the picture and the name lead, the season sits at the
@@ -23,7 +24,7 @@ export default function GuideCard({ guide: j, month = 0, mini = false }) {
             sizes={mini ? '236px' : '(max-width: 640px) 100vw, 380px'}
             alt="" loading="lazy" decoding="async" />
         ) : j.cover_ref ? (
-          <img src={`/api/places/photo?ref=${encodeURIComponent(j.cover_ref)}&w=${mini ? 560 : 900}`}
+          <img src={placePhotoURL(j.cover_ref, mini ? 560 : 900)}
             alt="" loading="lazy" decoding="async" />
         ) : (
           <span className={s.coverBlank} aria-hidden="true"><BookOpen size={26} /></span>

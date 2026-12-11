@@ -17,6 +17,7 @@
  */
 import { poseCss } from '@/lib/globe';
 import { createPin } from './mapPin';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 const KIND = { been: '#b85a3c', planned: '#b8862f', favourite: '#c4506a', idea: '#5f5a55', preview: '#2b2724' };
 const GLYPH = { been: 'tick', planned: 'clock', favourite: 'heart' };
@@ -24,7 +25,7 @@ const GLYPH = { been: 'tick', planned: 'clock', favourite: 'heart' };
 /** Where a place's photograph comes from, small: a guide's cover, or a Google place photo. */
 export function thumbOf(point) {
   if (point.thumb) return point.thumb;
-  if (point.photo_ref) return `/api/places/photo?ref=${encodeURIComponent(point.photo_ref)}&w=160`;
+  if (point.photo_ref) return placePhotoURL(point.photo_ref, 160);
   return null;
 }
 

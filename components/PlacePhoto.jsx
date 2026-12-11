@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { categoryIcon } from '@/lib/icons';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 /**
  * A photo of a stop, fetched through our own route so the Places key stays on
@@ -24,7 +25,7 @@ function PhotoContent({
   // A caller that knows better than the category — a flight, say — can say so.
   const Icon = icon || categoryIcon(category);
   const style = { width: size, height: size, borderRadius: rounded };
-  const url = src || (photoRef ? `/api/places/photo?ref=${encodeURIComponent(photoRef)}&w=${size * 2}` : '');
+  const url = src || (photoRef ? placePhotoURL(photoRef, size * 2) : '');
 
   if (!url || failed) {
     return (

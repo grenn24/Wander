@@ -4,7 +4,7 @@ import {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { getClient, readConfig, missingEnv, configWarning } from '@/lib/supabase';
+import { getClient, readConfig, missingEnv, configWarning, holdSession } from '@/lib/supabase';
 import { humanError } from '@/lib/util';
 import { clockOf, setClock, storeClock } from '@/lib/clock';
 import Toasts from '@/components/Toasts';
@@ -181,6 +181,8 @@ export default function AppProvider({ children }) {
 
     const settle = (s) => {
       if (!alive) return;
+      // Before anything under this draws and looks a place up (lib/geo).
+      holdSession(s);
       if (s?.user?.id) setDownloadOwner(s.user.id).catch(() => {});
       else clearDownloads().catch(() => {});
       // Every return to the tab reads the session again; the same one is not news.

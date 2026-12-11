@@ -272,6 +272,27 @@ at once in the other.
   November 2026; the leaked key no longer works. No reminder needed.
 - `SUPABASE_SERVICE_ROLE_KEY` bypasses row-level security. Server-only, never
   `NEXT_PUBLIC_`.
+- **Every route that calls Google for a reader needs one signed in**
+  (`userFromRequest`): `/api/places/{search,autocomplete,nearby,reverse,details,resolve}`,
+  `/api/routes`, `/api/maps/static`, `/api/airports`, `/api/flights`. `lib/geo.js` sends the
+  token AppProvider holds (`holdSession` in `lib/supabase.js`), never a wait on
+  `getSession`. A new Google route gets the same check, or anyone who finds it
+  runs up the bill.
+- **Two stay open, on purpose, and are bounded instead.** A published guide's
+  page is read with no account, so its place card asks
+  `/api/guides/[slug]/places/[id]`, which looks up only that guide's places and
+  caches each answer by guide and place (`unstable_cache`) as well as at the
+  edge. `/api/places/photo` is open because an `<img>` cannot sign in: it
+  serves one address per photograph and size (`lib/placePhoto.js`, which every
+  caller uses) and redirects any other width, order or extra parameter there,
+  free; a stale reference redirects to the place's current photo. Place Details
+  and the lead-photo lookup are kept in Next's data cache for six hours, since
+  Vercel's edge keeps nothing for a request with an Authorization header.
+- **The backstop is Google's own quota.** Next normalises a query's escapes
+  before the photo route sees it, so the same photograph spelt with other
+  escapes is not redirected and, if Vercel's edge keys on the raw address, is
+  fetched again. Daily request caps per API in Google Cloud Console, and a
+  billing budget alert, bound what anything can cost.
 
 ---
 

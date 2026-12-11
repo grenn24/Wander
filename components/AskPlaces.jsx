@@ -10,11 +10,12 @@ import { retryImport } from '@/lib/chunkRetry';
 import { stopFor } from '@/lib/tripAsk';
 import { fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
 import s from './TripAsk.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 // The map a name opens on, fetched only when one is clicked.
 const MapExplorer = dynamic(() => retryImport(() => import('./MapExplorer')), { ssr: false });
 
-const photoUrl = (ref, w) => `/api/places/photo?ref=${encodeURIComponent(ref)}&w=${w}`;
+const photoUrl = placePhotoURL;
 
 /**
  * Places in an answer, with their pictures: a row of cards for a few

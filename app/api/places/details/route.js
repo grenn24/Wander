@@ -1,10 +1,14 @@
 import { placesKey, notConfigured, placesFailure, placeDetails } from '@/lib/places';
+import { notSignedIn, userFromRequest } from '@/lib/supabaseServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** What Google knows about a place: its photographs, its rating, its reviews. */
 export async function GET(req) {
+  // Signed-in readers only: every call here is billed by Google, and the app
+  // only asks from pages behind sign-in (a published guide has its own route).
+  if (!(await userFromRequest(req))) return notSignedIn();
   if (!placesKey()) return notConfigured();
   const { searchParams } = new URL(req.url);
   const id = searchParams.get('place_id') || '';
@@ -15,18 +19,15 @@ export async function GET(req) {
   }
   try {
     /*
-     * Cached at the edge, keyed by the place.
-     *
-     * This is the priciest of the three calls — Place Details bills per
-     * request — and it used to fire every single time anyone opened an
-     * activity that had a pin. The answer is the same for every reader and
-     * changes about as often as a restaurant redecorates, so six hours at the
-     * CDN turns "once per person per open" into "once per place".
+     * Kept for six hours, keyed by the place, so it is "once per place" rather
+     * than "once per person per open": Place Details bills per request and
+     * used to fire every time anyone opened an activity with a pin. Not at the
+     * edge any more, which keeps nothing for a signed-in request, but Google's
+     * answer in Next's data cache (lib/places placeDetails), shared by every
+     * reader. The browser keeps its own copy for an hour.
      */
     return Response.json(await placeDetails(id), {
-      headers: {
-        'Cache-Control': 'public, s-maxage=21600, stale-while-revalidate=86400',
-      },
+      headers: { 'Cache-Control': 'private, max-age=3600' },
     });
   } catch (e) {
     return placesFailure(e, 'details');
