@@ -521,11 +521,8 @@ table.data td.day { white-space: nowrap; }
 .meter { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
 .meter > div { height: 100%; background: var(--good); border-radius: 0 4px 4px 0; transition: width .25s; }
 
-/* ------------------------------------------------------------- packing --- */
-.pack-item { display: flex; align-items: center; gap: 11px; padding: 9px 12px;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); }
-.pack-item.done .pack-label { text-decoration: line-through; color: var(--text-3); }
-.pack-label { flex: 1; min-width: 0; }
+/* ------------------------------------------------------------ checkbox --- */
+/* The packing list draws its own (components/Packing.module.css). */
 input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
 
 /* -------------------------------------------------------------- people --- */
@@ -1265,7 +1262,7 @@ body::before {
 
 
 /* ------------------------------------------------------------- surfaces --- */
-.act, .stop, .pack-item, .person, .nearby, .tripcard {
+.act, .stop, .person, .nearby, .tripcard {
   background: var(--surface-1);
   border-color: var(--glass-line);
   box-shadow: inset 0 1px 0 var(--glass-edge);
@@ -1351,7 +1348,7 @@ body::before {
 @media (prefers-reduced-transparency: reduce) {
   body::before { display: none; }
   .topbar, .rail, .tabbar, .modal, .act-menu, .mapside, .toast, .card,
-  .act, .stop, .pack-item, .person, .nearby, .tripcard,
+  .act, .stop, .person, .nearby, .tripcard,
   .geo-list, .day-head, .input, .select, .textarea, .quickadd-in {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -1373,7 +1370,7 @@ body::before {
 
 @media print {
   body::before { display: none !important; }
-  .card, .act, .stop, .pack-item, .person, .day-head {
+  .card, .act, .stop, .person, .day-head {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: #fff !important;
@@ -2530,7 +2527,7 @@ body:has(.lp)::before { display: none; }
 /* With the tap flash gone, every tappable surface owes the finger an answer.
    Buttons already had one; these are the row-shaped things that did not. */
 .act:active, .stop:active, .nearby:active, .tripcard:active,
-.pack-item:active, .daychip:active {
+.daychip:active {
   transform: scale(.99);
 }
 .rail a:active, .tabbar a:active, .act-menu a:active, .act-menu button:active,
@@ -2541,7 +2538,7 @@ body:has(.lp)::before { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .act:active, .stop:active, .nearby:active, .tripcard:active,
-  .pack-item:active, .daychip:active { transform: none; }
+  .daychip:active { transform: none; }
 }
 
 /* ------------------------------------------------- location autocomplete -- */
@@ -3542,23 +3539,6 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 .facts-contact .btn { max-width: 100%; overflow: hidden; }
 .facts-contact .btn > :last-child { overflow: hidden; text-overflow: ellipsis; }
 
-/* A group of things to pack. Named the way a person would write it — shouting
-   GENERAL at someone about their socks was never the intention. */
-/* The brief and the button that acts on it, in one row: the field is optional,
-   so it must not look like a step you have to complete first. */
-.pack-ask {
-  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
-  margin: -4px 0 14px;
-}
-.pack-ask .input { flex: 1 1 220px; min-width: 0; }
-.pack-ask .btn { flex: none; }
-.pack-meter { width: 220px; max-width: 100%; margin-top: 8px; }
-
-.pack-group {
-  font-size: var(--fs-sm); font-weight: 650; letter-spacing: .01em;
-  color: var(--text-2); margin-bottom: 8px;
-}
-
 /* A day chip on the map wears the colour its pins do, so the ramp needs no
    legend — the row of chips is the legend. */
 .mapdays .daychip.has-dot { position: relative; padding-left: 18px; }
@@ -3927,13 +3907,13 @@ body::before {
 }
 .topbar, .rail, .tabbar, .modal, .act-menu, .toast, .cmd, .ck,
 .sel-list, .tf-list, .geo-list, .card, .tripcard,
-.pack-item, .person, .nearby, .day-head, .planbox-field,
+.person, .nearby, .day-head, .planbox-field,
 .sharedpill, .tag, .statuspill, .daychip, .today-badge, .rv-locate {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
 
-.card, .tripcard, .pack-item,
+.card, .tripcard,
 .person, .nearby {
   background: var(--surface-1);
   border-color: var(--border);

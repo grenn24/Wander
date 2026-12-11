@@ -1,13 +1,37 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Plus, Sparkles, Loader2 } from 'lucide-react';
+import {
+  X, Plus, Minus, Check, Sparkles, Loader2,
+  Backpack, Shirt, Plug, FileText, Droplets, Pill, Package,
+} from 'lucide-react';
 import Select from '@/components/Select';
 import TravelArt from '@/components/TravelArt';
 import { useApp } from '@/components/AppProvider';
 import { cap } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
+import { PACK_GROUPS as GROUPS } from '@/lib/packingAsk';
+import s from './Packing.module.css';
 
-const GROUPS = ['general', 'clothes', 'tech', 'documents', 'toiletries', 'meds'];
+// One picture per group, so a long list can be scanned by shape as well as by
+// name. Anything older than the list of groups is just a parcel.
+const GROUP_ICONS = {
+  general: Backpack, clothes: Shirt, tech: Plug, documents: FileText, toiletries: Droplets, meds: Pill,
+};
+const iconFor = (g) => GROUP_ICONS[g] || Package;
+const GROUP_OPTIONS = GROUPS.map((g) => {
+  const Icon = iconFor(g);
+  return { value: g, label: cap(g), icon: <Icon size={15} aria-hidden="true" /> };
+});
+
+// A whole number from 1 to 99: the column is an integer, so "2.5" was refused
+// by the database and "-3" was saved as written. 99 is the Assistant's ceiling
+// too (lib/packingAsk.js).
+const MAX_QTY = 99;
+const wholeQty = (v) => Math.min(MAX_QTY, Math.max(1, Math.round(Number(v)) || 1));
+
+// How long an item just ticked off stays in sight under "To pack", so the tick
+// is seen to land before the row goes.
+const LINGER_MS = 900;
 
 export default function Packing({
   items, onAdd, onUpdate, onDelete, trip, days, activities, onAddMany,
@@ -70,8 +94,67 @@ export default function Packing({
   const [category, setCategory] = useState('general');
   const [qty, setQty] = useState(1);
 
+  function submit(e) {
+    e.preventDefault();
+    const t = label.trim();
+    if (!t) { if (addRef.current) addRef.current.focus(); return; }
+    onAdd({ label: t, category, qty: wholeQty(qty) });
+    // The group stays: things tend to be added a few of a kind at a time. The
+    // cursor stays too, so a phone's keyboard is still up for the next one.
+    setLabel(''); setQty(1);
+    if (addRef.current) addRef.current.focus();
+  }
+
+  /*
+   * Everything, or only what is still to pack.
+   *
+   * Half way through packing the list is mostly ticks; "To pack" leaves the
+   * rest. Ticking something off there lets it linger a moment, struck
+   * through, rather than vanishing under the finger.
+   */
+  const [view, setView] = useState('all');
+  const [lingering, setLingering] = useState(() => new Set());
+  const timers = useRef(new Map());
+  useEffect(() => {
+    const live = timers.current;
+    return () => { live.forEach(clearTimeout); live.clear(); };
+  }, []);
+
+  function chooseView(next) {
+    timers.current.forEach(clearTimeout);
+    timers.current.clear();
+    setLingering(new Set());
+    setView(next);
+  }
+
+  function toggle(item, packed) {
+    onUpdate(item.id, { packed });
+    if (view !== 'left' || !packed) return;
+    clearTimeout(timers.current.get(item.id));
+    setLingering((was) => new Set(was).add(item.id));
+    timers.current.set(item.id, setTimeout(() => {
+      timers.current.delete(item.id);
+      setLingering((was) => {
+        const next = new Set(was);
+        next.delete(item.id);
+        return next;
+      });
+    }, LINGER_MS));
+  }
+
+  async function remove(item) {
+    const yes = await askConfirm({
+      title: 'Remove item?',
+      confirmLabel: 'Remove item',
+      body: `Remove “${item.label}” from the packing list?`,
+    });
+    if (yes) onDelete(item.id);
+  }
+
   const packed = items.filter((i) => i.packed).length;
+  const left = items.length - packed;
   const pct = items.length ? Math.round((packed / items.length) * 100) : 0;
+  const allPacked = items.length > 0 && left === 0;
 
   // In the order the Group picker lists them, rather than whichever was added
   // first, so the sections do not reshuffle from one trip to the next.
@@ -83,79 +166,85 @@ export default function Packing({
       map[k].push(i);
     });
     const rank = (k) => (GROUPS.includes(k) ? GROUPS.indexOf(k) : GROUPS.length);
-    return Object.fromEntries(Object.entries(map).sort(([a], [b]) => rank(a) - rank(b)));
+    return Object.entries(map).sort(([a], [b]) => rank(a) - rank(b));
   }, [items]);
 
-  function submit(e) {
-    e.preventDefault();
-    const t = label.trim();
-    if (!t) return;
-    // A whole number of at least one: the column is an integer, so "2.5" was
-    // refused by the database and "-3" was saved as written.
-    onAdd({ label: t, category, qty: Math.max(1, Math.round(Number(qty)) || 1) });
-    setLabel(''); setQty(1);
-  }
+  const sections = grouped
+    .map(([g, all]) => ({
+      g,
+      total: all.length,
+      done: all.filter((i) => i.packed).length,
+      shown: view === 'left' ? all.filter((i) => !i.packed || lingering.has(i.id)) : all,
+    }))
+    .filter((sec) => sec.shown.length);
 
   return (
     <div>
-      <div className="page-head spread">
-        <div>
-          <h2>Packing list</h2>
-          <div className="small muted">{packed} of {items.length} packed</div>
-          {/* The count and its bar in one place; it used to be repeated in a
-              card of its own below the suggestions. */}
-          {items.length ? (
-            <div className="meter pack-meter" role="progressbar" aria-label="Packed"
+      <div className={`page-head ${s.head}`}>
+        <h2>Packing list</h2>
+        {items.length ? (
+          <>
+            <div className={s.status}>
+              <span className={`${s.count}${allPacked ? ` ${s.countDone}` : ''}`}>
+                {allPacked
+                  ? <><Check size={15} aria-hidden="true" /> All {items.length} packed</>
+                  : <><b>{packed}</b> of {items.length} packed</>}
+              </span>
+              <div className={`viewswap ${s.views}`} role="group" aria-label="Show">
+                <button type="button" className="viewswap-b" aria-pressed={view === 'all'}
+                  onClick={() => chooseView('all')}>All</button>
+                <button type="button" className="viewswap-b" aria-pressed={view === 'left'}
+                  onClick={() => chooseView('left')}>To pack</button>
+              </div>
+            </div>
+            <div className={`meter ${s.meter}`} role="progressbar" aria-label="Packed"
               aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
               <div style={{ width: `${pct}%` }} />
             </div>
-          ) : null}
-        </div>
+          </>
+        ) : null}
       </div>
 
+      {/* The brief and the button that acts on it, as one control: the field
+          is optional, so it must not look like a step to complete first. */}
       {onAddMany ? (
-        <form className="pack-ask" onSubmit={(e) => { e.preventDefault(); generate(); }}>
+        <form className={s.ask} onSubmit={(e) => { e.preventDefault(); generate(); }}>
+          <Sparkles size={16} className={s.askIco} aria-hidden="true" />
           <input
-            className="input" value={note} disabled={aiBusy}
+            className={s.askInput} value={note} disabled={aiBusy}
             aria-label="Anything the list should account for"
-            placeholder={items.length
-              ? 'More of something? Colder nights, a hike, formal dinner…'
-              : 'Anything special? Hand luggage only, hiking, travelling with a baby…'}
+            placeholder={items.length ? 'A hike, colder nights…' : 'Carry-on only, a hike, a baby…'}
             onChange={(e) => setNote(e.target.value)}
           />
-          <button className="btn sm" type="submit" disabled={aiBusy}
+          <button className={`btn sm ${s.askGo}`} type="submit" disabled={aiBusy}
             data-tip={note.trim() ? 'Build with this in mind' : 'Build from the trip'}>
-            {aiBusy ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-            {items.length ? ' Suggest more' : ' Build the list'}
+            {aiBusy ? <Loader2 size={15} className="spin" aria-hidden="true" /> : null}
+            {items.length ? 'Suggest more' : 'Build the list'}
           </button>
         </form>
       ) : null}
-      {aiErr ? <div className="err" style={{ marginTop: -8, marginBottom: 12 }}>{aiErr}</div> : null}
+      {aiErr ? <div className={`err ${s.askErr}`} role="alert">{aiErr}</div> : null}
 
-      <form className="card" style={{ marginBottom: 14 }} onSubmit={submit}>
-        <div className="row">
-          <div style={{ flex: '3 1 200px' }}>
-            <label className="label" htmlFor="pl">Item</label>
-            <input id="pl" ref={addRef} className="input" value={label} placeholder="Passport"
-              onChange={(e) => setLabel(e.target.value)} />
+      <form className={s.add} onSubmit={submit}>
+        <label className={s.addField}>
+          <Plus size={18} aria-hidden="true" />
+          <input ref={addRef} className={s.addInput} value={label} aria-label="Item"
+            placeholder="Add an item" enterKeyHint="done"
+            onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        <div className={s.addBar}>
+          <Select className={s.group} label="Group" value={category} onChange={setCategory}
+            options={GROUP_OPTIONS} menuWidth={184} />
+          <div className={s.qty} role="group" aria-label="Quantity">
+            <button type="button" aria-label="One fewer" disabled={wholeQty(qty) <= 1}
+              onClick={() => setQty((q) => wholeQty(q) - 1)}><Minus size={15} /></button>
+            <input className="mono" inputMode="numeric" value={qty} aria-label="How many"
+              onChange={(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              onBlur={() => setQty(wholeQty(qty))} />
+            <button type="button" aria-label="One more" disabled={wholeQty(qty) >= MAX_QTY}
+              onClick={() => setQty((q) => wholeQty(q) + 1)}><Plus size={15} /></button>
           </div>
-          <div style={{ flex: '1 1 120px' }}>
-            <label className="label" htmlFor="pc">Group</label>
-            <Select
-              id="pc" label="Group"
-              value={category}
-              onChange={setCategory}
-              options={GROUPS.map((g) => ({ value: g, label: cap(g) }))}
-            />
-          </div>
-          <div style={{ flex: '0 1 90px' }}>
-            <label className="label" htmlFor="pq">Qty</label>
-            <input id="pq" className="input mono" inputMode="numeric" value={qty}
-              onChange={(e) => setQty(e.target.value)} />
-          </div>
-          <div style={{ flex: '0 1 100px', display: 'flex', alignItems: 'flex-end' }}>
-            <button className="btn primary" style={{ width: '100%' }}><Plus size={16} /> Add</button>
-          </div>
+          <button className={`btn primary sm ${s.addGo}`} type="submit">Add</button>
         </div>
       </form>
 
@@ -167,32 +256,58 @@ export default function Packing({
             Add items above, or have one built from where you are going and how long for.
           </p>
         </div>
+      ) : sections.length === 0 ? (
+        <div className={s.allDone}>
+          <span className={s.allDoneIco}><Check size={18} aria-hidden="true" /></span>
+          <div>
+            <p className={s.allDoneTitle}>Everything is packed</p>
+            <button type="button" className={s.showAll} onClick={() => chooseView('all')}>
+              Show the whole list
+            </button>
+          </div>
+        </div>
       ) : (
-        Object.keys(grouped).map((g) => (
-          <section key={g} style={{ marginBottom: 16 }}>
-            <h3 className="pack-group">{cap(g)}</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-              {grouped[g].map((i) => (
-                <div className={`pack-item${i.packed ? ' done' : ''}`} key={i.id}>
-                  <input type="checkbox" checked={!!i.packed} aria-label={`Packed: ${i.label}`}
-                    onChange={(e) => onUpdate(i.id, { packed: e.target.checked })} />
-                  <span className="pack-label">{i.label}</span>
-                  {i.qty > 1 ? <span className="tag mono">×{i.qty}</span> : null}
-                  <button className="btn ghost sm icon-btn"
-                    data-tip="Remove" aria-label={`Remove ${i.label}`}
-                    onClick={async () => {
-                      const yes = await askConfirm({
-                        title: 'Remove item?',
-                        confirmLabel: 'Remove item',
-                        body: `Remove “${i.label}” from the packing list?`,
-                      });
-                      if (yes) onDelete(i.id);
-                    }}><X size={15} /></button>
-                </div>
-              ))}
-            </div>
-          </section>
-        ))
+        <div className={`${s.groups}${sections.length > 1 ? ` ${s.cols}` : ''}`}>
+          {sections.map(({ g, total, done, shown }) => {
+            const Icon = iconFor(g);
+            const complete = done === total;
+            return (
+              <section key={g} className={s.section}>
+                <h3 className={`${s.groupHead}${complete ? ` ${s.groupDone}` : ''}`}>
+                  <span className={s.groupIco}><Icon size={15} aria-hidden="true" /></span>
+                  {cap(g)}
+                  <span className={s.groupCount}>
+                    {complete ? <Check size={14} aria-hidden="true" /> : null}
+                    <span className="sr-only">{`${done} of ${total} packed`}</span>
+                    <span aria-hidden="true">{`${done}/${total}`}</span>
+                  </span>
+                </h3>
+                <ul className={s.list}>
+                  {shown.map((i) => (
+                    <li key={i.id}
+                      className={`${s.item}${i.packed ? ` ${s.done}` : ''}${view === 'left' && i.packed ? ` ${s.leaving}` : ''}`}>
+                      <label className={s.check}>
+                        <input type="checkbox" className={s.box} checked={!!i.packed}
+                          onChange={(e) => toggle(i, e.target.checked)} />
+                        <span className={s.tick} aria-hidden="true"><Check size={14} strokeWidth={3} /></span>
+                        <span className={s.label}>{i.label}</span>
+                        {i.qty > 1 ? (
+                          <span className={`mono ${s.many}`}>
+                            <span aria-hidden="true">×</span>
+                            <span className="sr-only">, </span>{i.qty}
+                          </span>
+                        ) : null}
+                      </label>
+                      <button type="button" className={s.remove}
+                        data-tip="Remove" aria-label={`Remove ${i.label}`}
+                        onClick={() => remove(i)}><X size={16} /></button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
     </div>
   );
