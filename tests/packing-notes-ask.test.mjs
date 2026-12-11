@@ -130,7 +130,7 @@ const NOTES = 'Visa: none needed\n\nJR Pass\n- buy online\n- collect at Narita\n
 
 test('the notes page reads line by line, numbered, and says when it is cut', () => {
   const text = notesContext(NOTES);
-  assert.match(text, /^Trip notes page: plain text/);
+  assert.match(text, /^Trip notes page: Markdown/);
   assert.match(text, /^1\| Visa: none needed$/m);
   assert.match(text, /^2\| $/m);
   assert.match(text, /^7\| Wi-Fi: TBC$/m);

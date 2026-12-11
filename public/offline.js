@@ -31,6 +31,82 @@ function card(a) {
   }
   return box;
 }
+/*
+ * The trip notes are Markdown. A download keeps them as their syntax tree
+ * (trip.notes_tree, made by the app with lib/notesMarkdown.js), drawn here
+ * with the page's own elements: nothing in the notes is ever run as HTML.
+ * Downloads from before have only the text, shown as it was.
+ */
+const SAFE_LINK = /^(https?:|mailto:|tel:)/i;
+const PHRASING = new Set(['paragraph', 'heading', 'emphasis', 'strong', 'delete', 'link', 'linkReference', 'tableCell']);
+function notesKids(n, into, defs) {
+  for (const c of n.children || []) {
+    const d = notesDraw(c, defs, PHRASING.has(n.type));
+    if (d) into.append(d);
+  }
+  return into;
+}
+function notesLink(url, n, defs) {
+  if (!SAFE_LINK.test(String(url || ''))) return notesKids(n, el('span'), defs);
+  const a = el('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  return notesKids(n, a, defs);
+}
+function notesDraw(n, defs, inline) {
+  const key = String(n.identifier || '').toLowerCase();
+  switch (n.type) {
+    case 'text': return document.createTextNode(clockText(n.value, clock));
+    case 'break': return el('br');
+    case 'paragraph': return notesKids(n, el('p'), defs);
+    case 'heading': { const h = el(`h${Math.min(6, n.depth + 2)}`); h.dataset.level = n.depth; return notesKids(n, h, defs); }
+    case 'strong': return notesKids(n, el('strong'), defs);
+    case 'emphasis': return notesKids(n, el('em'), defs);
+    case 'delete': return notesKids(n, el('del'), defs);
+    case 'inlineCode': return el('code', n.value);
+    case 'link': return notesLink(n.url, n, defs);
+    case 'linkReference': return notesLink(defs.get(key), n, defs);
+    case 'image': case 'imageReference': return el('span', n.alt || '');
+    case 'footnoteReference': return el('sup', n.label || n.identifier);
+    case 'list': {
+      const list = el(n.ordered ? 'ol' : 'ul');
+      if (n.ordered && n.start > 1) list.start = n.start;
+      for (const item of n.children) {
+        const li = el('li');
+        if (typeof item.checked === 'boolean') {
+          li.className = 'task'; li.dataset.checked = item.checked;
+          li.append(el('span', item.checked ? '✓' : '○', 'tick'), notesKids(item, el('div'), defs));
+        } else notesKids(item, li, defs);
+        list.append(li);
+      }
+      return list;
+    }
+    case 'blockquote': return notesKids(n, el('blockquote'), defs);
+    case 'code': { const pre = el('pre'); pre.append(el('code', n.value)); return pre; }
+    case 'thematicBreak': return el('hr');
+    case 'table': {
+      const table = el('table');
+      n.children.forEach((row, r) => {
+        const tr = el('tr');
+        row.children.forEach((cell) => tr.append(notesKids(cell, el(r ? 'td' : 'th'), defs)));
+        table.append(tr);
+      });
+      return table;
+    }
+    case 'html': return inline ? document.createTextNode(n.value) : el('p', n.value, 'asis');
+    case 'definition': return null;
+    default: return n.children ? notesKids(n, el(inline ? 'span' : 'div'), defs) : null;
+  }
+}
+function tripNotes(trip) {
+  const tree = trip.notes_tree;
+  if (!tree || !Array.isArray(tree.children)) return el('p', clockText(trip.notes, clock), 'card notes');
+  const defs = new Map();
+  (function walk(n) {
+    if (n.type === 'definition') defs.set(String(n.identifier || '').toLowerCase(), n.url);
+    (n.children || []).forEach(walk);
+  }(tree));
+  return notesKids(tree, el('div', null, 'card notes-md'), defs);
+}
 async function render() {
   try {
     const saved = await listDownloads();
@@ -62,7 +138,7 @@ async function render() {
     const ordered = activities.slice().sort((a, b) => a.day.localeCompare(b.day) || (a.start_time || '99').localeCompare(b.start_time || '99') || (a.sort_order || 0) - (b.sort_order || 0));
     let day;
     for (const a of ordered) { if (a.day !== day) { day = a.day; root.append(el('h2', day)); } root.append(card(a)); }
-    if (trip.notes) root.append(el('h2', 'Trip notes'), el('p', clockText(trip.notes, clock), 'card notes'));
+    if (trip.notes) root.append(el('h2', 'Trip notes'), tripNotes(trip));
     if (packing.length) {
       root.append(el('h2', 'Packing list')); const list = el('ul', null, 'packing');
       packing.forEach((p) => list.append(el('li', `${p.packed ? '✓' : '○'} ${p.label}${p.qty > 1 ? ` × ${p.qty}` : ''}`))); root.append(list);

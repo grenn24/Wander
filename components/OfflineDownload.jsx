@@ -5,6 +5,7 @@ import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import { listDownloads, removeDownload, saveDownload, tripSnapshot } from '@/public/offline-store';
 import { clockStamp } from '@/lib/clock';
+import { notesTree } from '@/lib/notesMarkdown';
 
 export default function OfflineDownload() {
   const { user, supabase } = useApp();
@@ -33,6 +34,8 @@ export default function OfflineDownload() {
       ]);
       if (t.error || a.error || p.error || !t.data) throw new Error('Could not download the complete trip. Check your connection and access, then retry.');
       const snapshot = tripSnapshot(user.id, t.data, a.data || [], p.data || []);
+      // The notes are Markdown: the reader draws them from their syntax tree, having no parser of its own.
+      snapshot.trip.notes_tree = notesTree(snapshot.trip.notes);
       await saveDownload(snapshot);
       setSaved(snapshot.savedAt);
       navigator.storage?.persist?.().catch(() => {});

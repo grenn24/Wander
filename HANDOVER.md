@@ -203,7 +203,8 @@ are buttons, not links in the text (the owner's call), and stay in Wander: a
 stop opens in the itinerary and on Wander's own map (both take
 `?focus=<activity id>`), never Google Maps; only Flight status leaves. The
 packing list shows as checkboxes, packed ones ticked; the trip's own notes
-(`trips.notes`) are a section of their own, but never a reason to send.
+(`trips.notes`, Markdown drawn by `notesHtml`) are a section of their own, but
+never a reason to send.
 Pictures: the trip's cover across the top (else the day's first place
 photograph) and each stop's own beside it, cut to exact sizes by
 `/api/notify/picture` with sharp (mail apps can't crop; `lib/notify/pictures.js`
@@ -607,6 +608,51 @@ Match the surrounding code — it is consistent and deliberate.
 - `public/promo/wander-promo.mp4` and its poster were recorded before this
   redesign, so the tour's first scene shows the previous landing page.
   Re-record when convenient.
+
+### Trip notes are Markdown, edited two ways (11 December 2026)
+
+- `trips.notes` is still one text column, now read as Markdown (GitHub's
+  flavour) by `lib/notesMarkdown.js`, which every reader shares. No migration:
+  plain notes read as they were written because two rules differ from
+  Markdown. A single line break is a line break. A line typed straight under
+  a list item or quote, not indented, is its own paragraph; Markdown's "lazy
+  continuation" would tick off "Wi-Fi: abc" with the "- [x] Rail pass" above
+  it. Also, "- [ ]" with nothing after it is an empty checkbox.
+- Not HTML or JSON (the owner allowed either): Markdown is the one form both
+  views edit as it is, and the Assistant's line-numbered edits
+  (`lib/notesAsk.js`, `lib/listEdits.js`), `notesSync`'s text merge, the email's
+  text part and old offline copies all keep working on text. `NOTES_RULE` now
+  tells the Assistant which Markdown it may write.
+- `components/Notes.jsx` has a Formatted / Markdown switch in its heading. It
+  is this device's choice (localStorage `wander:notes-view`). Formatted is
+  `components/NotesEditor.jsx` (Tiptap 3, exact versions pinned), converted
+  through `notesDoc` / `docNotes`. What the editor has no form for (tables,
+  images, HTML, footnotes, numbered checklists) travels through untouched as
+  `notesRaw` / `notesRawInline` nodes holding the source, shown read-only with
+  "Edit this in Markdown". It writes only when someone edits. The first edit
+  can respell (a blank line before a list, "*" bullets as "-") but never
+  changes what the notes say: `tests/notes-markdown.test.mjs` pins the round
+  trip, and the converter was fuzzed.
+- Readers: print draws `NotesRender` (lazily imported, so the parser is not
+  in every trip page's bundle); the briefing email uses `notesHtml`; the
+  offline reader draws `trip.notes_tree`, a tree made at download time, with
+  DOM calls only (old downloads fall back to plain text; `sw.js` is at
+  `wander-reader-v4`). Links open only http(s), mailto and tel (`safeHref`).
+  HTML in the notes is shown as text and never run.
+- Gotchas:
+  - Tiptap's `useEditorState` snapshot has no editor until the first
+    transaction, so the selector falls back to `useEditor`'s editor. Without
+    that, the toolbar never appears.
+  - Ticking a checkbox doesn't focus the editor, so a phone's keyboard stays
+    shut.
+  - Inline code is non-inclusive: what is typed after it is words again.
+  - Anything that looks like a web or email address becomes a link (GFM's
+    bare links).
+- Not verified: a physical phone's keyboard, real mail clients, the offline
+  reader in a browser with the new tree, and the editor inside the signed-in
+  trip shell (its sticky toolbar sits at `--topbar-h` + `--strip-h`). Checked:
+  tests, build, and a local page with Playwright, phone and desktop, light
+  and dark.
 
 ### How an entry gets into a trip (28 November 2026)
 

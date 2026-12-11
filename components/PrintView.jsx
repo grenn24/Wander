@@ -1,6 +1,25 @@
 'use client';
+import { useEffect, useState } from 'react';
 import { categoryOf, fmtDayLong, fmtRange, fmtTime, money, sortActs } from '@/lib/util';
 import { clockText } from '@/lib/clock';
+
+/*
+ * The trip notes are Markdown, drawn formatted by NotesRender. That brings
+ * a Markdown parser, which every trip page would otherwise load for a print
+ * that may never come: it is fetched once the notes are here, and the plain
+ * text stands in until it is.
+ */
+function PrintNotes({ text }) {
+  const [Render, setRender] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    import('@/components/NotesRender').then((m) => { if (alive) setRender(() => m.default); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  return Render
+    ? <Render text={text} className="notes-md p-notes-block" />
+    : <div className="p-notes-block p-notes-plain">{clockText(text)}</div>;
+}
 
 /**
  * Always mounted, hidden on screen, shown only by the print stylesheet — so
@@ -136,7 +155,7 @@ export default function PrintView({ trip, days, activities, packing, members }) 
       {(trip.notes || '').trim() ? (
         <section className="p-day">
           <h2>Notes</h2>
-          <div className="p-notes-block">{clockText(trip.notes)}</div>
+          <PrintNotes text={trip.notes} />
         </section>
       ) : null}
     </div>

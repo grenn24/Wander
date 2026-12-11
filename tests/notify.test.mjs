@@ -213,7 +213,9 @@ test('the trip’s own notes come with their lines, cut short past a length', ()
   assert.equal(m.tripNotes, 'Rail pass in the blue folder\n\n- Hotel wifi: <gracery>\n- Cash for the onsen & lockers');
   const { html, text } = briefingEmail(m, { links: { ...links, notes: 'https://w.test/trips/t1/notes' } });
   assert.ok(html.includes('>Trip notes</div>'));
-  assert.ok(html.includes('Rail pass in the blue folder<br><br>- Hotel wifi: &lt;gracery&gt;<br>- Cash for the onsen &amp; lockers'));
+  // Markdown, drawn: the list a list, the HTML in it shown as the text it is.
+  assert.ok(html.includes('<div style="margin:0;">Rail pass in the blue folder</div><ul style="margin:10px 0 0;padding:0 0 0 24px;">'
+    + '<li style="margin:2px 0;">Hotel wifi: &lt;gracery&gt;</li><li style="margin:2px 0;">Cash for the onsen &amp; lockers</li></ul>'));
   assert.ok(html.includes('href="https://w.test/trips/t1/notes"') && html.includes('>Open the trip notes</a>'));
   assert.ok(text.includes('Trip notes\nRail pass in the blue folder\n\n- Hotel wifi: <gracery>'));
   assert.ok(text.includes('Open the trip notes: https://w.test/trips/t1/notes'));
