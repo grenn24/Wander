@@ -52,7 +52,7 @@ export async function POST(req) {
 
   let body;
   try {
-    body = await req.json();
+    body = (await req.json()) || {};
   } catch (e) {
     return Response.json({ error: 'Malformed request.' }, { status: 400 });
   }

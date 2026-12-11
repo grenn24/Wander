@@ -412,10 +412,8 @@ create policy favourites_read_own on public.favourites for select to authenticat
 drop policy if exists favourites_delete_own on public.favourites;
 create policy favourites_delete_own on public.favourites for delete to authenticated
   using (user_id = auth.uid());
--- A trip can only be favourited by someone on it.
-drop policy if exists favourites_insert_own on public.favourites;
-create policy favourites_insert_own on public.favourites for insert to authenticated
-  with check (user_id = auth.uid() and (trip_id is null or public.is_trip_member(trip_id)));
+-- The insert policy needs public.is_trip_member, so it is made with the other
+-- row-level policies, after the functions: here, a fresh database stopped on it.
 
 -- ---------------------------------------------------------------- guides ---
 -- Trips written as journals. One table is both the catalogue and the guide
@@ -785,6 +783,11 @@ drop policy if exists plan_drafts_own on public.plan_drafts;
 create policy plan_drafts_own on public.plan_drafts for all to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
+
+-- A trip can only be favourited by someone on it.
+drop policy if exists favourites_insert_own on public.favourites;
+create policy favourites_insert_own on public.favourites for insert to authenticated
+  with check (user_id = auth.uid() and (trip_id is null or public.is_trip_member(trip_id)));
 
 -- ---------------------------------------------------------------- realtime ---
 alter table public.trips         replica identity full;

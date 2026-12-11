@@ -28,3 +28,14 @@ test('the time where the trains run, whatever the phone says', async () => {
   assert.equal(clockMinutes('18:05'), 1085);
   assert.equal(clockMinutes(''), null);
 });
+
+test('lists across a trip read in its order: by day, then time, untimed last', async () => {
+  const { sortByTrip } = await import('../lib/util.js');
+  const rows = [
+    { id: 'hotel', day: '2026-12-06', start_time: null },
+    { id: 'museum', day: '2026-12-07', start_time: '14:00' },
+    { id: 'flight', day: '2026-12-06', start_time: '07:30' },
+    { id: 'breakfast', day: '2026-12-07', start_time: '08:00' },
+  ];
+  assert.deepEqual(rows.slice().sort(sortByTrip).map((r) => r.id), ['flight', 'hotel', 'breakfast', 'museum']);
+});

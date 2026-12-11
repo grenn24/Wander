@@ -17,7 +17,7 @@ import { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
 import { authHeader } from '@/lib/supabase';
 import { categoryOf, fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
-import { activityIcon, categoryIcon } from '@/lib/icons';
+import { activityIcon } from '@/lib/icons';
 import { expandAll } from '@/lib/tripChanges';
 import { clockText } from '@/lib/clock';
 import useApplyChanges from '@/components/useApplyChanges';

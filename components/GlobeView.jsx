@@ -32,6 +32,7 @@ import {
 } from '@/lib/globe';
 import { fmtRange, fmtDay, fmtTime, humanError, todayISO, shortPlace } from '@/lib/util';
 import s from './Globe.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 const GlobeCanvas = dynamic(() => retryImport(() => import('./GlobeCanvas')), {
   ssr: false,
@@ -74,7 +75,7 @@ function missingTable(e) {
   return /42P01|PGRST205|saved_places/.test(`${e && e.code} ${e && e.message}`);
 }
 
-const photoURL = (ref, w) => `/api/places/photo?ref=${encodeURIComponent(ref)}&w=${w}`;
+const photoURL = placePhotoURL;
 
 /**
  * Where you have been and where you might go, on a globe.

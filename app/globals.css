@@ -173,7 +173,6 @@ small { font-size: var(--fs-xs); }
 /* A display serif at 400 reads lighter than a bold sans, so the sizes step up
    to keep the same presence on the page. */
 .page-head h2 { font-size: var(--fs-2xl); }
-.tripcard-name { font-size: 19px; }
 
 .mono, .act-t, .act-t2, .act-cost, .act-ref, .day-total,
 .kpi-value, .bar-val, table.data td.num, .planact-time, .planact-cost {

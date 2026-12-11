@@ -111,6 +111,22 @@ function TripChrome({ tripId, children }) {
     if (active && REMEMBERED.includes(active)) writeTripTab(browserStorage(), tripId, active);
   }, [active, tripId]);
 
+  /*
+   * The browser tab says which trip, and where in it. The trip is only known
+   * once it has loaded in the browser, so this cannot be the route's metadata.
+   * Put back on the way out only if it is still ours: the page being opened
+   * may already have set its own.
+   */
+  const tripName = trip && trip.name;
+  const tabLabel = (TRIP_NAV.find((t) => t.id === active) || {}).label || '';
+  useEffect(() => {
+    if (!tripName) return undefined;
+    const was = document.title;
+    const mine = `${tripName}${tabLabel ? ` · ${tabLabel}` : ''} — Wander`;
+    document.title = mine;
+    return () => { if (document.title === mine) document.title = was; };
+  }, [tripName, tabLabel]);
+
   if (ready && notFound) {
     return (
       <div className="shell">

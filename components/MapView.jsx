@@ -2,14 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  Compass, MapPinOff, Loader2, Plus, SquarePen, X,
-  Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
+  Compass, MapPinOff, Plus, SquarePen, X,
+  ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
   Bookmark, Trash2,
 } from 'lucide-react';
 import {
   fmtDay, fmtDayTiny, fmtTime, shortPlace, sortActs, zonedNow, clockMinutes,
 } from '@/lib/util';
-import { categoryIcon } from '@/lib/icons';
 import {
   reverseGeocode, nearby, searchPlaces, haversine, activityDistance, activityEnd, placeDetails,
   NEARBY_KINDS,
@@ -17,7 +16,6 @@ import {
 import GoogleMap, {
   googleMapsAvailable, catColor, dayColor,
 } from '@/components/GoogleMap';
-import PlacePhoto from '@/components/PlacePhoto';
 import PlacePanel, { PlaceRoute } from '@/components/PlacePanel';
 import MapExploreBar from '@/components/MapExploreBar';
 import MapFindsStrip from '@/components/MapFindsStrip';
@@ -46,6 +44,7 @@ import {
   showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
 import m from './MapView.module.css';
+import { authHeader } from '@/lib/supabase';
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
@@ -206,7 +205,6 @@ export default function MapView({
     },
     onSize: setSheetSize,
   });
-  const [panelView, setPanelView] = useState('explore');
   // The day being shown, on a phone: one button over the map, its days in a list.
   const [dayEl, setDayEl] = useState(null);
   const [dayOpen, setDayOpen] = useState(false);
@@ -661,7 +659,7 @@ export default function MapView({
     try {
       const res = await fetch('/api/places/resolve', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
         body: JSON.stringify({
           items: todo.map((a) => ({ id: a.id, query: a.location })),
           bias: trip.destination || '',
@@ -856,7 +854,7 @@ export default function MapView({
       address: p.location || '', type_label: p.detail && p.detail !== p.location ? p.detail : '',
     });
     // Beside the panel it is a card of its own; the list stays where it was scrolled to.
-    if (!room.beside) openPanel('explore');
+    if (!room.beside) openPanel();
   }
 
   /*
@@ -876,7 +874,7 @@ export default function MapView({
       id: a.id, kind: 'stop', name: a.title || '', lat: Number(a.lat), lng: Number(a.lng), place_id: a.place_id || null,
       photo_ref: a.photo_ref || null, category: null, address: a.location || '', type_label: '', stop: a,
     });
-    if (!room.beside) { setTrainHop(null); openPanel('explore'); }
+    if (!room.beside) { setTrainHop(null); openPanel(); }
   }
 
   /** One of Google's own places, tapped on the map. */
@@ -1016,12 +1014,11 @@ export default function MapView({
   const pinOfBookmark = (b) => (mapPlaces.find((p) => p.bookmarkId === b.id) || {}).id || null;
 
   /* Results nobody can see are not results. Asking for some opens the panel. */
-  function openPanel(view = 'explore') {
-    setPanelView(view);
+  function openPanel() {
     setSheetOpen(true);
     if (panelScrollRef.current) panelScrollRef.current.scrollTop = 0;
   }
-  const reveal = () => openPanel('explore');
+  const reveal = () => openPanel();
 
   /* ---------------------------------------------------------------- map --- */
 
@@ -1420,7 +1417,7 @@ export default function MapView({
           </div>
         ) : (
           <div className="mappanel-compact">
-            <button type="button" className="map-stops-trigger" onClick={() => openPanel('stops')}
+            <button type="button" className="map-stops-trigger" onClick={() => openPanel()}
               aria-label={`${shownStops.length} ${shownStops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
               <List size={15} aria-hidden="true" />
               {shownStops.length}

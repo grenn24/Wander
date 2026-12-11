@@ -195,6 +195,11 @@ test('suggestions fit the trip', () => {
   assert.equal(askSuggestions(trip, acts, '2026-12-15')[2], 'Open late near us');
   assert.equal(askSuggestions(trip, acts, '2026-12-30')[2], 'Sum up the trip');
   assert.equal(askSuggestions({ ...trip, destination: 'Tokyo, Japan' }, [], '2026-11-21')[0], 'What to see in Tokyo');
+  // Under way: today, else the busiest day still to come, never one already gone.
+  assert.equal(askSuggestions(trip, acts, '2026-12-14')[0], 'Map out today');
+  const later = [...acts, A('a4', { day: '2026-12-16' })];
+  assert.equal(askSuggestions(trip, later, '2026-12-15')[0], 'Map out day 5');
+  assert.equal(askSuggestions(trip, acts, '2026-12-15')[0], 'What to see in Tokyo');
 });
 
 test('the blank page greets in a few ways, all short', () => {

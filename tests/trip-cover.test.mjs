@@ -12,7 +12,8 @@ test('a trip draws its own picture before the place photograph it was given', ()
   const own = { cover_path: `${TRIP}/abc123.webp`, cover_ref: 'places/ChIJ/photos/AV' };
   assert.equal(coverURL(own, 400, HOST), `${HOST}/storage/v1/object/public/trip-covers/${TRIP}/abc123.webp`);
   const borrowed = { cover_ref: 'places/ChIJ/photos/AV' };
-  assert.equal(coverURL(borrowed, 88, HOST), '/api/places/photo?ref=places%2FChIJ%2Fphotos%2FAV&w=88');
+  // At the smallest of the photo route's sizes that is wide enough (lib/placePhoto).
+  assert.equal(coverURL(borrowed, 88, HOST), '/api/places/photo?ref=places%2FChIJ%2Fphotos%2FAV&w=160');
   // Nothing to draw: the list shows its placeholder.
   assert.equal(coverURL({}, 400, HOST), null);
   assert.equal(coverURL(null, 400, HOST), null);
@@ -67,7 +68,7 @@ test('the image viewer is given the cover as a file or as a Google reference', (
 test('a borrowed photograph is asked for wide enough for the trip page unless told otherwise', () => {
   assert.equal(
     heroCoverURL({ cover_ref: 'places/ChIJ/photos/AV' }, '', undefined, HOST),
-    '/api/places/photo?ref=places%2FChIJ%2Fphotos%2FAV&w=1920',
+    '/api/places/photo?ref=places%2FChIJ%2Fphotos%2FAV&w=2400',
   );
 });
 

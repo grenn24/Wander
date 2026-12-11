@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   calendarRange, overlapsTrip, readCommandCalendar, calendarContext, explicitlyNeedsCalendar, editCalendar, ownTurns,
+  eventWindow, onTripDays,
 } from '../lib/commandCalendar.js';
 
 const trip = { start_date: '2026-11-26', end_date: '2026-12-03' };
@@ -127,4 +128,22 @@ test('command authenticates and awaits calendar before AI, with no client diary 
   assert.match(client, /Authorization: `Bearer \$\{token\}`/);
   const editor = readFileSync(new URL('../lib/tripEdits.js', import.meta.url), 'utf8');
   assert.match(editor, /If one booking clearly matches, propose adding it without asking/);
+});
+
+test('the itinerary and planner calendar window reaches past UTC midnight at both ends of the trip', () => {
+  const { timeMin, timeMax } = eventWindow('2026-12-06', '2026-12-12');
+  // 8am on day one in Tokyo is 11pm the day before in UTC; 9pm on the last day in New York is the next day.
+  assert.ok(timeMin <= '2026-12-05T23:00:00.000Z');
+  assert.ok(timeMax >= '2026-12-13T02:00:00.000Z');
+  const tokyoMorning = { start: '2026-12-06T08:00:00+09:00', end: '2026-12-06T09:00:00+09:00', allDay: false };
+  const newYorkEvening = { start: '2026-12-12T21:00:00-05:00', end: '2026-12-12T23:00:00-05:00', allDay: false };
+  assert.equal(onTripDays(tokyoMorning, '2026-12-06', '2026-12-12'), true);
+  assert.equal(onTripDays(newYorkEvening, '2026-12-06', '2026-12-12'), true);
+  // What the wider window brings in from either side is left out again.
+  assert.equal(onTripDays({ start: '2026-12-05T22:00:00+09:00', end: '2026-12-05T23:00:00+09:00' }, '2026-12-06', '2026-12-12'), false);
+  assert.equal(onTripDays({ start: '2026-12-13T08:00:00-05:00', end: '2026-12-13T09:00:00-05:00' }, '2026-12-06', '2026-12-12'), false);
+  // All-day events end the day after their last day; one that only touches the start still counts.
+  assert.equal(onTripDays({ start: '2026-12-05', end: '2026-12-06', allDay: true }, '2026-12-06', '2026-12-12'), false);
+  assert.equal(onTripDays({ start: '2026-12-04', end: '2026-12-07', allDay: true }, '2026-12-06', '2026-12-12'), true);
+  assert.equal(onTripDays({ start: '', end: '' }, '2026-12-06', '2026-12-12'), false);
 });

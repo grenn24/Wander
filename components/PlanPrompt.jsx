@@ -114,7 +114,8 @@ export default function PlanPrompt({ autoFocus = false, compact = false, rotate 
     router.push(`/plan?q=${encodeURIComponent(q)}${shots.length ? '&shots=1' : ''}`);
   }
 
-  function useSample(s) {
+  // Not a hook, whatever React's linter would read into a "use" name.
+  function takeSample(s) {
     setValue(s);
     if (areaRef.current) areaRef.current.focus();
   }
@@ -191,7 +192,7 @@ export default function PlanPrompt({ autoFocus = false, compact = false, rotate 
 
       <div className="planbox-samples">
         {shown.map((s) => (
-          <button key={s} type="button" className="samplechip" onClick={() => useSample(s)}>
+          <button key={s} type="button" className="samplechip" onClick={() => takeSample(s)}>
             {s}
           </button>
         ))}

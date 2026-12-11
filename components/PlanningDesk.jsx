@@ -10,6 +10,7 @@ import { clamp, deskAnchor, deskPosition, readDesk, writeDesk } from '@/lib/plan
 import { deskChanges, rememberDesk, seenDesk, sharedDesk } from '@/lib/sharedPlanningDesk';
 import { prepareDeskImage } from '@/lib/deskImages';
 import styles from './PlanningDesk.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 const PAPER_COLOURS = ['sand', 'sage', 'rose', 'sky', 'lavender', 'peach'];
 
@@ -30,7 +31,7 @@ function DeskPhoto({ blob, name }) {
  */
 function PlaceShot({ photo }) {
   return <>
-    <img src={`/api/places/photo?ref=${encodeURIComponent(photo.ref)}&w=640`} alt={photo.place || 'Place photo'} draggable={false} loading="lazy" />
+    <img src={placePhotoURL(photo.ref, 640)} alt={photo.place || 'Place photo'} draggable={false} loading="lazy" />
     <a className={styles.credit} href={photo.authorUri || 'https://maps.google.com'} target="_blank" rel="noreferrer"
       onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>{photo.author ? `Photo: ${photo.author}` : 'Photo: Google'}</a>
   </>;

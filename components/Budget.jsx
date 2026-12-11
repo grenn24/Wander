@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { BarChart3, Table2, Settings } from 'lucide-react';
-import { CATEGORIES, categoryOf, fmtDay, money } from '@/lib/util';
+import { CATEGORIES, categoryOf, fmtDay, money, sortByTrip } from '@/lib/util';
 import { splitBudget } from '@/lib/budgetSplit';
 import { categoryIcon } from '@/lib/icons';
 import { spending } from '@/lib/expenses';
@@ -205,7 +205,7 @@ export default function Budget({ trip, days, activities, members = [], onSplitCh
               <tr><th>Activity</th><th>Day</th><th>Type</th><th className="num">Cost</th></tr>
             </thead>
             <tbody>
-              {activities.filter((a) => Number(a.cost || 0) > 0).map((a) => (
+              {activities.filter((a) => Number(a.cost || 0) > 0).sort(sortByTrip).map((a) => (
                 <tr key={a.id}>
                   <td>{a.title}</td>
                   <td className="muted day">{fmtDay(a.day)}</td>

@@ -23,13 +23,14 @@ import { tokenize, paragraphs, plainText, videoSpot, imageURL, srcSet, sourceOf,
 import { sectionsOf, routeOf } from '@/lib/guideMap';
 import GuideScrollMap, { mapsReady } from '@/components/GuideScrollMap';
 import { BRIEF_KEY } from '@/lib/planBrief';
-import { placeDetails, searchPlaces } from '@/lib/geo';
+import { guidePlace } from '@/lib/geo';
 import { addDays, fmtRange, todayISO, shortPlace } from '@/lib/util';
 import { clockText } from '@/lib/clock';
 import useStoredClock from '@/components/useStoredClock';
 import { useModalChrome } from '@/lib/useModal';
 import useSheetDismiss from '@/components/useSheetDismiss';
 import s from './Guides.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 const memoryKey = (slug) => `wander:guide:${slug}`;
 // A guide was called a journey until September 2026, and someone who read one
@@ -354,7 +355,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
             src={imageURL(cover, 1600, QUALITY.best)} srcSet={srcSet(cover, [960, 1600, 2400, 3200], QUALITY.best)}
             sizes="(max-width: 1280px) 100vw, 1240px" />
         ) : hero ? (
-          <img className={s.heroImg} alt="" src={`/api/places/photo?ref=${encodeURIComponent(hero.ref)}&w=2400`} />
+          <img className={s.heroImg} alt="" src={placePhotoURL(hero.ref, 2400)} />
         ) : null}
         {/* The whole cover opens the viewer. It sits before the credit and the photo count in the
             markup so they stay on top and keep their own clicks, and is skipped by the keyboard
@@ -499,7 +500,7 @@ export default function GuideJournal({ guide: doc, hero = null }) {
       ) : null}
 
       {openPlace ? (
-        <PlaceCard key={openPlace.id} place={openPlace} anchor={open.anchor} kept={!dropped.has(openPlace.id)}
+        <PlaceCard key={openPlace.id} slug={doc.slug} place={openPlace} anchor={open.anchor} kept={!dropped.has(openPlace.id)}
           onToggle={() => toggle(openPlace.id)} onClose={() => setOpen(null)}
           onPhotos={(photos, index) => { setOpen(null); setViewer({ photos, index }); }} />
       ) : null}
@@ -627,29 +628,21 @@ function PhotoBlock({ block: b, tilt = 0, onOpen }) {
  * A place, opened from its name in the text: its photographs from Google at
  * full size, the note the journal gives it, and whether it stays in your
  * version. Looked up when opened, never stored — Google allows keeping the
- * place ID, not what it returns for it.
+ * place ID, not what it returns for it. Through the guide's own route, since
+ * a guide is read by people with no account (lib/geo guidePlace).
  */
-function PlaceCard({ place, anchor, kept, onToggle, onClose, onPhotos }) {
+function PlaceCard({ slug, place, anchor, kept, onToggle, onClose, onPhotos }) {
   const clock = useStoredClock();
   const [info, setInfo] = useState({ loading: true, photos: [], mapsUri: '' });
 
   useEffect(() => {
     let live = true;
-    (async () => {
-      try {
-        let id = place.place_id;
-        if (!id) {
-          const [hit] = await searchPlaces(place.q);
-          id = hit && hit.place_id;
-        }
-        const d = id ? await placeDetails(id) : null;
-        if (live) setInfo({ loading: false, photos: (d && d.photos) || [], mapsUri: (d && d.mapsUri) || '' });
-      } catch (e) {
-        if (live) setInfo({ loading: false, photos: [], mapsUri: '' });
-      }
-    })();
+    guidePlace(slug, place.id).then(
+      (d) => { if (live) setInfo({ loading: false, photos: d.photos || [], mapsUri: d.mapsUri || '' }); },
+      () => { if (live) setInfo({ loading: false, photos: [], mapsUri: '' }); },
+    );
     return () => { live = false; };
-  }, [place.place_id, place.q]);
+  }, [slug, place.id]);
 
   const first = info.photos[0];
   return (
@@ -658,7 +651,7 @@ function PlaceCard({ place, anchor, kept, onToggle, onClose, onPhotos }) {
         {first ? (
           <button type="button" className={s.placeShot} {...warmOn(first)} onClick={() => onPhotos(info.photos, 0)}
             aria-label={`See photographs of ${place.name}`}>
-            <img src={`/api/places/photo?ref=${encodeURIComponent(first.ref)}&w=800`} alt="" />
+            <img src={placePhotoURL(first.ref, 800)} alt="" />
             <span className={s.placeCount}><Camera size={13} aria-hidden="true" /> {info.photos.length}</span>
           </button>
         ) : info.loading ? <div className={`skel ${s.placeShotSkel}`} /> : null}

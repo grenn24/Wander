@@ -15,6 +15,7 @@ import {
 import { fmtDuration, fmtTime, money, sortActs } from '@/lib/util';
 import Waiting, { Skel } from '@/components/Waiting';
 import x from './MapExplorer.module.css';
+import { placePhotoURL } from '@/lib/placePhoto';
 
 /*
  * A place, the way a map app describes one: its pictures, what it is, whether
@@ -26,7 +27,7 @@ import x from './MapExplorer.module.css';
  * planned, and whether the place is open then.
  */
 
-const photoUrl = (ref, w) => `/api/places/photo?ref=${encodeURIComponent(ref)}&w=${w}`;
+const photoUrl = placePhotoURL;
 
 const PRICE_WORDS = ['Free', 'Inexpensive', 'Moderate', 'Expensive', 'Very expensive'];
 

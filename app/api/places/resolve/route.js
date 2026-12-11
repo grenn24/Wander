@@ -2,7 +2,7 @@ import {
   resolveMany, settlePlace, placesKey, notConfigured, placesFailure,
 } from '@/lib/places';
 import { aiConfigured, askJson } from '@/lib/ai';
-import { userFromRequest } from '@/lib/supabaseServer';
+import { notSignedIn, userFromRequest } from '@/lib/supabaseServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -105,7 +105,14 @@ async function rankUncertain(items, results, bias) {
  * Called once when a planned trip is saved, so the map is already populated
  * the first time it is opened, instead of resolving stop by stop in the client.
  */
+// A trip's stops in one go: more than any trip has, fewer than would let one
+// request run up a bill.
+const MOST = 200;
+
 export async function POST(req) {
+  // Signed-in readers only: each item is a Google search, and the app only
+  // asks from pages behind sign-in.
+  if (!(await userFromRequest(req))) return notSignedIn();
   if (!placesKey()) return notConfigured();
 
   let body;
@@ -124,20 +131,18 @@ export async function POST(req) {
       category: String(i.category || '').trim().slice(0, 40),
       day: String(i.day || '').trim().slice(0, 10),
     }))
-    .filter((i) => i.id && i.query);
+    .filter((i) => i.id && i.query)
+    .slice(0, MOST);
 
   if (!items.length) return Response.json({ results: [] });
 
   try {
     const bias = String(body.bias || '').slice(0, 200);
     let results = await resolveMany(items, bias);
-    /*
-     * The second opinion is a model call, so it is only for someone signed in.
-     * The lookup itself stays open, as Google's own search does; without the
-     * ranking an uncertain stop still comes back with its candidates to pick from.
-     */
+    // A model's second opinion, when asked for; without it an uncertain stop
+    // still comes back with its candidates to pick from.
     const unsure = results.some((r) => r.ambiguous && r.candidates.length);
-    if (body.reviewAmbiguous && unsure && (await userFromRequest(req))) {
+    if (body.reviewAmbiguous && unsure) {
       results = await rankUncertain(items, results, bias);
     }
     // A person is asked only to choose between places in different spots.

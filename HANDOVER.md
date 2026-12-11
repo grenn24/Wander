@@ -23,6 +23,7 @@ Layout worth knowing:
 | `lib/googleCal.js`, `lib/supabaseServer.js` | calendar + service-role access |
 | `components/` | all UI, client components |
 | `supabase/schema.sql` | the whole schema, idempotent |
+| `supabase/desk-and-storage.sql` | what schema.sql leaves out: the planning desk table and the five storage buckets; run after it, idempotent |
 
 ---
 
@@ -271,6 +272,27 @@ at once in the other.
   November 2026; the leaked key no longer works. No reminder needed.
 - `SUPABASE_SERVICE_ROLE_KEY` bypasses row-level security. Server-only, never
   `NEXT_PUBLIC_`.
+- **Every route that calls Google for a reader needs one signed in**
+  (`userFromRequest`): `/api/places/{search,autocomplete,nearby,reverse,details,resolve}`,
+  `/api/routes`, `/api/maps/static`, `/api/airports`, `/api/flights`. `lib/geo.js` sends the
+  token AppProvider holds (`holdSession` in `lib/supabase.js`), never a wait on
+  `getSession`. A new Google route gets the same check, or anyone who finds it
+  runs up the bill.
+- **Two stay open, on purpose, and are bounded instead.** A published guide's
+  page is read with no account, so its place card asks
+  `/api/guides/[slug]/places/[id]`, which looks up only that guide's places and
+  caches each answer by guide and place (`unstable_cache`) as well as at the
+  edge. `/api/places/photo` is open because an `<img>` cannot sign in: it
+  serves one address per photograph and size (`lib/placePhoto.js`, which every
+  caller uses) and redirects any other width, order or extra parameter there,
+  free; a stale reference redirects to the place's current photo. Place Details
+  and the lead-photo lookup are kept in Next's data cache for six hours, since
+  Vercel's edge keeps nothing for a request with an Authorization header.
+- **The backstop is Google's own quota.** Next normalises a query's escapes
+  before the photo route sees it, so the same photograph spelt with other
+  escapes is not redirected and, if Vercel's edge keys on the raw address, is
+  fetched again. Daily request caps per API in Google Cloud Console, and a
+  billing budget alert, bound what anything can cost.
 
 ---
 
@@ -281,6 +303,15 @@ by hand from the dashboard; a schema edit that is not flagged becomes a
 production error days later. `supabase/schema.sql` is fully idempotent, so the
 whole file can be re-run safely — but note that the Supabase SQL editor runs a
 paste as **one transaction**, so one failing statement rolls back the lot.
+
+**Keep the two files whole.** A new migration's change also goes into
+`schema.sql`, or into `supabase/desk-and-storage.sql` for the planning desk and
+storage buckets, in idempotent form. A local stack (`supabase start`,
+`supabase db reset`) is built from those two files alone; `migrations/` is
+switched off in `config.toml`, because its first file assumes `schema.sql` was
+already applied, so the folder cannot build a database from nothing. A policy
+that calls `is_trip_member` or `is_trip_owner` goes after those functions are
+made: a fresh build once stopped on `favourites_insert_own` for that.
 
 **Deleting a trip is a soft delete.** `trips.deleted_at` is set by
 `public.delete_trip(p_trip)` (owner only, `security definer`) and by nothing

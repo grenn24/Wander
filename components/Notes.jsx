@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { fmtDay } from '@/lib/util';
+import { fmtDay, sortByTrip } from '@/lib/util';
 import { createNotesSync } from '@/lib/notesSync';
 
 export default function Notes({ trip, activities, onSave }) {
@@ -21,7 +21,9 @@ export default function Notes({ trip, activities, onSave }) {
     sync.current?.receive(trip.notes || '');
   }, [tripId, trip.notes]);
 
-  const refs = activities.filter((a) => (a.booking_ref || '').trim());
+  // In the order of the trip, as the itinerary has them: by day, then time.
+  const refs = activities.filter((a) => (a.booking_ref || '').trim())
+    .sort(sortByTrip);
 
   return (
     <div>

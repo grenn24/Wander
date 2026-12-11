@@ -421,6 +421,8 @@ export default function Itinerary({
 
     took.current = wantKey;
     pinned.current = true;
+    // The scroll spy is pinned, so the strip is told the day here.
+    if (act.day) setActiveDay(act.day);
     // The request is cleared once the editor opens, and with it the reason
     // its group was drawn open; keep it open so the row is still there after.
     const holder = groupOf(actsRef.current, wantId);
@@ -641,7 +643,10 @@ export default function Itinerary({
       // The rows can be a paint behind the data they came from.
       if (!target) { tries += 1; if (tries < 20) requestAnimationFrame(go); return; }
       jumpedFor.current = trip.id;
+      // Pinned, the scroll spy stands still until a hand moves the page, so
+      // the strip is told the day here, as jumpTo does: it stayed on day one.
       pinned.current = true;
+      setActiveDay(today);
       target.scrollIntoView(row
         ? { behavior: 'smooth', block: 'center' } : { block: 'start' });
     };

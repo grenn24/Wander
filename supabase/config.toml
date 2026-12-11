@@ -58,7 +58,11 @@ max_client_conn = 100
 
 [db.migrations]
 # If disabled, migrations will be skipped during a db push or reset.
-enabled = true
+# Off: the files in migrations/ are the record of what was run by hand on the
+# hosted database, and the first of them assumes schema.sql was already there,
+# so they cannot build a database from nothing. A local stack is built from
+# schema.sql instead (the seed below), which already holds every migration.
+enabled = false
 # Specifies an ordered list of schema files, directories, or glob patterns that describe your database.
 # Supports paths relative to supabase directory: "./schemas/*.sql", "./database".
 schema_paths = []
@@ -68,7 +72,10 @@ schema_paths = []
 enabled = true
 # Specifies an ordered list of seed files to load during db reset.
 # Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-sql_paths = ["./seed.sql"]
+# The whole current schema, so `supabase start` and `supabase db reset` work
+# from a fresh clone: schema.sql, then the desk and the storage buckets it
+# leaves out. Run in this order.
+sql_paths = ["./schema.sql", "./desk-and-storage.sql"]
 
 [db.network_restrictions]
 # Enable management of network restrictions.

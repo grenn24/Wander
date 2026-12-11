@@ -144,7 +144,7 @@ export async function DELETE(req) {
   const user = await userFromRequest(req);
   if (!user) return notSignedIn();
 
-  const body = await req.json().catch(() => ({}));
+  const body = (await req.json().catch(() => null)) || {};
   if (String(body.confirm || '').trim().toLowerCase() !== CONFIRM_WORD) {
     return Response.json({ error: `Type “${CONFIRM_WORD}” to confirm.` }, { status: 400 });
   }
