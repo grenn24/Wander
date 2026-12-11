@@ -35,6 +35,8 @@ export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, 
   const stop = useRef(null);
   const input = useRef(null);
   const end = useRef(null);
+  const root = useRef(null);
+  const pinned = useRef(true);
 
   useEffect(() => {
     const client = getClient();
@@ -43,7 +45,36 @@ export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, 
   }, []);
   // After the drawer has taken focus for itself.
   useEffect(() => { const t = setTimeout(() => input.current && input.current.focus(), 60); return () => clearTimeout(t); }, [quote]);
-  useEffect(() => { if (end.current) end.current.scrollIntoView({ block: 'end' }); }, [messages]);
+  /*
+   * Follow the answer down while it is written, unless the reader has scrolled
+   * up to read something above it: then it stays where they put it. Any
+   * upward scroll lets go at once; scrolling back to the end picks it up again.
+   */
+  useEffect(() => {
+    const seen = new WeakMap();
+    const onScroll = (e) => {
+      const t = e.target === document ? document.scrollingElement : e.target;
+      if (!t || !end.current || !t.contains(end.current)) return;
+      const top = t.scrollTop;
+      const before = seen.get(t);
+      seen.set(t, top);
+      if (before !== undefined && top < before - 1) pinned.current = false;
+      else if (t.scrollHeight - t.clientHeight - top < 24) pinned.current = true;
+    };
+    // A wheel turned upward over the chat lets go before the scroll event lands.
+    const onWheel = (e) => {
+      if (e.deltaY < 0 && root.current && root.current.contains(e.target)) pinned.current = false;
+    };
+    document.addEventListener('scroll', onScroll, true);
+    document.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      document.removeEventListener('scroll', onScroll, true);
+      document.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+  useEffect(() => {
+    if (pinned.current && end.current) end.current.scrollIntoView({ block: 'end' });
+  }, [messages]);
   useEffect(() => () => { if (stop.current) stop.current.abort(); }, []);
 
   async function ask(said) {
@@ -51,6 +82,7 @@ export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, 
     if (!question || busy) return;
     setError('');
     setText('');
+    pinned.current = true;
     const history = messages.slice(-8).map(({ role, content }) => ({ role, content }));
     const passage = quote || '';
     setMessages((m) => [...m, { role: 'user', content: question, quote: passage }, { role: 'assistant', content: '' }]);
@@ -101,7 +133,7 @@ export default function GuideAsk({ doc, reading, quote, onClearQuote, messages, 
   }
 
   return (
-    <div className={s.ask}>
+    <div className={s.ask} ref={root}>
       <div className={s.mineHead}>
         <h2 className={s.mineTitle}>Ask about this guide</h2>
         <button type="button" className="btn ghost icon-btn" aria-label="Close" onClick={onClose}>
