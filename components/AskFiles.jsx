@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
+import { useReviewSection } from '@/components/reviewSection';
+import { RowActions } from '@/components/ReviewRow';
+import { savedWithout, without } from '@/lib/askProposals';
 import { sentAsFile } from '@/components/askThread';
 import { attachFile, checkFiles, refileFile } from '@/lib/activityFiles';
 import { describeFileChange } from '@/lib/filesAsk';
@@ -56,6 +59,7 @@ export default function AskFiles({ message, onMark }) {
   const items = Array.isArray(p.items) ? p.items : [];
   const skipped = Array.isArray(p.skipped) ? p.skipped : [];
   const [busy, setBusy] = useState(false);
+  const [review, applyWith] = useReviewSection('files');
   const [step, setStep] = useState(0);
   const [problems, setProblems] = useState([]);
 
@@ -134,8 +138,9 @@ export default function AskFiles({ message, onMark }) {
     await refileFile(supabase, row, { name: it.name });
   }
 
+  // Resolves true once all is saved, false when some could not be (and says which).
   async function apply() {
-    if (!supabase || busy) return;
+    if (!supabase || busy) return false;
     setBusy(true);
     setProblems([]);
     const { data } = await supabase.auth.getSession();
@@ -157,19 +162,29 @@ export default function AskFiles({ message, onMark }) {
     setBusy(false);
     if (!failed.length) {
       onMark(message.id, { state: 'applied', saved: [...saved], at: new Date().toISOString() });
-      return;
+      return true;
     }
     // What was saved is kept with the chat, so trying again cannot save it twice.
     if (saved.size) onMark(message.id, { saved: [...saved] });
     setProblems(failed);
+    return false;
   }
+  applyWith(apply);
+
+  // Leaving one out, in the review: what an earlier try saved stays counted.
+  const drop = (at) => {
+    const left = without(items, at);
+    onMark(message.id, left.length
+      ? { items: left, saved: savedWithout([...saved], at), edited: true } : { state: 'discarded' });
+  };
 
   const shared = members.length > 1 && items.some((it) => it.action === 'attach');
   const left = items.length - saved.size;
   return (
-    <div className={`card ${s.changes}`}>
+    // In the review, a section of its card.
+    <div className={review ? undefined : `card ${s.changes}`}>
       <p className="small muted cmd-summary">
-        <Paperclip size={13} aria-hidden="true" /> Files{p.summary ? ` · ${clockText(p.summary)}` : ''}
+        <Paperclip size={13} aria-hidden="true" /> Files{p.summary && !p.edited ? ` · ${clockText(p.summary)}` : ''}
       </p>
       <ul className="cmd-ops">
         {items.map((it, i) => {
@@ -184,6 +199,9 @@ export default function AskFiles({ message, onMark }) {
                 {it.email && sender(it.email.from) ? <span className="tiny dim">{` · from ${sender(it.email.from)}`}</span> : null}
               </span>
               {day ? <span className="cmd-day">{fmtDayTiny(day)}</span> : null}
+              {review && !saved.has(i) ? (
+                <RowActions label="this change" disabled={busy || review.busy} onDrop={() => drop(i)} />
+              ) : null}
             </li>
           );
         })}
@@ -195,20 +213,23 @@ export default function AskFiles({ message, onMark }) {
           {problems.map((x, i) => <div key={i /* eslint-disable-line react/no-array-index-key */}>{x}</div>)}
         </div>
       ) : null}
-      <div className="cmd-actions">
-        <span className="tiny dim">
-          {busy ? `Saving ${step} of ${items.length}`
-            : saved.size ? `${left} left to save`
-              : `${items.length} change${items.length === 1 ? '' : 's'} · nothing saved yet`}
-        </span>
-        <button className="btn sm" type="button" disabled={busy}
-          onClick={() => onMark(message.id, { state: 'discarded' })}>
-          Discard
-        </button>
-        <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} {saved.size ? 'Try again' : 'Apply'}
-        </button>
-      </div>
+      {/* In the review, its one Apply and Discard are the review's. */}
+      {review ? null : (
+        <div className="cmd-actions">
+          <span className="tiny dim">
+            {busy ? `Saving ${step} of ${items.length}`
+              : saved.size ? `${left} left to save`
+                : `${items.length} change${items.length === 1 ? '' : 's'} · nothing saved yet`}
+          </span>
+          <button className="btn sm" type="button" disabled={busy}
+            onClick={() => onMark(message.id, { state: 'discarded' })}>
+            Discard
+          </button>
+          <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
+            {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} {saved.size ? 'Try again' : 'Apply'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

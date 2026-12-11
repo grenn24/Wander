@@ -1,17 +1,27 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowRight, CalendarClock, Check, Loader2, Sparkles, X,
+  ArrowRight, CalendarClock, CalendarDays, Check, Loader2, Sparkles, X,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import useApplyChanges from '@/components/useApplyChanges';
+import useKept from '@/components/useKept';
 import PlaceReview from '@/components/PlaceReview';
 import ChangeList from '@/components/ChangeList';
+import { useReviewSection } from '@/components/reviewSection';
 import { expandAll } from '@/lib/tripChanges';
+import { draftFromOp, editableOp, opFromDraft } from '@/lib/proposalEdits';
+import { replaced, without } from '@/lib/askProposals';
+import { retryImport } from '@/lib/chunkRetry';
 import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
+
+// The stop editor, only once a proposed stop is opened in it.
+const ActivityModal = dynamic(() => retryImport(() => import('@/components/ActivityModal')));
 
 /**
  * The itinerary, opened on what an applied change touched: its stops to mark,
@@ -89,9 +99,16 @@ function CalendarNeeded({ live, onConnect }) {
 export default function AskChanges({
   message, writing, last, onMark, onReply, onConnect,
 }) {
-  const { tripId, activities } = useTrip();
+  const {
+    tripId, trip, days = [], activities,
+  } = useTrip();
   const changes = useApplyChanges();
   const [picked, setPicked] = useState([]);
+  // Inside the answer's review (AskReview), its Apply is the review's.
+  const [review, applyWith] = useReviewSection('trip');
+  // A proposed stop open in the stop editor: which edit, and the stop as edited so far.
+  const [editing, setEditing] = useState(null);
+  const editingShown = useKept(editing);
   const p = message.proposal;
   const q = message.editQuestion;
 
@@ -176,7 +193,8 @@ export default function AskChanges({
         <Check size={15} aria-hidden="true" />
         <span>
           {`Applied${n === 1 ? '' : ` ${n} changes`}`}
-          {p.summary ? `: ${clockText(p.summary).replace(/\.$/, '')}.` : '.'}
+          {/* Their own edits since make the Assistant's summary wrong. */}
+          {p.summary && !p.edited ? `: ${clockText(p.summary).replace(/\.$/, '')}.` : '.'}
         </span>
         <Link className={s.changesLink} href={itineraryAt(tripId, p.touched)}>
           Itinerary <ArrowRight size={13} aria-hidden="true" />
@@ -194,15 +212,42 @@ export default function AskChanges({
     );
   }
 
+  // Resolves true once saved, false when not: it failed (and says why) or they went back.
   async function apply() {
     const touched = [];
     const done = await changes.apply(p, { touched });
-    if (done != null) {
-      onMark(message.id, {
-        state: 'applied', done, at: new Date().toISOString(), touched: touched.slice(0, 40),
-      });
-    }
+    if (done == null) return false;
+    onMark(message.id, {
+      state: 'applied', done, at: new Date().toISOString(), touched: touched.slice(0, 40),
+    });
+    return true;
   }
+  applyWith(apply);
+
+  /*
+   * Fixing the proposal before it is applied. Kept with the chat at once, so
+   * Apply and a reload both see it; leaving out the last edit discards it.
+   */
+  const stopOf = (op) => (op && op.activity_id != null
+    ? activities.find((a) => String(a.id) === String(op.activity_id)) || null : null);
+  const keep = (next) => onMark(message.id, next.length ? { ops: next, edited: true } : { state: 'discarded' });
+  const open = (at) => setEditing({ at, draft: draftFromOp(ops[at], stopOf(ops[at]), trip) });
+  // An edit to a planned stop that no longer changes anything is no edit at all.
+  function saveEdit(draft) {
+    if (!editing) return;
+    const { at } = editing;
+    const next = opFromDraft(ops[at], draft, stopOf(ops[at]));
+    setEditing(null);
+    keep(next ? replaced(ops, at, next) : without(ops, at));
+  }
+  const editor = editingShown.value && typeof document !== 'undefined' ? createPortal((
+    <ActivityModal draft={editingShown.value.draft} leaving={editingShown.leaving}
+      days={days} currency={trip && trip.currency}
+      saveLabel="Done"
+      onChange={(draft) => setEditing((was) => (was ? { ...was, draft } : was))}
+      onSave={saveEdit}
+      onClose={() => setEditing(null)} />
+  ), document.body) : null;
 
   // The apply waiting on this choice saves and marks the proposal itself.
   function continueReview() {
@@ -210,15 +255,30 @@ export default function AskChanges({
   }
 
   if (changes.placeReview) {
-    return (
-      <div className={`card ${s.changes}`}>
-        <PlaceReview review={changes.placeReview} busy={changes.busy}
-          onChoose={changes.choosePlace} onBack={changes.cancelReview} onContinue={continueReview} />
-      </div>
+    const choosing = (
+      <PlaceReview review={changes.placeReview} busy={changes.busy}
+        onChoose={changes.choosePlace} onBack={changes.cancelReview} onContinue={continueReview} />
     );
+    // In the review, its section: the review is a card already.
+    return review ? choosing : <div className={`card ${s.changes}`}>{choosing}</div>;
   }
 
   const edits = expandAll(ops, activities).length;
+  if (review) {
+    return (
+      <>
+        <p className="small muted cmd-summary">
+          <CalendarDays size={13} aria-hidden="true" /> Itinerary
+          {p.summary && !p.edited ? ` · ${clockText(p.summary)}` : ''}
+        </p>
+        <ChangeList ops={ops} activities={activities} capped={false} busy={review.busy}
+          editable={(op) => editableOp(op, activities)} onEdit={open}
+          onDrop={(at) => keep(without(ops, at))} />
+        {changes.error ? <p className="err" role="alert">{changes.error}</p> : null}
+        {editor}
+      </>
+    );
+  }
   return (
     <div className={`card ${s.changes}`}>
       {p.summary ? <p className="small muted cmd-summary">{clockText(p.summary)}</p> : null}

@@ -1,0 +1,22 @@
+/* Layout only: the look is the command bar's .cmd-* rows, .btn and .input
+   from globals.css. One review of an answer's proposals, a section per kind. */
+.part + .part { margin-top: 16px; }
+
+/* A row's own Edit and Leave out, kept inside the row's height. */
+.acts { display: flex; flex: none; gap: 2px; margin: -6px -6px -6px 0; align-self: center; }
+.acts :global(.btn.icon-btn) { padding: 0; width: 30px; min-width: 30px; justify-content: center; }
+
+/* Words edited in their row. */
+.edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.editActs { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* A packing group opened to edit item by item. */
+.items { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.item { display: flex; align-items: center; gap: 6px; }
+.item :global(.input) { min-width: 0; }
+.label { flex: 1; }
+.qty { flex: none; width: 64px; }
+
+/* A row open for editing: its icon stays by the first line, not the middle. */
+:global(.cmd-ops) li.editing { align-items: flex-start; }
+:global(.cmd-ops) li.editing > svg { margin-top: 11px; }

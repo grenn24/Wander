@@ -278,7 +278,9 @@ test('the Assistant reads the log with ids, offers the tool only where the table
   const thread = read('components/askThread.js');
   assert.match(thread, /m\.spendingProposal \|\| m\.editQuestion/, 'a reply that is only a card is kept');
   assert.match(thread, /ev\.type === 'spending'/);
-  assert.match(read('components/AskAnswer.jsx'), /onMark\(id, patch, 'spendingProposal'\)/);
+  // The answer's review marks each kind on its own field (lib/askProposals.js).
+  assert.match(read('lib/askProposals.js'), /spending: 'spendingProposal'/);
+  assert.match(read('components/AskReview.jsx'), /onMark\(id, patch, PROPOSAL_FIELDS\[kind\]\)/);
   const card = read('components/AskSpending.jsx');
   assert.match(card, /spendingSaves\(p, expenses\)/);
   assert.match(card, /receiptProblem\(file\)/);

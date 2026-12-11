@@ -6,6 +6,9 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
+import { useReviewSection } from '@/components/reviewSection';
+import { RowActions } from '@/components/ReviewRow';
+import { savedWithout, without } from '@/lib/askProposals';
 import { sentAsFile } from '@/components/askThread';
 import { receiptProblem } from '@/lib/expenses';
 import { describeSpendingChange, spendingSaves } from '@/lib/spendingAsk';
@@ -37,6 +40,7 @@ export default function AskSpending({ message, onMark }) {
   const skipped = Array.isArray(p.skipped) ? p.skipped : [];
   const currency = p.currency || 'SGD';
   const [busy, setBusy] = useState(false);
+  const [review, applyWith] = useReviewSection('spending');
   const [step, setStep] = useState('');
   const [problems, setProblems] = useState([]);
 
@@ -88,8 +92,9 @@ export default function AskSpending({ message, onMark }) {
     return file;
   }
 
+  // Resolves true once all is saved, false when some could not be (and says which).
   async function apply() {
-    if (!supabase || busy) return;
+    if (!supabase || busy) return false;
     setBusy(true);
     setProblems([]);
     const { data } = await supabase.auth.getSession();
@@ -121,20 +126,30 @@ export default function AskSpending({ message, onMark }) {
       onMark(message.id, {
         state: 'applied', saved: [...saved], leftOut, at: new Date().toISOString(),
       });
-      return;
+      return true;
     }
     if (reloadExpenses) reloadExpenses();
     // What was saved is kept with the chat, so trying again cannot save it twice.
     if (saved.size) onMark(message.id, { saved: [...saved] });
     setProblems(failed);
+    return false;
   }
+  applyWith(apply);
+
+  // Leaving one out, in the review: what an earlier try saved stays counted.
+  const drop = (at) => {
+    const left = without(items, at);
+    onMark(message.id, left.length
+      ? { items: left, saved: savedWithout([...saved], at), edited: true } : { state: 'discarded' });
+  };
 
   const shared = members.length > 1 && items.some((it) => it.receipt);
   const left = items.length - saved.size;
   return (
-    <div className={`card ${s.changes}`}>
+    // In the review, a section of its card.
+    <div className={review ? undefined : `card ${s.changes}`}>
       <p className="small muted cmd-summary">
-        <Receipt size={13} aria-hidden="true" /> Spending{p.summary ? ` · ${clockText(p.summary)}` : ''}
+        <Receipt size={13} aria-hidden="true" /> Spending{p.summary && !p.edited ? ` · ${clockText(p.summary)}` : ''}
       </p>
       <ul className="cmd-ops">
         {items.map((it, i) => {
@@ -149,6 +164,9 @@ export default function AskSpending({ message, onMark }) {
                 {more ? <span className="tiny dim">{` · ${more}`}</span> : null}
               </span>
               {day ? <span className="cmd-day">{fmtDayTiny(day)}</span> : null}
+              {review && !saved.has(i) ? (
+                <RowActions label="this change" disabled={busy || review.busy} onDrop={() => drop(i)} />
+              ) : null}
             </li>
           );
         })}
@@ -160,20 +178,23 @@ export default function AskSpending({ message, onMark }) {
           {problems.map((x, i) => <div key={i /* eslint-disable-line react/no-array-index-key */}>{x}</div>)}
         </div>
       ) : null}
-      <div className="cmd-actions">
-        <span className="tiny dim">
-          {busy ? `Saving ${step}`
-            : saved.size ? `${left} left to save`
-              : `${items.length} change${items.length === 1 ? '' : 's'} · nothing saved yet`}
-        </span>
-        <button className="btn sm" type="button" disabled={busy}
-          onClick={() => onMark(message.id, { state: 'discarded' })}>
-          Discard
-        </button>
-        <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} {saved.size ? 'Try again' : 'Apply'}
-        </button>
-      </div>
+      {/* In the review, its one Apply and Discard are the review's. */}
+      {review ? null : (
+        <div className="cmd-actions">
+          <span className="tiny dim">
+            {busy ? `Saving ${step}`
+              : saved.size ? `${left} left to save`
+                : `${items.length} change${items.length === 1 ? '' : 's'} · nothing saved yet`}
+          </span>
+          <button className="btn sm" type="button" disabled={busy}
+            onClick={() => onMark(message.id, { state: 'discarded' })}>
+            Discard
+          </button>
+          <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
+            {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} {saved.size ? 'Try again' : 'Apply'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

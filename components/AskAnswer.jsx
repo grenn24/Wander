@@ -8,18 +8,13 @@ import {
 } from 'lucide-react';
 import { activityIcon } from '@/lib/icons';
 import { retryImport } from '@/lib/chunkRetry';
-import AskChanges from '@/components/AskChanges';
-import AskDesk from '@/components/AskDesk';
-import AskFiles from '@/components/AskFiles';
-import AskPacking from '@/components/AskPacking';
-import AskSpending from '@/components/AskSpending';
-import AskNotes from '@/components/AskNotes';
 import {
   STOP_HREF, answerCallouts, answerSchedules, cleanSourceUrl, htmlBreaks, isCitation, monoFigures, parseMapSpec,
   parsePlacesSpec, sourceSite, stopFor, stripCiteTags, tidyCitations,
 } from '@/lib/tripAsk';
 import { clockRehype, clockText } from '@/lib/clock';
 import AskSearch from './AskSearch';
+import AskReview from '@/components/AskReview';
 import Waiting, { Skel } from '@/components/Waiting';
 import s from './TripAsk.module.css';
 
@@ -237,25 +232,9 @@ function AskAnswer({
         </div>
       ) : null}
 
-      {message.proposing || message.proposal || message.editQuestion || message.proposalError ? (
-        <AskChanges message={message} writing={writing} last={last} onMark={onMark} onReply={onReply}
-          onConnect={onConnect} />
-      ) : null}
-      {message.deskProposal ? (
-        <AskDesk message={message} onMark={(id, patch) => onMark(id, patch, 'deskProposal')} />
-      ) : null}
-      {message.filesProposal ? (
-        <AskFiles message={message} onMark={(id, patch) => onMark(id, patch, 'filesProposal')} />
-      ) : null}
-      {message.packingProposal ? (
-        <AskPacking message={message} onMark={(id, patch) => onMark(id, patch, 'packingProposal')} />
-      ) : null}
-      {message.notesProposal ? (
-        <AskNotes message={message} onMark={(id, patch) => onMark(id, patch, 'notesProposal')} />
-      ) : null}
-      {message.spendingProposal ? (
-        <AskSpending message={message} onMark={(id, patch) => onMark(id, patch, 'spendingProposal')} />
-      ) : null}
+      {/* Every change the answer proposed, of every kind, reviewed together. */}
+      <AskReview message={message} writing={writing} last={last} onMark={onMark} onReply={onReply}
+        onConnect={onConnect} />
 
       {/* Until the first search starts, or when there is none: what the steps
           above would otherwise say. While a change is being prepared, the

@@ -9,6 +9,7 @@ import {
 } from '@/lib/util';
 import { transportLine } from '@/lib/transport';
 import { clockText } from '@/lib/clock';
+import { RowActions } from '@/components/ReviewRow';
 import s from './ChangeList.module.css';
 
 const ICONS = {
@@ -75,8 +76,9 @@ function rowOf(op, i, { byId, activities, trip, dayLabel }) {
 
     // The database keeps seconds (11:30:00); the editor writes 11:30.
     const hm = (x) => (x ? String(x).slice(0, 5) : '');
-    const start = set(op.start_time) ? op.start_time : t.start_time;
-    const end = set(op.end_time) ? op.end_time : t.end_time;
+    // An empty time is one cleared while reviewing (lib/proposalEdits.js).
+    const start = op.start_time != null ? op.start_time : t.start_time;
+    const end = op.end_time != null ? op.end_time : t.end_time;
     if (hm(start) !== hm(t.start_time) || hm(end) !== hm(t.end_time)) {
       out.was.push(t.start_time ? `was ${range(t.start_time, t.end_time)}` : 'was untimed');
     }
@@ -115,10 +117,16 @@ function rowOf(op, i, { byId, activities, trip, dayLabel }) {
 
 /**
  * A proposal, as a person checks it before applying: by day, like the
- * itinerary, each stop with its time, place, flight and price. Display only —
- * Apply still runs the operations in the order they came.
+ * itinerary, each stop with its time, place, flight and price. Apply still
+ * runs the operations in the order they came.
+ *
+ * In the Assistant's review each row can be fixed first: `onEdit(i)` for the
+ * operations `editable` allows (opened in the stop editor), `onDrop(i)` to
+ * leave one out. `busy` while the proposal is being applied.
  */
-export default function ChangeList({ ops, activities, capped = true }) {
+export default function ChangeList({
+  ops, activities, capped = true, editable = null, onEdit = null, onDrop = null, busy = false,
+}) {
   const { trip, days = [] } = useTrip() || {};
   const byId = new Map((activities || []).map((a) => [String(a.id), a]));
   const dayLabel = (iso) => {
@@ -128,6 +136,11 @@ export default function ChangeList({ ops, activities, capped = true }) {
   const rows = (ops || []).map((op, i) => rowOf(op, i, {
     byId, activities: activities || [], trip, dayLabel,
   }));
+  const acts = (r) => (onEdit || onDrop ? (
+    <RowActions label={r.title || r.text || 'this change'} disabled={busy}
+      onEdit={onEdit && editable && editable(ops[r.i]) ? () => onEdit(r.i) : null}
+      onDrop={onDrop ? () => onDrop(r.i) : null} />
+  ) : null);
 
   // Whole-trip lines first, then each day in date order, each day by time.
   const groups = new Map();
@@ -180,6 +193,7 @@ export default function ChangeList({ ops, activities, capped = true }) {
                       </div>
                     </>
                   )}
+                  {acts(r)}
                 </li>
               ))}
             </ul>

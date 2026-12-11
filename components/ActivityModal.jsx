@@ -60,6 +60,9 @@ function useRoomForMap() {
 export default function ActivityModal({
   draft, days, currency, onChange, onSave, onDelete, onClose, leaving = false,
   files = null, onAttach, onRemoveFile, addressed = false,
+  // A stop the Assistant proposed, being fixed before it is applied: Save
+  // keeps the edit in the proposal, and there is nothing to delete.
+  saveLabel = null,
 }) {
   const [hits, setHits] = useState([]);
   const saveKey = useShortcut('↵');
@@ -640,7 +643,7 @@ export default function ActivityModal({
             </>
           ) : (
             <>
-              {draft.id ? (
+              {draft.id && onDelete ? (
                 <button className="btn danger" style={{ marginRight: 'auto' }}
                   onClick={() => setConfirm('delete')}>Delete</button>
               ) : null}
@@ -652,7 +655,7 @@ export default function ActivityModal({
                 data-tip={stayError || costError || (canSave ? undefined
                   : draft.id ? 'Nothing has changed yet' : 'Give it a name first')}
                 onClick={save}>
-                {draft.id ? 'Save' : 'Add activity'}
+                {saveLabel || (draft.id ? 'Save' : 'Add activity')}
               </button>
             </>
           )}

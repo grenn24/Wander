@@ -15,6 +15,7 @@ import { homeOf } from '@/lib/home';
 import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
 import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
 import { writePacking, writeNotes } from '@/lib/listEdits';
+import { proposalEvents } from '@/lib/askProposals';
 import {
   mailConnected, searchMail, mailForModel, MailUnavailable, readMail, mailAttachment,
 } from '@/lib/gmail';
@@ -124,7 +125,7 @@ The planning desk
 - A note can show a photograph. For a planned stop, put the stop's token in "stop" and its own photo is used. For another real place, put its exact name, area and city in "photo" and the app finds the picture. Asked for notes across the whole trip, write about one a day. Use it when seeing the place helps — a shop, a restaurant, a sight to remember — not for a plain reminder.
 - Use change_desk when they ask for a note, a reminder, a to-do, a list or a picture on the desk, and when they say yes to a note you offered. Pin a note about a day's plans to that day.
 - As with change_trip, the call ends your answer: answer anything else they asked first, then write one short sentence saying what you are putting on the desk, and make the call last. Nothing is saved until they approve, so never say it is done.
-- One change per answer: call one of change_trip, change_desk, change_files, change_packing, change_notes and change_spending, never two. When they ask for more than one, make the trip change first and offer the rest next.
+<<CHANGES_RULE>>
 
 The packing list and the notes page
 - Both are shared by everyone on the trip, and both are listed below.
@@ -184,6 +185,19 @@ const SPENDING_ON = `The spending log
 const SPENDING_OFF = `The spending log
 - Spending cannot be logged on this server yet. If they ask, say so.`;
 
+/*
+ * How many kinds of change one answer can carry. On Claude, calls made
+ * together all arrive, so every kind asked for is proposed at once and the
+ * page shows them as one review. On OpenAI one call ends the answer
+ * (parallel_tool_calls: false), so the rest is offered next.
+ */
+const MANY_CHANGES = '- A message can ask for changes of more than one kind: a stop and a note on the planning desk, a stop and something to pack. Make every call they need together at the end of the answer, at most one call of each of change_trip, change_desk, change_files, change_packing, change_notes and change_spending, after one short sentence saying what you are changing. The app shows them together, to check, edit and approve at once, so never offer to make part of it later.';
+const ONE_CHANGE = '- One change per answer: call one of change_trip, change_desk, change_files, change_packing, change_notes and change_spending, never two. When they ask for more than one, make the trip change first and offer the rest next.';
+
+// What a change call made alongside an email search or a file read is told,
+// when the answer carries on after it: it is kept, and is not to be made again.
+const CHANGE_NOTED = 'Noted: shown to them to approve once the answer ends. Do not call it again.';
+
 const MAIL_OFF = `Their email
 - Their Gmail is not connected, so you cannot read their email. If they ask you to, say they can connect Gmail in Settings → Connected apps.`;
 
@@ -201,7 +215,7 @@ const clean = (s, n) => String(s || '').slice(0, n);
  * says what should change, in words, and the command bar's editor
  * (lib/tripEdits.js) turns that into edits the page shows for approval. Its
  * result is never sent back to the model, so there is still no loop here —
- * one answer, then at most one proposal.
+ * one answer, then at most one proposal of each kind.
  */
 const CHANGE_TOOL = {
   type: 'function',
@@ -436,7 +450,9 @@ ${spendingContext(expenses, people.data || [], tripCurrency)}` : ''}`;
   // Their 12- or 24-hour time (Settings → Preferences); the editor still takes 24-hour times.
   const times = `Times
 - ${clockRule(clockOf(user))} The change_trip instruction still gives 24-hour times.`;
-  const instructions = `${INSTRUCTIONS}
+  // Claude or OpenAI (lib/ai.js): how many kinds of change an answer can carry.
+  const onClaude = aiProvider() === 'anthropic';
+  const instructions = `${INSTRUCTIONS.replace('<<CHANGES_RULE>>', onClaude ? MANY_CHANGES : ONE_CHANGE)}
 
 ${times}
 
@@ -487,7 +503,6 @@ ${context}`;
    * thinking Claude hands back — so a call past the limit is answered with
    * "no more" below instead.
    */
-  const onClaude = aiProvider() === 'anthropic';
   const claudeTools = onClaude ? [
     { type: 'web_search_20260318', name: 'web_search' },
     ...[
@@ -638,7 +653,8 @@ ${context}`;
         try { args = JSON.parse(item.arguments || '{}'); } catch { /* cut off mid-call */ }
         if (item.name === 'change_trip') {
           const said = clean(args && args.instruction, 2000).trim();
-          if (said) changes.push(said);
+          // The same instruction again, after a search it was made beside, would add twice.
+          if (said && !changes.includes(said)) changes.push(said);
         }
         if (item.name === 'change_desk' && args) deskCall = args;
         if (item.name === 'change_files' && args) filesCall = args;
@@ -1002,7 +1018,7 @@ ${context}`;
               tool_use_id: bl.id,
               content: bl.id === asked.call_id ? claudeToolOutput(output)
                 : waits.has(bl.name) ? 'Not run: one search or read at a time. Ask again if you still need it.'
-                  : 'Noted.',
+                  : CHANGE_NOTED,
             }));
             input = [...input, { role: 'assistant', content: round.message }, { role: 'user', content: results }];
             // eslint-disable-next-line no-await-in-loop
@@ -1024,13 +1040,16 @@ ${context}`;
           }
         }
         /*
-         * The answer asked for a change: work out the edits now, with the
-         * command bar's editor, and hand them to the page to approve. Only
-         * after an answer that finished, and only while someone is reading.
+         * The answer asked for changes: work out every kind it asked for at
+         * once — the stops with the command bar's editor, the desk with its
+         * photographs, the rest checked against what was read — and hand
+         * them to the page to review together (lib/askProposals.js). One kind
+         * failing is said on its own card; the others still come. Only after
+         * an answer that finished, and only while someone is reading.
          */
-        if (finished && changes.length && open && !req.signal.aborted) {
-          send({ type: 'status', status: 'proposing' });
-          send(await proposeChange({
+        const jobs = [];
+        if (changes.length) {
+          jobs.push(['trip', () => proposeChange({
             instruction: changes.join('\n').slice(0, 2000),
             trip: trip.data,
             activities: acts.data || [],
@@ -1044,42 +1063,47 @@ ${context}`;
             // Their words, not the instruction the model wrote from them.
             said: question,
             earlier: ownTurns(history),
-          }));
+          })]);
         }
         // Notes for the planning desk, with their photographs found.
-        if (finished && deskCall && !changes.length && open && !req.signal.aborted) {
-          send({ type: 'status', status: 'proposing' });
-          send(await deskProposal(deskCall, { notes, days, activities: acts.data || [] }));
-        }
+        if (deskCall) jobs.push(['desk', () => deskProposal(deskCall, { notes, days, activities: acts.data || [] })]);
+        // The packing list and the notes page, checked against what was read.
+        if (packingCall) jobs.push(['packing', async () => cleanPackingCall(packingCall, { packing })]);
+        if (notesCall) jobs.push(['notes', async () => cleanNotesCall(notesCall, trip.data.notes || '')]);
         // Files for the trip's stops: each email it names read (again, if it
         // was not searched in this answer), so the card shows what it is.
-        if (finished && filesCall && filesOn && !changes.length && !deskCall && open && !req.signal.aborted) {
-          send({ type: 'status', status: 'proposing' });
-          const missing = mail ? emailsNamed(filesCall).filter((id) => !readEmails.has(id)) : [];
-          const got = await Promise.all(missing.map((id) => readMail(user.id, id, { signal: req.signal }).catch(() => null)));
-          got.forEach((e) => { if (e && e.id) readEmails.set(e.id, e); });
-          send(cleanFilesCall(filesCall, { activities: acts.data || [], files, emails: readEmails }));
-        }
-        // The packing list and the notes page, checked against what was read.
-        const other = changes.length || deskCall || (filesCall && filesOn);
-        if (finished && !other && open && !req.signal.aborted) {
-          if (packingCall) send(cleanPackingCall(packingCall, { packing }));
-          else if (notesCall) send(cleanNotesCall(notesCall, trip.data.notes || ''));
+        if (filesCall && filesOn) {
+          jobs.push(['files', async () => {
+            const missing = mail ? emailsNamed(filesCall).filter((id) => !readEmails.has(id)) : [];
+            const got = await Promise.all(missing.map((id) => readMail(user.id, id, { signal: req.signal }).catch(() => null)));
+            got.forEach((e) => { if (e && e.id) readEmails.set(e.id, e); });
+            return cleanFilesCall(filesCall, { activities: acts.data || [], files, emails: readEmails });
+          }]);
         }
         // Spending, priced in the trip's currency with the bank's rates, and
         // any email kept as a receipt read so the card can name it.
-        const listed = other || packingCall || notesCall;
-        if (finished && spendingCall && spendingOn && !listed && open && !req.signal.aborted) {
+        if (spendingCall && spendingOn) {
+          jobs.push(['spending', async () => {
+            const missing = mail ? receiptEmailsNamed(spendingCall).filter((id) => !readEmails.has(id)) : [];
+            const [rates, got] = await Promise.all([
+              ratesInto(currenciesNamed(spendingCall, tripCurrency, expenses), tripCurrency),
+              Promise.all(missing.map((id) => readMail(user.id, id, { signal: req.signal }).catch(() => null))),
+            ]);
+            got.forEach((e) => { if (e && e.id) readEmails.set(e.id, e); });
+            return cleanSpendingCall(spendingCall, {
+              expenses, members: people.data || [], activities: acts.data || [], tripCurrency, rates, emails: readEmails, asker: user.id,
+            });
+          }]);
+        }
+        if (finished && jobs.length && open && !req.signal.aborted) {
           send({ type: 'status', status: 'proposing' });
-          const missing = mail ? receiptEmailsNamed(spendingCall).filter((id) => !readEmails.has(id)) : [];
-          const [rates, got] = await Promise.all([
-            ratesInto(currenciesNamed(spendingCall, tripCurrency, expenses), tripCurrency),
-            Promise.all(missing.map((id) => readMail(user.id, id, { signal: req.signal }).catch(() => null))),
-          ]);
-          got.forEach((e) => { if (e && e.id) readEmails.set(e.id, e); });
-          send(cleanSpendingCall(spendingCall, {
-            expenses, members: people.data || [], activities: acts.data || [], tripCurrency, rates, emails: readEmails, asker: user.id,
-          }));
+          const settled = await Promise.allSettled(jobs.map(([, run]) => run()));
+          settled.forEach((r, i) => {
+            if (r.status === 'rejected' && !req.signal.aborted) {
+              console.error(`[ai] tripAsk ${jobs[i][0]} proposal failed:`, (r.reason && r.reason.message) || r.reason);
+            }
+          });
+          if (open && !req.signal.aborted) proposalEvents(jobs.map(([kind], i) => [kind, settled[i]])).forEach(send);
         }
         if (finished) send(finished);
       } catch (e) {

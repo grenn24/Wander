@@ -307,9 +307,11 @@ test('the Assistant is offered both tools, reads item ids, and saves nothing its
   // A reply that is only a card must still be kept with the chat.
   assert.match(thread, /m\.packingProposal \|\| m\.notesProposal/);
   assert.match(thread, /ev\.type === 'packing' \|\| ev\.type === 'notes'/);
-  const answer = read('components/AskAnswer.jsx');
-  assert.match(answer, /onMark\(id, patch, 'packingProposal'\)/);
-  assert.match(answer, /onMark\(id, patch, 'notesProposal'\)/);
+  // The answer's review marks each kind on its own field (lib/askProposals.js).
+  const fields = read('lib/askProposals.js');
+  assert.match(fields, /packing: 'packingProposal'/);
+  assert.match(fields, /notes: 'notesProposal'/);
+  assert.match(read('components/AskReview.jsx'), /onMark\(id, patch, PROPOSAL_FIELDS\[kind\]\)/);
   // The notes are read again just before they are saved.
   const card = read('components/AskNotes.jsx');
   assert.match(card, /from\('trips'\)\.select\('notes'\)/);

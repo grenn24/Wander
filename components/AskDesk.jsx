@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
+import { useContext } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { useTrip } from '@/components/TripProvider';
 import DeskChanges from '@/components/DeskChanges';
+import { ReviewContext } from '@/components/reviewSection';
 import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
 
@@ -13,6 +15,7 @@ import s from './TripAsk.module.css';
  */
 export default function AskDesk({ message, onMark }) {
   const { tripId } = useTrip();
+  const review = useContext(ReviewContext);
   const p = message.deskProposal;
   const notes = Array.isArray(p.notes) ? p.notes : [];
 
@@ -45,11 +48,13 @@ export default function AskDesk({ message, onMark }) {
     );
   }
 
-  return (
-    <div className={`card ${s.changes}`}>
-      <DeskChanges proposal={p}
-        onApplied={(done, skipped) => onMark(message.id, { state: 'applied', done, skipped, at: new Date().toISOString() })}
-        onDiscard={() => onMark(message.id, { state: 'discarded' })} />
-    </div>
+  const changes = (
+    <DeskChanges proposal={p}
+      onApplied={(done, skipped) => onMark(message.id, { state: 'applied', done, skipped, at: new Date().toISOString() })}
+      onDiscard={() => onMark(message.id, { state: 'discarded' })}
+      // Fixed before it is applied, and kept with the chat; the last note left out discards it.
+      onChange={(notes) => onMark(message.id, notes.length ? { notes, edited: true } : { state: 'discarded' })} />
   );
+  // In the answer's review, a section of its card.
+  return review ? changes : <div className={`card ${s.changes}`}>{changes}</div>;
 }

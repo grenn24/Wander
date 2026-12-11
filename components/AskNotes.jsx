@@ -6,9 +6,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
+import { useReviewSection } from '@/components/reviewSection';
+import { RowActions, TextEdit } from '@/components/ReviewRow';
 import { describeNotesEdit, notesApply } from '@/lib/notesAsk';
+import { replaced, without } from '@/lib/askProposals';
 import { clockText } from '@/lib/clock';
 import s from './TripAsk.module.css';
+import st from './AskReview.module.css';
 
 const ICONS = {
   add: Plus, replace: Pencil, remove: Trash2, rewrite: Pencil,
@@ -23,6 +27,9 @@ const ICONS = {
  * model described them. Apply reads the notes again first: the line numbers
  * hold only if nobody has changed them since (notesApply); otherwise only
  * text added at the end goes in.
+ *
+ * In the Assistant's review (AskReview) its Apply is the review's, and each
+ * change's words can be fixed, or the change left out, first.
  */
 export default function AskNotes({ message, onMark, bare = false }) {
   const { supabase, pushToast } = useApp();
@@ -32,6 +39,8 @@ export default function AskNotes({ message, onMark, bare = false }) {
   const skipped = Array.isArray(p.skipped) ? p.skipped : [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [review, applyWith] = useReviewSection('notes');
+  const [editing, setEditing] = useState(-1);
 
   if (!edits.length) {
     return (
@@ -73,20 +82,22 @@ export default function AskNotes({ message, onMark, bare = false }) {
     return data.notes || '';
   };
 
+  // Resolves true once saved, false when it could not be (and says so).
   async function apply() {
-    if (!supabase || busy) return;
+    if (!supabase || busy) return false;
     setBusy(true);
     setError('');
+    setEditing(-1);
     try {
       const live = await readNotes();
       const out = notesApply(p, live);
       if (!out.done) {
         setError('The notes have changed since. Ask again.');
-        return;
+        return false;
       }
       if (!(await saveNotes(out.text))) {
         setError('Couldn’t save the notes. Try again.');
-        return;
+        return false;
       }
       onMark(message.id, { state: 'applied', leftOut: out.skipped, at: new Date().toISOString() });
       pushToast('Notes updated.', {
@@ -103,46 +114,70 @@ export default function AskNotes({ message, onMark, bare = false }) {
           },
         },
       });
+      return true;
     } catch {
       setError('Couldn’t read the notes. Try again.');
+      return false;
     } finally {
       setBusy(false);
     }
   }
+  applyWith(apply);
+
+  // Kept with the chat at once; leaving out the last change discards it.
+  const keep = (next) => {
+    setEditing(-1);
+    onMark(message.id, next.length ? { edits: next, edited: true } : { state: 'discarded' });
+  };
 
   return (
-    // `bare` in the command bar, which is a card already.
-    <div className={bare ? undefined : `card ${s.changes}`}>
+    // `bare` in the command bar, which is a card already, and in the review.
+    <div className={bare || review ? undefined : `card ${s.changes}`}>
       <p className="small muted cmd-summary">
-        <NotebookPen size={13} aria-hidden="true" /> Notes{p.summary ? ` · ${clockText(p.summary)}` : ''}
+        <NotebookPen size={13} aria-hidden="true" /> Notes
+        {p.summary && !p.edited ? ` · ${clockText(p.summary)}` : ''}
       </p>
       <ul className="cmd-ops">
         {edits.map((e, i) => {
           const Icon = ICONS[e.action] || Pencil;
           return (
             // eslint-disable-next-line react/no-array-index-key
-            <li key={i} className={`${s.notesEdit} ${e.action === 'remove' ? 'is-destructive' : ''}`}>
+            <li key={i} className={`${s.notesEdit} ${e.action === 'remove' ? 'is-destructive' : ''}${editing === i ? ` ${st.editing}` : ''}`}>
               <Icon size={14} aria-hidden="true" />
-              <span>
-                {describeNotesEdit(e)}
-                {e.was ? <del className={`tiny dim ${s.notesText}`}>{e.was}</del> : null}
-                {e.text ? <span className={`tiny ${s.notesText}`}>{e.text}</span> : null}
-              </span>
+              {editing === i ? (
+                <TextEdit value={e.text} label={describeNotesEdit(e)} lines
+                  onCancel={() => setEditing(-1)}
+                  onDone={(text) => keep(replaced(edits, i, { ...e, text }))} />
+              ) : (
+                <span>
+                  {describeNotesEdit(e)}
+                  {e.was ? <del className={`tiny dim ${s.notesText}`}>{e.was}</del> : null}
+                  {e.text ? <span className={`tiny ${s.notesText}`}>{e.text}</span> : null}
+                </span>
+              )}
+              {review && editing !== i ? (
+                <RowActions label={describeNotesEdit(e)} disabled={busy || review.busy}
+                  onEdit={e.action !== 'remove' ? () => setEditing(i) : null}
+                  onDrop={() => keep(without(edits, i))} />
+              ) : null}
             </li>
           );
         })}
       </ul>
       {skipped.length ? <p className="tiny dim">{`Left out: ${skipped.join('; ')}.`}</p> : null}
       {error ? <p className="err" role="alert">{error}</p> : null}
-      <div className="cmd-actions">
-        <span className="tiny dim">{`${edits.length} change${edits.length === 1 ? '' : 's'} · nothing saved yet`}</span>
-        <button className="btn sm" type="button" disabled={busy} onClick={() => onMark(message.id, { state: 'discarded' })}>
-          Discard
-        </button>
-        <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
-          {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Apply
-        </button>
-      </div>
+      {/* In the review, its one Apply and Discard are the review's. */}
+      {review ? null : (
+        <div className="cmd-actions">
+          <span className="tiny dim">{`${edits.length} change${edits.length === 1 ? '' : 's'} · nothing saved yet`}</span>
+          <button className="btn sm" type="button" disabled={busy} onClick={() => onMark(message.id, { state: 'discarded' })}>
+            Discard
+          </button>
+          <button className="btn sm primary" type="button" disabled={busy} onClick={apply}>
+            {busy ? <Loader2 size={14} className="spin" /> : <Check size={14} />} Apply
+          </button>
+        </div>
+      )}
     </div>
   );
 }
