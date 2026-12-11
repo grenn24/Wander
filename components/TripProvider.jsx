@@ -16,6 +16,7 @@ import { arrivalQueries, arrivalPins } from '@/lib/geo';
 import { authHeader } from '@/lib/supabase';
 import { attachFile, dropFiles } from '@/lib/activityFiles';
 import { dropReceipts, storeReceipt } from '@/lib/expenses';
+import { keepLive } from '@/lib/liveChannel';
 
 const Ctx = createContext(null);
 
@@ -136,10 +137,14 @@ export default function TripProvider({ tripId, children }) {
   const loadRef = useRef(load);
   loadRef.current = load;
 
+  // The name others see, read when the channel joins and sent again when it changes.
+  const nameRef = useRef(displayName);
+  nameRef.current = displayName;
+  const tripLive = useRef(null);
+
   useEffect(() => {
     if (!supabase || !tripId || !userId) return undefined;
     const filter = `trip_id=eq.${tripId}`;
-    const ch = supabase.channel(`trip-${tripId}`, { config: { presence: { key: userId } } });
 
     let timer = null;
     const refresh = () => {
@@ -147,26 +152,42 @@ export default function TripProvider({ tripId, children }) {
       timer = setTimeout(() => { loadRef.current(tripId); }, 250);
     };
 
-    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'packing_items', filter }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_agent_messages', filter }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, refresh)
-      .on('presence', { event: 'sync' }, () => {
-        const state = ch.presenceState();
-        const list = [];
-        Object.keys(state).forEach((k) => {
-          const entry = state[k][0];
-          if (entry) list.push({ id: k, name: entry.name || 'Guest' });
-        });
-        setOnline(list);
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') ch.track({ name: displayName || 'Guest' });
-      });
+    // keepLive opens it again when it closes, and says when to read again.
+    const live = keepLive(supabase, `trip-${tripId}`, {
+      config: { presence: { key: userId } },
+      bind: (ch) => ch
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activities', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'packing_items', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_members', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_agent_messages', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trips', filter: `id=eq.${tripId}` }, refresh)
+        .on('presence', { event: 'sync' }, () => {
+          const state = ch.presenceState();
+          const list = [];
+          Object.keys(state).forEach((k) => {
+            const entry = state[k][0];
+            if (entry) list.push({ id: k, name: entry.name || 'Guest' });
+          });
+          setOnline(list);
+        }),
+      onJoin: (ch) => { ch.track({ name: nameRef.current || 'Guest' }); },
+      onResync: refresh,
+    });
+    tripLive.current = live;
 
-    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); setOnline([]); };
-  }, [supabase, tripId, userId, displayName]);
+    return () => {
+      if (timer) clearTimeout(timer);
+      live.stop();
+      if (tripLive.current === live) tripLive.current = null;
+      setOnline([]);
+    };
+  }, [supabase, tripId, userId]);
+
+  // A new name in Settings: tell the others without leaving and joining again.
+  useEffect(() => {
+    const ch = tripLive.current && tripLive.current.channel();
+    if (ch && ch.state === 'joined') ch.track({ name: displayName || 'Guest' });
+  }, [displayName]);
 
   /* --------------------------------------------------------- bookmarks --- */
   /*
@@ -232,11 +253,13 @@ export default function TripProvider({ tripId, children }) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { bookmarkLoad.current(tripId); }, 250);
     };
-    const ch = supabase.channel(`trip-bookmarks-${tripId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmarks', filter }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmark_categories', filter }, refresh)
-      .subscribe();
-    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+    const live = keepLive(supabase, `trip-bookmarks-${tripId}`, {
+      bind: (ch) => ch
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmarks', filter }, refresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_bookmark_categories', filter }, refresh),
+      onResync: refresh,
+    });
+    return () => { if (timer) clearTimeout(timer); live.stop(); };
   }, [supabase, tripId, userId, bookmarksOn]);
 
   /**
@@ -436,10 +459,12 @@ export default function TripProvider({ tripId, children }) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { fileLoad.current(tripId); }, 250);
     };
-    const ch = supabase.channel(`trip-files-${tripId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_files', filter: `trip_id=eq.${tripId}` }, refresh)
-      .subscribe();
-    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+    const live = keepLive(supabase, `trip-files-${tripId}`, {
+      bind: (ch) => ch
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_files', filter: `trip_id=eq.${tripId}` }, refresh),
+      onResync: refresh,
+    });
+    return () => { if (timer) clearTimeout(timer); live.stop(); };
   }, [supabase, tripId, userId, filesOn]);
 
   /** Attach picked files (already checked: checkFiles) to a saved activity. */
@@ -544,10 +569,12 @@ export default function TripProvider({ tripId, children }) {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => { expenseLoad.current(tripId); }, 250);
     };
-    const ch = supabase.channel(`trip-expenses-${tripId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_expenses', filter: `trip_id=eq.${tripId}` }, refresh)
-      .subscribe();
-    return () => { if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
+    const live = keepLive(supabase, `trip-expenses-${tripId}`, {
+      bind: (ch) => ch
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'trip_expenses', filter: `trip_id=eq.${tripId}` }, refresh),
+      onResync: refresh,
+    });
+    return () => { if (timer) clearTimeout(timer); live.stop(); };
   }, [supabase, tripId, userId, expensesOn]);
 
   /**
