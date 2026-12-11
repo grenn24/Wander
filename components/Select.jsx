@@ -16,10 +16,14 @@ import Popover from '@/components/Popover';
  * long to scroll (every time zone on Earth). Typing on the closed control opens
  * it with those letters already in the box, so it is one control, not a search
  * field and a select that have to be used in turn.
+ *
+ * The open list is as wide as the control, unless `menuWidth` says otherwise:
+ * a control drawn as a small chip (the packing list's group) would otherwise
+ * open a list too narrow for its own options.
  */
 export default function Select({
   value, onChange, options, label, id, disabled = false, align = 'start', className = '',
-  searchable = false, searchPlaceholder = 'Search',
+  searchable = false, searchPlaceholder = 'Search', menuWidth,
 }) {
   const auto = useId();
   const listId = `${id || auto}-list`;
@@ -164,7 +168,8 @@ export default function Select({
         open={open}
         onClose={() => setOpen(false)}
         align={align}
-        match
+        match={!menuWidth}
+        width={menuWidth}
         className="pop-sel"
       >
         {searchable ? (

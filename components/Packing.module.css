@@ -1,0 +1,225 @@
+/* The packing list (components/Packing.jsx). */
+
+/* ---- heading: how far along, and which items to show -------------------- */
+.status {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 8px;
+}
+.count {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: var(--fs-sm); color: var(--text-2);
+}
+.count b { color: var(--text-1); font-weight: 650; font-variant-numeric: tabular-nums; }
+.countDone { color: var(--good); font-weight: 600; }
+.views { flex: none; }
+.views :global(.viewswap-b) { width: auto; padding: 0 11px; font-size: var(--fs-sm); font-weight: 550; }
+/* Rounded at both ends and the width of the page, so the bar reads as the
+   distance to go rather than a decoration under the title. */
+.head .meter { height: 6px; margin-top: 10px; border-radius: 999px; }
+.head .meter > div { border-radius: inherit; }
+
+/* ---- the brief for a built list, with its button inside ----------------- */
+.ask {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 10px; padding: 4px 4px 4px 13px;
+  background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 16px;
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease);
+}
+.ask:has(.askInput:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.askIco { flex: none; color: var(--accent); }
+.askInput {
+  flex: 1; min-width: 0; min-height: 38px; padding: 6px 0;
+  border: 0; background: transparent; outline: none;
+  font-size: var(--fs-md); text-overflow: ellipsis;
+}
+.askInput::placeholder { color: var(--text-3); }
+.ask button.askGo {
+  flex: none; min-height: 36px; padding: 6px 12px;
+  background: var(--accent-soft); border-color: transparent; color: var(--accent-ink);
+}
+.ask button.askGo:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 22%, var(--accent-soft));
+}
+.askErr { margin: -4px 0 12px 4px; }
+
+/* ---- adding one ---------------------------------------------------------- */
+/* What, which group and how many in one box: a list is built a line at a
+   time, and a form of labelled fields took half a phone's screen to do it. */
+.add {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 22px; padding: 5px;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong); border-radius: 18px;
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease);
+}
+.add:has(.addInput:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.addField {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px;
+  padding-left: 9px; color: var(--text-3); cursor: text;
+}
+.addInput {
+  flex: 1; min-width: 0; min-height: 40px; padding: 8px 4px 8px 0;
+  border: 0; background: transparent; outline: none;
+  font-size: var(--fs-md); color: var(--text-1);
+}
+.addInput::placeholder { color: var(--text-3); }
+.addBar { flex: none; display: flex; align-items: center; gap: 6px; }
+
+/* The group as a chip with its picture, not a full-size field. */
+.group { flex: none; }
+.group :global(.sel-btn) {
+  min-height: 36px; padding: 6px 10px; gap: 7px;
+  font-size: var(--fs-sm); font-weight: 550;
+  background: var(--surface-2); border-color: transparent; border-radius: 12px;
+}
+.group :global(.sel-ico) { color: var(--text-2); }
+
+.qty {
+  flex: none; display: inline-flex; align-items: center; height: 36px;
+  background: var(--surface-2); border-radius: 12px;
+}
+.qty button {
+  display: grid; place-items: center; width: 32px; height: 36px; padding: 0;
+  border: 0; border-radius: 12px; background: transparent; color: var(--text-2); cursor: pointer;
+  transition: color .14s var(--ease), background .14s var(--ease);
+}
+.qty button:hover:not(:disabled) { color: var(--text-1); background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.qty button:disabled { opacity: .35; cursor: default; }
+.qty button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.qty input {
+  width: 28px; height: 100%; padding: 0; text-align: center;
+  border: 0; background: transparent; outline: none;
+  /* 16px, or iOS zooms the page in to type a number. */
+  font-size: var(--fs-md);
+}
+.qty:has(input:focus) { box-shadow: 0 0 0 2px var(--accent); }
+.add button.addGo { min-height: 36px; padding: 6px 16px; }
+
+/* A phone has the width for the words or the controls, not both: the item
+   gets the whole first line and the controls sit under it. */
+@media (max-width: 560px) {
+  .add { flex-wrap: wrap; gap: 0; padding: 4px 5px 5px; }
+  .addField { flex-basis: 100%; }
+  .addBar {
+    flex: 1 1 100%; padding-top: 5px; margin-top: 1px;
+    border-top: 1px solid var(--border);
+  }
+  .add button.addGo { margin-left: auto; }
+}
+
+/* ---- the list ------------------------------------------------------------ */
+.groups { display: flex; flex-direction: column; gap: 22px; }
+/* Two columns where there is room: a row the width of the page is a long way
+   from the tick to the cross. */
+@media (min-width: 900px) {
+  .groups.cols { display: block; columns: 2; column-gap: 18px; }
+  .groups.cols .section {
+    break-inside: avoid; -webkit-column-break-inside: avoid;
+    display: inline-block; width: 100%; margin-bottom: 22px;
+  }
+}
+
+/* A group, named the way a person would write it — shouting GENERAL at
+   someone about their socks was never the intention. */
+.groupHead {
+  display: flex; align-items: center; gap: 9px;
+  margin: 0 0 8px; padding: 0 2px 0 4px;
+  font-size: var(--fs-sm); font-weight: 650; letter-spacing: .01em; color: var(--text-1);
+}
+.groupIco {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px;
+  border-radius: 8px; background: var(--surface-2); color: var(--text-2);
+}
+.groupCount {
+  display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+  font-size: var(--fs-xs); font-weight: 550; color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.groupDone .groupIco { background: color-mix(in srgb, var(--good) 18%, var(--surface-1)); color: var(--good); }
+.groupDone .groupCount { color: var(--good); }
+
+/* One surface per group with a hairline between rows, rather than a box for
+   every sock. */
+.list {
+  margin: 0; padding: 0; list-style: none;
+  background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 16px;
+  overflow: hidden;
+}
+.item {
+  display: flex; align-items: center;
+  transition: background .14s var(--ease), opacity .5s var(--ease);
+}
+.item + .item { border-top: 1px solid var(--border); }
+.item:has(> .check:active) { background: var(--surface-2); }
+
+/* The whole row ticks, not only the box: a 17px square was a hard target on
+   a phone. */
+.check {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 12px;
+  min-height: 50px; padding: 9px 4px 9px 14px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.check .box {
+  position: absolute; left: 14px; top: 50%; width: 22px; height: 22px;
+  margin: -11px 0 0; opacity: 0; pointer-events: none;
+}
+.tick {
+  display: grid; place-items: center; flex: none; width: 22px; height: 22px;
+  border-radius: 7px; border: 1.5px solid color-mix(in srgb, var(--text-3) 75%, transparent);
+  background: var(--surface-1); color: transparent;
+  transition: background .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease);
+}
+.check:hover .tick { border-color: var(--text-2); }
+.check .box:checked + .tick { background: var(--good); border-color: var(--good); color: var(--surface-1); }
+.check .box:checked + .tick svg { animation: packTick .26s var(--spring); }
+.check .box:focus-visible + .tick { box-shadow: 0 0 0 3px var(--accent-soft); border-color: var(--accent); }
+@keyframes packTick { from { transform: scale(.4); } to { transform: scale(1); } }
+
+.label { flex: 1; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.done .label {
+  color: var(--text-3); text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent);
+}
+.many {
+  flex: none; padding: 2px 8px; border-radius: 999px;
+  background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs);
+}
+.done .many { opacity: .7; }
+
+.remove {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; margin-right: 5px; padding: 0;
+  border: 0; border-radius: 11px; background: transparent; color: var(--text-3); cursor: pointer;
+  transition: background .14s var(--ease), color .14s var(--ease);
+}
+.remove:hover { background: var(--surface-2); color: var(--text-1); }
+.remove:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* Ticked off under "To pack": seen to land, then gone. */
+.leaving { opacity: .55; }
+
+/* "To pack" with nothing left to pack. */
+.allDone {
+  display: flex; align-items: center; gap: 13px;
+  padding: 16px; border: 1px dashed var(--border-strong); border-radius: var(--radius);
+}
+.allDoneIco {
+  display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px;
+  background: color-mix(in srgb, var(--good) 18%, var(--surface-1)); color: var(--good);
+}
+.allDoneTitle { margin: 0 0 1px; font-weight: 650; }
+.showAll {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--accent-ink); font-size: var(--fs-sm); text-decoration: underline; text-underline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check .box:checked + .tick svg { animation: none; }
+  .item, .tick, .ask, .add { transition: none; }
+}
+
+/* ---- while the tab loads (TripTabWaiting) -------------------------------- */
+.skelAdd { height: 53px; margin-bottom: 22px; border-radius: 18px; }
+@media (max-width: 560px) { .skelAdd { height: 95px; } }

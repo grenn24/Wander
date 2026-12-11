@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation';
 import Waiting, { Skel } from '@/components/Waiting';
 import { chatInPath } from '@/lib/askRoute';
 import ask from './TripAsk.module.css';
+import pack from './Packing.module.css';
 
 /*
  * A trip's tab, drawn in outline while the trip (or the tab's code) is on its
@@ -146,13 +147,19 @@ function Budget() {
 function Packing() {
   return (
     <div aria-hidden="true">
-      <Head sub={200} meter />
-      {/* The ask box, then the add form's card, then the list. */}
-      <Skel as="div" h={44} style={{ borderRadius: 14, marginTop: -4, marginBottom: 14 }} />
-      <Skel as="div" h={104} style={{ borderRadius: 18, marginBottom: 14 }} />
-      <div style={{ display: 'grid', gap: 6 }}>
-        {[0, 1, 2, 3].map((k) => <Skel key={k} as="div" h={49} style={{ borderRadius: 10 }} />)}
+      <div className="page-head">
+        <h2><Skel className="skel-line" w={168} /></h2>
+        <div className={pack.status}>
+          <span className="small"><Skel className="skel-line" w={120} /></span>
+          <Skel w={128} h={32} style={{ borderRadius: 11 }} />
+        </div>
+        <Skel as="div" h={6} style={{ marginTop: 10, borderRadius: 999 }} />
       </div>
+      {/* The ask box, then the add box, then a group of items. */}
+      <Skel as="div" h={48} style={{ borderRadius: 16, marginBottom: 10 }} />
+      <Skel as="div" className={pack.skelAdd} />
+      <div className="small" style={{ marginBottom: 8 }}><Skel className="skel-line" w={96} /></div>
+      <Skel as="div" h={4 * 51} style={{ borderRadius: 16 }} />
     </div>
   );
 }
