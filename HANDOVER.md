@@ -23,6 +23,7 @@ Layout worth knowing:
 | `lib/googleCal.js`, `lib/supabaseServer.js` | calendar + service-role access |
 | `components/` | all UI, client components |
 | `supabase/schema.sql` | the whole schema, idempotent |
+| `supabase/desk-and-storage.sql` | what schema.sql leaves out: the planning desk table and the five storage buckets; run after it, idempotent |
 
 ---
 
@@ -281,6 +282,15 @@ by hand from the dashboard; a schema edit that is not flagged becomes a
 production error days later. `supabase/schema.sql` is fully idempotent, so the
 whole file can be re-run safely — but note that the Supabase SQL editor runs a
 paste as **one transaction**, so one failing statement rolls back the lot.
+
+**Keep the two files whole.** A new migration's change also goes into
+`schema.sql`, or into `supabase/desk-and-storage.sql` for the planning desk and
+storage buckets, in idempotent form. A local stack (`supabase start`,
+`supabase db reset`) is built from those two files alone; `migrations/` is
+switched off in `config.toml`, because its first file assumes `schema.sql` was
+already applied, so the folder cannot build a database from nothing. A policy
+that calls `is_trip_member` or `is_trip_owner` goes after those functions are
+made: a fresh build once stopped on `favourites_insert_own` for that.
 
 **Deleting a trip is a soft delete.** `trips.deleted_at` is set by
 `public.delete_trip(p_trip)` (owner only, `security definer`) and by nothing

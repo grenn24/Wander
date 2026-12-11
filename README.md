@@ -399,18 +399,20 @@ you ever need it.
 
 ## Running locally
 
-Local development points at the hosted Supabase project — there is no local
-stack and no Docker. A plain local Postgres will not work: `schema.sql` has
-foreign keys into `auth.users` and 14 uses of `auth.uid()`, both of which come
-from Supabase's auth service, and the browser needs PostgREST, GoTrue and
-Realtime rather than a database port.
+Local development points at a Supabase project: the hosted one, a second free
+one, or a local stack in Docker (below). A plain local Postgres will not work:
+`schema.sql` has foreign keys into `auth.users` and 14 uses of `auth.uid()`,
+both of which come from Supabase's auth service, and the browser needs
+PostgREST, GoTrue and Realtime rather than a database port.
 
 1. **Copy the credentials into `.env.local`** (gitignored) — Supabase dashboard
    → Project Settings → API gives you the *Project URL* and the *anon public*
    key. `DATABASE_URL` is there too, for `psql`; the app does not read it.
-2. **Run the schema** — apply `supabase/schema.sql`, either in the dashboard's
-   SQL Editor or with `psql "$DATABASE_URL" -f supabase/schema.sql`. Safe to
-   re-run.
+2. **Run the schema** — apply `supabase/schema.sql`, then
+   `supabase/desk-and-storage.sql` (the planning desk and the storage buckets),
+   either in the dashboard's SQL Editor or with
+   `psql "$DATABASE_URL" -f supabase/schema.sql -f supabase/desk-and-storage.sql`.
+   Both are safe to re-run.
 3. **Enable anonymous sign-ins** — Authentication → Sign In / Providers. The app
    has no login screen; every visitor gets a guest session automatically.
    Without this the app cannot start.
@@ -418,10 +420,24 @@ Realtime rather than a database port.
 
 Restart the dev server after editing `.env.local` — Next reads it at startup.
 
-> Local dev therefore reads and writes **production data**. Every browser that
-> loads the app creates a real anonymous user in `auth.users`, and test trips
-> are real trips. Point `.env.local` at a second, free Supabase project when you
-> want that separation.
+> Pointed at the hosted project, local dev reads and writes **production
+> data**. Every browser that loads the app creates a real anonymous user in
+> `auth.users`, and test trips are real trips. Use a second, free Supabase
+> project or a local stack when you want that separation.
+
+### A local stack
+
+With Docker running, `npx supabase start` from the repository builds a whole
+Supabase on your machine and prints its URL and keys for `.env.local`
+(`API_URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`). Step 2 is already done: the
+database is built from `schema.sql` and `desk-and-storage.sql`
+(`[db.seed]` in `supabase/config.toml`). `npx supabase db reset` builds it
+again from those two files, which throws away everything in it.
+
+`supabase/migrations/` is not used for this. Those files are the record of
+what was run by hand on the hosted database, each written against the database
+of its day; the first assumes `schema.sql` was already there, so they cannot
+build one from nothing.
 
 ## Authentication
 
