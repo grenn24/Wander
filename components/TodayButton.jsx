@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { CalendarDays, ChevronRight, Navigation } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { offTripClock, tripNow } from '@/public/trip-time';
 import { fmtTime } from '@/lib/util';
 
@@ -39,30 +39,19 @@ export default function TodayButton({ trip, activities, onOpen }) {
   const eta = showLead && upNext ? countdown(state.minutesUntil) : '';
 
   return <button type="button" className="today-entry" onClick={onOpen}>
-    <span className="today-entry-main">
-      <span className="today-entry-icon" aria-hidden="true"><CalendarDays size={22} /></span>
-      <span className="today-entry-body">
-        <span className="today-entry-head">
-          <strong>Today</strong>
-          {showLead ? <span className={`today-entry-state${upNext ? '' : ' is-now'}`}>
-            {upNext ? null : <span className="pulse" aria-hidden="true" />}
-            {upNext ? 'Up next' : 'Now'}
-          </span> : null}
-        </span>
-        <span className="today-entry-title">{title}</span>
-        {when || eta ? <span className="today-entry-meta">
-          {when ? <span className="today-entry-when">
-            {upNext ? '' : 'Since '}<span className={`mono${mark ? ' off-clock' : ''}`}>{when}</span>
-            {mark ? <span className="mono today-entry-tz">{mark.label}</span> : null}
-          </span> : null}
-          {eta ? <span className="today-entry-eta">{eta}</span> : null}
-        </span> : null}
+    <span className="today-entry-body">
+      <span className="today-entry-meta">
+        {showLead ? <>
+          {upNext ? null : <span className="pulse" aria-hidden="true" />}
+          {upNext ? 'Up next' : 'Now'}
+          {when ? <>{' · '}{upNext ? '' : 'since '}<span className={`mono${mark ? ' off-clock' : ''}`}>{when}</span>
+            {mark ? <> <span className="mono off-clock">{mark.label}</span></> : null}</> : null}
+          {eta ? ` · ${eta}` : null}
+        </> : 'Today'}
       </span>
+      <span className="today-entry-title">{title}</span>
     </span>
-    <span className="today-entry-action">
-      <Navigation size={17} aria-hidden="true" />
-      <span>View day &amp; directions</span>
-      <ChevronRight size={18} className="today-entry-go" aria-hidden="true" />
-    </span>
+    <span className="sr-only">View day and directions</span>
+    <ChevronRight size={18} className="today-entry-go" aria-hidden="true" />
   </button>;
 }
