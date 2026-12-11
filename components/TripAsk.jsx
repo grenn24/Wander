@@ -246,12 +246,24 @@ export default function TripAsk({ trip, days, activities }) {
    * it, the way it would in any other conversation.
    */
   useEffect(() => {
+    // Any upward scroll lets go at once (a band near the bottom would snap
+    // a small scroll back); scrolling back to the end picks it up again.
+    let lastY = window.scrollY;
     const onScroll = () => {
-      const room = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
-      pinned.current = room < 160;
+      const y = window.scrollY;
+      const room = document.documentElement.scrollHeight - window.innerHeight - y;
+      if (y < lastY - 1) pinned.current = false;
+      else if (room < 24) pinned.current = true;
+      lastY = y;
     };
+    // A wheel turned upward lets go before the scroll event lands.
+    const onWheel = (e) => { if (e.deltaY < 0 && window.scrollY > 0) pinned.current = false; };
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('wheel', onWheel, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('wheel', onWheel);
+    };
   }, []);
   const last = messages[messages.length - 1];
   useEffect(() => {
