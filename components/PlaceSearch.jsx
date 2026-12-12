@@ -26,10 +26,12 @@ function Matched({ text, matches }) {
  * the form's own submit, as before.
  *
  *   around()  what the map is showing ({ lat, lng, radius }), read when asking
+ *   lead      what stands at the box's start in place of the magnifier
+ *   end       what stands at its end while nothing is being looked up (a Clear)
  */
 export default function PlaceSearch({
   className = '', role, value, onChange, onSubmit, busy, disabled, placeholder, label,
-  around, onPickPlace, onPickSearch,
+  around, onPickPlace, onPickSearch, onFocus, lead, end,
 }) {
   /*
    * Suggestions answer typing, and nothing else: the box being filled in by
@@ -94,7 +96,7 @@ export default function PlaceSearch({
   return (
     <form className={`mapfind ac ${className}`} role={role}
       onSubmit={(e) => { setTyping(false); onSubmit(e); }}>
-      <Search size={15} className="mapfind-ico" aria-hidden="true" />
+      {lead || <Search size={15} className="mapfind-ico" aria-hidden="true" />}
       <input className="mapfind-in" value={value} disabled={disabled}
         placeholder={placeholder} aria-label={label}
         role="combobox" aria-expanded={shown.length > 0} aria-controls={listId}
@@ -102,8 +104,9 @@ export default function PlaceSearch({
         aria-activedescendant={active >= 0 && shown.length ? optId(active) : undefined}
         onChange={(e) => { setTyping(true); onChange(e.target.value); }}
         onKeyDown={onKey}
+        onFocus={onFocus}
         onBlur={() => setTyping(false)} />
-      {busy ? <Loader2 size={15} className="spin mapfind-busy" aria-label="Searching" /> : null}
+      {busy ? <Loader2 size={15} className="spin mapfind-busy" aria-label="Searching" /> : end || null}
       {shown.length ? (
         <ul className="geo-list" id={listId} role="listbox" aria-label="Suggestions">
           {shown.map((idea, i) => (

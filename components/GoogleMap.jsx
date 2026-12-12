@@ -5,7 +5,7 @@ import { Bookmark } from 'lucide-react';
 import map3dStyles from './PhotorealisticMap.module.css';
 import { haversine } from '@/lib/geo';
 import { NEARBY_KINDS } from '@/lib/explore';
-import { categoryIcon } from '@/lib/icons';
+import { categoryIcon, CATEGORY_TINTS } from '@/lib/icons';
 import MapAppearance, { useMapPreferences } from '@/components/MapAppearance';
 import { mapColorScheme } from '@/lib/mapPreferences';
 import { createMapPopup, placePopupMeta } from '@/lib/mapPopup';
@@ -58,9 +58,7 @@ export function googleMapsAvailable() {
 
 /* Marker colour per category, read from the stylesheet so the map follows the
    theme rather than keeping its own copy of the palette. */
-const CAT_VAR = {
-  sightseeing: 1, food: 2, transport: 3, lodging: 4, activity: 5, shopping: 6, other: 7,
-};
+const CAT_VAR = CATEGORY_TINTS;
 
 /**
  * Light or dark, to match the page.

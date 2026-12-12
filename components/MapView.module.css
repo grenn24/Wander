@@ -63,9 +63,9 @@
   }
   .stage:not(:global(.is-open)) :global(.mappanel-compact) { height: auto; padding: 0; gap: 8px; }
   /*
-   * The four controls over the map are one family: the same height, the same
-   * round ends, the same surface. Two are icons alone and round; the two that
-   * carry a word are the same shape drawn out.
+   * The controls over the map are one family: the same height, the same
+   * round ends, the same surface. Those that are icons alone are round; those
+   * that carry a word are the same shape drawn out.
    */
   .stage :global(.mappanel-compact button) {
     min-height: 44px; height: 44px; border: 1px solid var(--border); border-radius: 999px;
@@ -87,15 +87,16 @@
   .stage :global(.map-stops-trigger svg:last-child) { color: var(--text-3); }
 
   /*
-   * One row of controls above the tab bar, and nothing over the map's top: the
-   * day being shown and the map's own look on the left, Explore and the stops
-   * on the right. The chips they replace were a band across the top.
+   * Above the tab bar, only what the map is of: the day being shown on the
+   * left, its stops on the right. The map's own tools (its look, the filter)
+   * stand down the right edge under the search, as a map app keeps them, so
+   * the foot of the screen is not a row of five things.
    */
   .stage :global(.mapdays) { display: none; }
   .dayPick {
-    position: absolute; z-index: 6; left: 68px;
+    position: absolute; z-index: 6; left: 12px;
     bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 8px);
-    display: inline-flex; align-items: center; gap: 7px; height: 44px; max-width: calc(100% - 210px);
+    display: inline-flex; align-items: center; gap: 7px; height: 44px; max-width: calc(100% - 140px);
     padding: 0 13px; border: 1px solid var(--border); border-radius: 999px;
     background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift);
     font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer;
@@ -103,12 +104,18 @@
   .dayPick > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dayPick > svg { flex: none; color: var(--text-3); }
   .dayPick > i, .dayMenu i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+  /*
+   * The map's tools, a column down the right under the search. They follow
+   * its foot (--explore-bottom), so they step down out of the way when the
+   * search shows its kinds of place, and back up when it puts them away.
+   */
   .stage :global(.mapcanvas .map-appearance) {
-    top: auto; left: 12px;
-    bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 8px);
+    top: calc(var(--explore-bottom, 60px) + 10px); bottom: auto; left: auto; right: 12px;
+    transition: top .2s var(--ease);
   }
-  /* Standing at the foot of the screen, its choices open upwards. */
-  .stage :global(.map-appearance[open]) { display: flex; flex-direction: column-reverse; }
+  /* Open, it is a panel of its own, so it says what it is beside its close. */
+  .stage :global(.map-appearance[open] summary) { width: auto; padding: 0 46px 0 14px; justify-content: flex-start; }
+  .stage :global(.map-appearance[open] .map-appearance-label) { display: inline; }
   /* With the chips gone, this sits where they were. */
   .stage :global(.mapredo) { top: 12px; }
 
@@ -335,20 +342,27 @@
   .stage:global(.is-open) :global(.mapfinds-strip) { display: none; }
 }
 
-/* A problem is said under the search, not over it. */
+/* A problem is said under the search, not over it, and on a phone clear of the tools down the right. */
 .stage :global(.mapalert) { top: calc(var(--explore-bottom, 106px) + 8px); }
+@media (max-width: 1000px) {
+  .stage :global(.mapalert) { left: 12px; right: 68px; max-width: none; transform: none; }
+}
 
 /* ------------------------------------------------- filter and bookmarks */
 /*
- * The filter is the control under Map appearance on a wide screen (an open
- * Map appearance lies over it, as a menu does), and on a phone one more round
- * control in the row along the foot, between Map appearance and the day.
+ * The filter is the control under Map appearance: on a wide screen in the
+ * column down the left, on a phone in the one down the right. An open Map
+ * appearance lies over it, as a menu does.
  */
 .filter.filter { position: absolute; z-index: 7; left: 12px; top: calc(var(--explore-bottom, 106px) + 60px); }
 @media (max-width: 1000px) {
-  .filter.filter { top: auto; left: 64px; z-index: 6; bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 8px); }
-  /* Up to the stops' count on the right (12px in, about 100px wide, 8px apart). */
-  .dayPick { left: 116px; max-width: calc(100% - 236px); }
+  .filter.filter {
+    z-index: 6; left: auto; right: 12px; top: calc(var(--explore-bottom, 60px) + 62px);
+    transition: top .2s var(--ease);
+  }
+}
+@media (max-width: 1000px) and (prefers-reduced-motion: reduce) {
+  .filter.filter, .stage :global(.mapcanvas .map-appearance) { transition: none; }
 }
 
 /* Under the stops, set off from them as one day is from the next. */

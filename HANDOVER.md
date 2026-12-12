@@ -857,12 +857,18 @@ service, never into one page.**
   Preserve keyboard navigation, accessible labels, and light/dark theme support.
 - Native browser date/time pickers are also prohibited. Use `DateField.jsx`
   for calendars and `TimeField.jsx` for times; no date/time/month/week inputs.
-- Floating map panels, map day chips, Map appearance, Search this area and
-  command surfaces share a Liquid Glass-inspired CSS treatment: translucent
-  tint, saturated backdrop blur, light gradients and inset edge highlights.
-  Keep readable text, selected-day accents and opaque reduced-transparency
-  fallbacks. Other warm-earth surfaces stay opaque. The command scrim must
-  not filter its own backdrop or it prevents the panel from sampling the page.
+- Everything floating over the map (the panel, day chips, Map appearance,
+  Filter, the search box and its chips) is a solid surface with a hairline
+  border and a lift, not glass: over a busy map, glass let streets show
+  through the text (`app/globals.css`, `MapView.module.css`). The command
+  scrim must not filter its own backdrop or it prevents the panel from
+  sampling the page.
+- The map keeps as much of the screen as it can. The search is a pill with
+  its kinds of place as chips under it, each floating alone, not a card
+  (`MapExploreBar`). On a phone the chips show only once the box is pressed,
+  and a kind being shown is said in the box with its Clear. Map appearance
+  and Filter stand down the right edge under the search (they follow
+  `--explore-bottom`), and the foot holds only the day and the stops.
 - The map shell fills the viewport using flex sizing, including the variable
   Today banner height, so the phone's bottom sheet stays above its navigation.
 - Every sheet that stops partway up the phone screen has a grip that pulls it
