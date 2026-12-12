@@ -253,6 +253,9 @@ function GoogleMapCanvas({
   // Where the reader is standing. A route with only one end on it is half a
   // route — you cannot tell which way along the line you are meant to go.
   here,
+  // Whether a route is framed with `here` in view. Off where the dot is only
+  // the reader, not one end of the route (the trip map, between two stops).
+  frameHere = true,
   /*
    * Follow mode: the map stays under you rather than you looking for yourself
    * on it, and turns to face the way you are facing. Both are the caller's to
@@ -408,7 +411,7 @@ function GoogleMapCanvas({
   // Latest props, so drawing never closes over a stale render.
   const latest = useRef(null);
   latest.current = {
-    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here,
+    stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here, frameHere,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
@@ -913,7 +916,7 @@ function GoogleMapCanvas({
     const bounds = new L.LatLngBounds();
     pts.forEach((p) => bounds.extend(p));
     // Both ends in view, even when the drawn line stops short of one of them.
-    if (latest.current.here) bounds.extend(latest.current.here);
+    if (latest.current.here && latest.current.frameHere) bounds.extend(latest.current.here);
     (latest.current.pathFrame || latest.current.stops || []).forEach((a) => bounds.extend({ lat: a.lat, lng: a.lng }));
     owedFit.current = { bounds };
     fitted.current = false; // a new route is a new thing to look at

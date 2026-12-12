@@ -4,7 +4,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import {
   Compass, MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
-  Bookmark, Trash2,
+  Bookmark, Trash2, LocateFixed,
 } from 'lucide-react';
 import {
   fmtDay, fmtDayTiny, fmtTime, shortPlace, sortActs, zonedNow, clockMinutes,
@@ -165,6 +165,79 @@ export default function MapView({
   const [fit, setFit] = useState(null); // results around a stop, framed once
   const [street, setStreet] = useState(null); // { lat, lng } Street View is looking at
   const [streetState, setStreetState] = useState('off'); // off | asking | open | none
+  /*
+   * Where you are, as a blue dot on the trip map: the first thing anyone
+   * looks for on a map held up in the street, and until now only on the
+   * directions screen.
+   *
+   * Asked for only by the button, so opening the map never throws a
+   * permission prompt at anyone. Once a browser has said yes, the dot is
+   * simply there on the next visit, without the map moving to it.
+   *
+   * `tracking` is the map staying centred on you. A drag hands the map back
+   * (onFollowBreak) but the dot keeps up; the button centres it again.
+   */
+  const [mine, setMine] = useState(null); // { lat, lng }
+  const [whereState, setWhereState] = useState('idle'); // idle | asking | got | refused | off
+  const [tracking, setTracking] = useState(false);
+  const watching = useRef(null);
+  // Pressed before the first fix: centre on it when it comes, zoomed in.
+  const wantCentre = useRef(false);
+  const watchMe = useCallback(() => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) { setWhereState('off'); return; }
+    if (watching.current != null) return;
+    watching.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        setMine({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setWhereState('got');
+        if (wantCentre.current) { wantCentre.current = false; setTracking(true); }
+      },
+      (e) => {
+        // A timeout is the phone still looking; anything else ends the watch.
+        if (e && e.code === 3) return;
+        const refused = e && e.code === 1;
+        setWhereState(refused ? 'refused' : 'off');
+        if (wantCentre.current) {
+          setErr(refused
+            ? 'Location is blocked for this site. Allow it in your browser’s site settings, then try again.'
+            : 'Could not find where you are just now.');
+        }
+        wantCentre.current = false;
+        setTracking(false);
+        if (watching.current != null) navigator.geolocation.clearWatch(watching.current);
+        watching.current = null;
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
+    );
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    const perms = typeof navigator !== 'undefined' && navigator.permissions;
+    if (perms && perms.query) {
+      perms.query({ name: 'geolocation' })
+        .then((s) => { if (alive && s.state === 'granted') watchMe(); })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+      if (watching.current != null && navigator.geolocation) navigator.geolocation.clearWatch(watching.current);
+      watching.current = null;
+    };
+  }, [watchMe]);
+  function locateMe() {
+    setErr('');
+    if (mine && watching.current != null) {
+      // Already known: centring is all there is to do. Off and on again, so
+      // a second press after a drag re-aims and zooms in as the first did.
+      setTracking(false);
+      requestAnimationFrame(() => setTracking(true));
+      return;
+    }
+    wantCentre.current = true;
+    setWhereState('asking');
+    // A watch that was refused or failed is gone, so this asks afresh.
+    watchMe();
+  }
   /*
    * How much of the phone screen the panel is taking.
    *
@@ -1291,7 +1364,10 @@ export default function MapView({
             fitTo={fit}
             path={shown && placeMode === 'route' && route ? route.path : null}
             pathStyle={route && route.way === 'WALK' ? 'walk' : null}
-            here={shown && placeMode === 'route' && route ? route.here : null}
+            here={(shown && placeMode === 'route' && route && route.here) || mine}
+            follow={tracking}
+            onFollowBreak={() => setTracking(false)}
+            frameHere={!!(shown && placeMode === 'route' && route && route.here)}
             hoverPlace={hovered}
             /* Only while the list is there: a row that goes away under the pointer says nothing on leaving. */
             hoverStop={placeInPanel || trainHop ? null : hoveredStop}
@@ -1387,6 +1463,16 @@ export default function MapView({
           bookmarks={bookmarks} categories={bookmarkCategories} bookmarksOn={bookmarksOn}
           onAddCategory={addBookmarkCategory} onUpdateCategory={updateBookmarkCategory}
           onRemoveCategory={removeBookmarkCategory} />
+      ) : null}
+
+      {/* Where you are. Not over Street View, and not on the 3D map, which draws no dot. */}
+      {mapsReady && streetState !== 'open' && mapPrefs.type !== '3d' ? (
+        <button type="button" className={`${m.locate}${tracking ? ` ${m.locateOn}` : ''}`}
+          onClick={locateMe} aria-pressed={tracking} aria-label="Show my location"
+          data-tip={tracking ? 'Following you' : whereState === 'refused' ? 'Allow location first' : 'Show my location'}>
+          {whereState === 'asking' ? <Loader2 size={18} className="spin" aria-hidden="true" />
+            : <LocateFixed size={18} aria-hidden="true" />}
+        </button>
       ) : null}
 
       {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (

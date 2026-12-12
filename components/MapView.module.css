@@ -378,3 +378,30 @@
 }
 .dropActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .dropActions > :first-child { flex: 1; }
+
+/* ------------------------------------------------------- where you are */
+/*
+ * The control every map has, drawn as its neighbours are. On a wide screen it
+ * ends the column on the left, under the filter; on a phone it sits on its
+ * own over the stops' count, bottom right, where a thumb expects it.
+ */
+.locate {
+  position: absolute; z-index: 6; left: 12px; top: calc(var(--explore-bottom, 106px) + 112px);
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift);
+  cursor: pointer; transition: color .16s var(--ease), border-color .16s var(--ease);
+}
+.locate:hover { border-color: var(--border-strong); color: var(--accent); }
+.locate:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Lit while the map is following you, as every map says it. */
+.locateOn, .locateOn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (max-width: 1000px) {
+  .locate {
+    top: auto; left: auto; right: 12px; border-radius: 999px;
+    bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 62px);
+  }
+  /* The sheet, or the cards found along the foot, have the corner then. */
+  .stage:global(.is-open) .locate,
+  .stage:has(:global(.mapfinds-strip)) .locate { display: none; }
+}
