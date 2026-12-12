@@ -287,11 +287,11 @@ const byTrip = (a, b) => {
 /*
  * The way to a place, drawn on the map beside it, from somewhere in the trip.
  *
- * Planning happens far from the place, so "from where I am now" is usually a
- * journey across a sea; the starting point is a stop in the plan instead —
- * the one before it that day for a stop, the nearest one for anything else —
- * and your own position is one of the choices. `onRoute` tells the map what
- * to draw: { path, from, fromName, here }, or null when this closes.
+ * It starts from where you are, as a map app does. Where your position cannot
+ * be had (location refused, or not offered), it starts from a stop in the
+ * plan instead — the one before it that day for a stop, the nearest one for
+ * anything else — and every stop is one of the choices. `onRoute` tells the
+ * map what to draw: { path, from, fromName, here }, or null when this closes.
  */
 export function PlaceRoute({
   place, activities, days, onRoute, onBack, onClose,
@@ -303,7 +303,8 @@ export function PlaceRoute({
     .filter((a) => haversine(Number(a.lat), Number(a.lng), to.lat, to.lng) * 1000 > 30)
     .slice().sort(byTrip), [activities, place.stop, to]);
 
-  const [from, setFrom] = useState(() => {
+  // The stop to start from when your position cannot be had.
+  const fallback = useMemo(() => {
     if (place.stop) {
       const before = origins.filter((a) => a.day === place.stop.day && sortActs(a, place.stop) < 0);
       if (before.length) return String(before[before.length - 1].id);
@@ -313,19 +314,23 @@ export function PlaceRoute({
       const km = haversine(Number(a.lat), Number(a.lng), to.lat, to.lng);
       if (!best || km < best.km) best = { id: a.id, km };
     });
-    return best ? String(best.id) : 'here';
-  });
+    return best ? String(best.id) : null;
+  }, [origins, place.stop, to]);
+  const canLocate = typeof navigator !== 'undefined' && !!navigator.geolocation;
+  const [from, setFromRaw] = useState(() => (canLocate || !fallback ? 'here' : fallback));
+  // Once the start is picked by hand, it is not changed for you.
+  const [picked, setPicked] = useState(false);
+  const setFrom = (v) => { setPicked(true); setFromRaw(v); };
   const [mine, setMine] = useState(null);
   const [where, setWhere] = useState('idle'); // idle | asking | got | refused | off
   const start = from === 'here' ? mine
     : (() => { const a = origins.find((o) => String(o.id) === from); return a ? { lat: Number(a.lat), lng: Number(a.lng) } : null; })();
   const startName = from === 'here' ? 'your location' : (origins.find((o) => String(o.id) === from) || {}).title || '';
 
-  const [mode, setMode] = useState(() => {
-    const a = origins.find((o) => String(o.id) === from);
-    const km = a ? haversine(Number(a.lat), Number(a.lng), to.lat, to.lng) : 2;
-    return km <= 1.2 ? 'WALK' : 'TRANSIT';
-  });
+  const wayFor = (p) => (p && haversine(Number(p.lat), Number(p.lng), to.lat, to.lng) <= 1.2 ? 'WALK' : 'TRANSIT');
+  const [mode, setModeRaw] = useState(() => wayFor(origins.find((o) => String(o.id) === from)));
+  const [modePicked, setModePicked] = useState(false);
+  const setMode = (v) => { setModePicked(true); setModeRaw(v); };
   const [legs, setLegs] = useState({}); // `${from}:${mode}` -> result | { failed: true }
 
   // Your position, asked for only when it is chosen.
@@ -334,10 +339,24 @@ export function PlaceRoute({
     if (typeof navigator === 'undefined' || !navigator.geolocation) { setWhere('off'); return; }
     setWhere('asking');
     navigator.geolocation.getCurrentPosition(
-      (pos) => { setMine({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setWhere('got'); },
-      (e) => setWhere(e && e.code === 1 ? 'refused' : 'off'),
+      (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setMine(p);
+        setWhere('got');
+        // Walk or ride, by how far you really are, unless you chose already.
+        if (!modePicked) setModeRaw(wayFor(p));
+      },
+      (e) => {
+        setWhere(e && e.code === 1 ? 'refused' : 'off');
+        // No position: start from the plan instead, unless you chose to be here.
+        if (!picked && fallback) {
+          setFromRaw(fallback);
+          if (!modePicked) setModeRaw(wayFor(origins.find((o) => String(o.id) === fallback)));
+        }
+      },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, mine, where]);
 
   const key = `${from}:${mode}`;
@@ -376,8 +395,8 @@ export function PlaceRoute({
   useEffect(() => () => onRoute(null), []);
 
   const options = [
-    ...origins.map((a) => ({ value: String(a.id), label: a.title, hint: whenOf(a, days) })),
     { value: 'here', label: 'Your location', icon: <LocateFixed size={14} aria-hidden="true" /> },
+    ...origins.map((a) => ({ value: String(a.id), label: a.title, hint: whenOf(a, days) })),
   ];
 
   const lines = (leg && leg.lines) || [];
