@@ -1,14 +1,17 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  AlertTriangle, ArrowLeft, Car, Check, ChevronDown, Clock, Compass, Copy, Footprints, Globe,
-  Loader2, LocateFixed, MapPin, Navigation, PersonStanding, Phone, Plus, SquarePen, TrainFront, X,
+  AlertTriangle, ArrowLeft, ArrowUpDown, CalendarDays, Car, Check, ChevronDown, Circle, Clock, Compass, Copy,
+  Footprints, Globe, Loader2, LocateFixed, MapPin, Navigation, PersonStanding, Phone, Plus, Search, SquarePen,
+  TrainFront, X,
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
 import PlacePhoto from '@/components/PlacePhoto';
 import { warmOn } from '@/lib/photoViewer';
-import Select from '@/components/Select';
-import { routeBetween, decodePath, haversine, fmtKm } from '@/lib/geo';
+import {
+  routeBetween, decodePath, haversine, fmtKm, placeDetails, searchPlaces, suggestPlaces,
+} from '@/lib/geo';
 import {
   WEEKDAYS, describeOpen, dayHours, openOn, openState, placeNow, weekdayOf,
 } from '@/lib/openingHours';
@@ -285,93 +288,286 @@ const byTrip = (a, b) => {
 };
 
 /*
- * The way to a place, drawn on the map beside it, from somewhere in the trip.
+ * The two ends of a route. Each is your position, a stop in the plan, or any
+ * place found by name: { kind: 'here' | 'stop' | 'place', key, name, lat, lng }.
+ */
+const HERE = { kind: 'here', key: 'here', name: 'Your location' };
+const stopEnd = (a) => ({
+  kind: 'stop', key: `s:${a.id}`, id: a.id, name: a.title || 'Stop', lat: Number(a.lat), lng: Number(a.lng),
+});
+const placeEnd = (p, key) => ({
+  kind: 'place', key: key || `p:${p.place_id || `${p.lat},${p.lng}`}`,
+  name: p.name || p.label || 'Dropped pin', lat: Number(p.lat), lng: Number(p.lng), place_id: p.place_id || '',
+});
+
+/*
+ * From and To, as a map app has them: two boxes that can each be typed into,
+ * offering your position, the trip's stops and any place by name, with a
+ * button to swap them. The list opens under the pair, in the panel's flow, so
+ * nothing floats over the map on a phone.
+ */
+function RouteEnds({ from, to, onFrom, onTo, onSwap, stops, days, near }) {
+  const [editing, setEditing] = useState(null); // 'from' | 'to' | null
+  const [text, setText] = useState('');
+  const [typed, setTyped] = useState(false);
+  const [ideas, setIdeas] = useState([]);
+  const [active, setActive] = useState(-1);
+  const [busy, setBusy] = useState(false);
+  const [miss, setMiss] = useState('');
+  const asks = useRef(0);
+  const inputs = useRef({});
+  const nearRef = useRef(near);
+  nearRef.current = near;
+  const listId = useId();
+
+  const q = editing && typed ? text.trim() : '';
+  const lq = q.toLowerCase();
+  useEffect(() => {
+    const id = ++asks.current;
+    if (q.length < 3) { setIdeas([]); return undefined; }
+    const timer = setTimeout(() => {
+      suggestPlaces(q, nearRef.current)
+        .then((list) => { if (id === asks.current) setIdeas(list); })
+        .catch(() => { if (id === asks.current) setIdeas([]); });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  const has = (str) => !lq || String(str || '').toLowerCase().includes(lq);
+  const rows = !editing ? [] : [
+    ...(has('your location') || has('current location') ? [{ type: 'here', id: 'here' }] : []),
+    ...stops.filter((a) => has(a.title)).slice(0, lq ? 5 : 8).map((a) => ({ type: 'stop', id: `s:${a.id}`, a })),
+    ...ideas.map((i) => ({ type: 'idea', id: `i:${i.kind}:${i.place_id || i.text}`, i })),
+  ];
+
+  function done(end) {
+    const set = editing === 'to' ? onTo : onFrom;
+    const box = inputs.current[editing];
+    setBusy(false);
+    setEditing(null);
+    if (end) set(end);
+    if (box) box.blur();
+  }
+
+  async function pick(row) {
+    if (!row) return;
+    setMiss('');
+    if (row.type === 'here') { done(HERE); return; }
+    if (row.type === 'stop') { done(stopEnd(row.a)); return; }
+    const idea = row.i;
+    setBusy(true);
+    try {
+      if (idea.kind === 'place') {
+        const d = await placeDetails(idea.place_id);
+        if (!d || d.lat == null) throw new Error('no place');
+        done(placeEnd({ ...d, name: d.name || idea.main, place_id: idea.place_id }));
+      } else {
+        const [hit] = await searchPlaces(idea.text, nearRef.current);
+        if (!hit) throw new Error('no place');
+        done(placeEnd(hit));
+      }
+    } catch {
+      setBusy(false);
+      setMiss(`Could not find ${idea.main || idea.text}.`);
+    }
+  }
+
+  function onKey(e) {
+    if (e.key === 'ArrowDown' && rows.length) {
+      e.preventDefault();
+      setActive((i) => (i + 1 >= rows.length ? 0 : i + 1));
+    } else if (e.key === 'ArrowUp' && rows.length) {
+      e.preventDefault();
+      setActive((i) => (i <= 0 ? rows.length - 1 : i - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      // Enter takes the row picked, or the first one, as a map app's box does.
+      if (rows.length) pick(rows[active >= 0 ? active : 0]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent.stopImmediatePropagation();
+      e.currentTarget.blur();
+    }
+  }
+
+  const optId = (i) => `${listId}-${i}`;
+  const field = (which) => {
+    const end = which === 'from' ? from : to;
+    const on = editing === which;
+    const Icon = end && end.kind === 'here' ? LocateFixed : which === 'from' ? Circle : MapPin;
+    return (
+      <label className={x.end} data-end={which}>
+        <Icon size={15} aria-hidden="true" className={x.endIco} />
+        <input
+          ref={(el) => { inputs.current[which] = el; }}
+          className={`input ${x.endIn}`}
+          value={on ? text : end ? end.name : ''}
+          placeholder={which === 'from' ? 'Choose a start' : 'Choose a destination'}
+          aria-label={which === 'from' ? 'Start from' : 'Go to'}
+          role="combobox" aria-expanded={on && rows.length > 0} aria-controls={listId}
+          aria-autocomplete="list" autoComplete="off" enterKeyHint="search"
+          aria-activedescendant={on && active >= 0 && rows.length ? optId(active) : undefined}
+          onFocus={(e) => {
+            setEditing(which); setText(end ? end.name : ''); setTyped(false);
+            setActive(-1); setMiss(''); setIdeas([]);
+            const box = e.target;
+            requestAnimationFrame(() => box.select());
+          }}
+          onChange={(e) => { setText(e.target.value); setTyped(true); setActive(-1); }}
+          onKeyDown={onKey}
+          onBlur={() => { if (!busy) setEditing(null); }} />
+        {on && busy ? <Loader2 size={14} className={`spin ${x.endBusy}`} aria-label="Finding the place" /> : null}
+      </label>
+    );
+  };
+
+  return (
+    <div className={x.ends}>
+      <div className={x.endPair}>
+        <div className={x.endFields}>
+          {field('from')}
+          {field('to')}
+        </div>
+        <button type="button" className={`btn ghost sm icon-btn ${x.swap}`} onClick={onSwap}
+          data-tip="Swap start and destination" aria-label="Swap start and destination">
+          <ArrowUpDown size={16} aria-hidden="true" />
+        </button>
+      </div>
+      {miss ? <p className="small muted" role="status">{miss}</p> : null}
+      {rows.length ? (
+        <ul className={`geo-list ${x.endList}`} id={listId} role="listbox"
+          aria-label={editing === 'to' ? 'Destinations' : 'Starting points'}>
+          {rows.map((r, i) => (
+            <li key={r.id} id={optId(i)} role="option" aria-selected={i === active}
+              className={i === active ? 'is-active' : ''}
+              onMouseEnter={() => setActive(i)}
+              // Down, not click: the box keeps its focus until the pick is made.
+              onMouseDown={(e) => { e.preventDefault(); pick(r); }}>
+              {r.type === 'here' ? (
+                <>
+                  <LocateFixed size={14} aria-hidden="true" />
+                  <span>Your location</span>
+                </>
+              ) : r.type === 'stop' ? (
+                <>
+                  <CalendarDays size={14} aria-hidden="true" />
+                  <span className={x.endIdea}>
+                    {r.a.title}
+                    {whenOf(r.a, days) ? <span className="muted"> {whenOf(r.a, days)}</span> : null}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {r.i.kind === 'place' ? <MapPin size={14} aria-hidden="true" /> : <Search size={14} aria-hidden="true" />}
+                  <span className={x.endIdea}>
+                    {r.i.main}
+                    {r.i.secondary ? <span className="muted"> {r.i.secondary}</span> : null}
+                  </span>
+                  {r.i.km != null ? <span className="small muted">{fmtKm(r.i.km)}</span> : null}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/*
+ * The way to a place, drawn on the map beside it.
  *
- * It starts from where you are, as a map app does. Where your position cannot
- * be had (location refused, or not offered), it starts from a stop in the
- * plan instead — the one before it that day for a stop, the nearest one for
- * anything else — and every stop is one of the choices. `onRoute` tells the
- * map what to draw: { path, from, fromName, here }, or null when this closes.
+ * It starts from where you are and goes to the place opened, as a map app
+ * does, and both ends can be changed: to your position, a stop in the plan, or
+ * any place found by name. Where your position cannot be had (location
+ * refused, or not offered), it starts from a stop instead — the one before it
+ * that day for a stop, the nearest one for anything else. `onRoute` tells the
+ * map what to draw: { path, way, from, fromName, to, toName, here, ends }, or
+ * null when this closes; `ends` are the ends the map may have no pin for.
  */
 export function PlaceRoute({
   place, activities, days, onRoute, onBack, onClose,
+  // Where From and To go, in place of the map's search (components/MapView); in the panel without one.
+  endsSlot = null,
 }) {
-  const to = useMemo(() => ({ lat: Number(place.lat), lng: Number(place.lng) }), [place.lat, place.lng]);
-  // Stops with a position, in the order of the trip, without the place itself.
-  const origins = useMemo(() => (activities || []).filter(located)
+  const dest = useMemo(() => placeEnd({ ...place, name: place.name }, 'dest'), [place]);
+  const stops = useMemo(() => (activities || []).filter(located).slice().sort(byTrip), [activities]);
+  // Stops a start could fall back to: not the place itself, nor on top of it.
+  const origins = useMemo(() => stops
     .filter((a) => a.id !== (place.stop && place.stop.id))
-    .filter((a) => haversine(Number(a.lat), Number(a.lng), to.lat, to.lng) * 1000 > 30)
-    .slice().sort(byTrip), [activities, place.stop, to]);
+    .filter((a) => haversine(Number(a.lat), Number(a.lng), dest.lat, dest.lng) * 1000 > 30), [stops, place.stop, dest]);
 
   // The stop to start from when your position cannot be had.
   const fallback = useMemo(() => {
     if (place.stop) {
       const before = origins.filter((a) => a.day === place.stop.day && sortActs(a, place.stop) < 0);
-      if (before.length) return String(before[before.length - 1].id);
+      if (before.length) return stopEnd(before[before.length - 1]);
     }
     let best = null;
     origins.forEach((a) => {
-      const km = haversine(Number(a.lat), Number(a.lng), to.lat, to.lng);
-      if (!best || km < best.km) best = { id: a.id, km };
+      const km = haversine(Number(a.lat), Number(a.lng), dest.lat, dest.lng);
+      if (!best || km < best.km) best = { a, km };
     });
-    return best ? String(best.id) : null;
-  }, [origins, place.stop, to]);
+    return best ? stopEnd(best.a) : null;
+  }, [origins, place.stop, dest]);
+
   const canLocate = typeof navigator !== 'undefined' && !!navigator.geolocation;
-  const [from, setFromRaw] = useState(() => (canLocate || !fallback ? 'here' : fallback));
-  // Once the start is picked by hand, it is not changed for you.
-  const [picked, setPicked] = useState(false);
-  const setFrom = (v) => { setPicked(true); setFromRaw(v); };
+  const [from, setFromRaw] = useState(() => (canLocate || !fallback ? HERE : fallback));
+  const [to, setTo] = useState(dest);
+  // Once the start is chosen by hand, it is not changed for you.
+  const picked = useRef(false);
+  const setFrom = (end) => { picked.current = true; setFromRaw(end); };
+  const swap = () => { picked.current = true; setFromRaw(to); setTo(from); };
+
   const [mine, setMine] = useState(null);
   const [where, setWhere] = useState('idle'); // idle | asking | got | refused | off
-  const start = from === 'here' ? mine
-    : (() => { const a = origins.find((o) => String(o.id) === from); return a ? { lat: Number(a.lat), lng: Number(a.lng) } : null; })();
-  const startName = from === 'here' ? 'your location' : (origins.find((o) => String(o.id) === from) || {}).title || '';
+  const wantsHere = from.kind === 'here' || to.kind === 'here';
 
-  const wayFor = (p) => (p && haversine(Number(p.lat), Number(p.lng), to.lat, to.lng) <= 1.2 ? 'WALK' : 'TRANSIT');
-  const [mode, setModeRaw] = useState(() => wayFor(origins.find((o) => String(o.id) === from)));
-  const [modePicked, setModePicked] = useState(false);
-  const setMode = (v) => { setModePicked(true); setModeRaw(v); };
-  const [legs, setLegs] = useState({}); // `${from}:${mode}` -> result | { failed: true }
-
-  // Your position, asked for only when it is chosen.
+  // Your position, asked for only when an end is it.
   useEffect(() => {
-    if (from !== 'here' || mine || where !== 'idle') return;
-    if (typeof navigator === 'undefined' || !navigator.geolocation) { setWhere('off'); return; }
+    if (!wantsHere || mine || where !== 'idle') return;
+    if (!canLocate) { setWhere('off'); return; }
     setWhere('asking');
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        setMine(p);
-        setWhere('got');
-        // Walk or ride, by how far you really are, unless you chose already.
-        if (!modePicked) setModeRaw(wayFor(p));
-      },
+      (pos) => { setMine({ lat: pos.coords.latitude, lng: pos.coords.longitude }); setWhere('got'); },
       (e) => {
         setWhere(e && e.code === 1 ? 'refused' : 'off');
         // No position: start from the plan instead, unless you chose to be here.
-        if (!picked && fallback) {
-          setFromRaw(fallback);
-          if (!modePicked) setModeRaw(wayFor(origins.find((o) => String(o.id) === fallback)));
-        }
+        if (!picked.current && fallback) setFromRaw((f) => (f.kind === 'here' ? fallback : f));
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, mine, where]);
+  }, [wantsHere, mine, where]);
 
-  const key = `${from}:${mode}`;
+  const at = (end) => (end.kind === 'here' ? mine : { lat: end.lat, lng: end.lng });
+  const start = at(from);
+  const end = at(to);
+  const apart = start && end ? haversine(start.lat, start.lng, end.lat, end.lng) : null;
+  const same = from.key === to.key || (apart != null && apart * 1000 < 30);
+  const nameOf = (e) => (e.kind === 'here' ? 'your location' : e.name);
+
+  // Walk or ride, by how far apart the ends are, until a way is chosen.
+  const [chosen, setChosen] = useState(null);
+  const mode = chosen || (apart != null && apart <= 1.2 ? 'WALK' : 'TRANSIT');
+  const pair = `${from.key}>${to.key}`;
+  const key = `${pair}:${mode}`;
+  const [legs, setLegs] = useState({}); // `${from}>${to}:${mode}` -> result | { failed: true }
+
   const startKey = start ? `${start.lat},${start.lng}` : '';
+  const endKey = end ? `${end.lat},${end.lng}` : '';
   useEffect(() => {
-    if (!start || legs[key]) return undefined;
+    if (!start || !end || same || legs[key]) return undefined;
     let alive = true;
-    routeBetween(start, to, mode)
+    routeBetween(start, end, mode)
       .then((r) => { if (alive) setLegs((v) => ({ ...v, [key]: r })); })
       .catch(() => { if (alive) setLegs((v) => ({ ...v, [key]: { failed: true } })); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, startKey, to]);
+  }, [key, startKey, endKey]);
 
-  const leg = legs[key];
+  const leg = same ? null : legs[key];
   const train = leg && leg.found && Array.isArray(leg.options) && leg.options.length ? leg.options[0] : null;
   const path = useMemo(() => {
     if (!leg || !leg.found) return null;
@@ -381,46 +577,53 @@ export function PlaceRoute({
 
   // What the map draws, and nothing once this closes.
   useEffect(() => {
-    onRoute(start ? {
+    onRoute(start && end ? {
       path: path && path.length > 1 ? path : null,
       // How it is drawn: a walk dotted, as Google Maps draws one.
       way: mode,
       from: start,
-      fromName: startName,
-      here: from === 'here' ? mine : null,
+      fromName: nameOf(from),
+      to: end,
+      toName: nameOf(to),
+      here: wantsHere ? mine : null,
+      ends: [
+        from.kind !== 'here' ? { id: 'route-from', name: from.name, lat: start.lat, lng: start.lng } : null,
+        to.kind !== 'here' ? { id: 'route-to', name: to.name, lat: end.lat, lng: end.lng } : null,
+      ].filter(Boolean),
     } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, startKey, from]);
+  }, [path, startKey, endKey, pair, mode, mine]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => onRoute(null), []);
 
-  const options = [
-    { value: 'here', label: 'Your location', icon: <LocateFixed size={14} aria-hidden="true" /> },
-    ...origins.map((a) => ({ value: String(a.id), label: a.title, hint: whenOf(a, days) })),
-  ];
-
   const lines = (leg && leg.lines) || [];
   const estimate = leg && (leg.source === 'model' || leg.source === 'walk');
+  const near = { lat: (start || dest).lat, lng: (start || dest).lng, radius: 20000 };
+  const hereEnd = from.kind === 'here' ? 'start' : 'destination';
+  const ends = (
+    <RouteEnds from={from} to={to} onFrom={setFrom} onTo={setTo} onSwap={swap}
+      stops={stops} days={days} near={near} />
+  );
 
   return (
-    <article className={x.panel} aria-label={`Directions to ${place.name}`}>
-      <TopBar onBack={onBack} back={place.name} onClose={onClose} />
-      <div className={x.head}>
+    <article className={x.panel} aria-label={`Directions to ${to.name}`}>
+      {/* Closing leaves the directions for the place's page, as a map app's cross does. */}
+      <div className={x.routeTop}>
         <h3>Directions</h3>
-        <div className="small muted">To {place.name}</div>
+        <button type="button" className={`btn ghost sm icon-btn ${x.close}`} onClick={onClose || onBack}
+          data-tip="Close directions" aria-label="Close directions">
+          <X size={16} aria-hidden="true" />
+        </button>
       </div>
 
-      <div className={x.field}>
-        <span className="label">From</span>
-        <Select value={from} onChange={setFrom} options={options} label="Start from" />
-      </div>
+      {endsSlot ? createPortal(ends, endsSlot) : ends}
 
       <div className={`chiprow ${x.ways}`} role="group" aria-label="How to travel">
         {WAYS.map((w) => {
-          const got = legs[`${from}:${w.id}`];
+          const got = same ? null : legs[`${pair}:${w.id}`];
           return (
             <button key={w.id} type="button" className="btn sm" aria-pressed={mode === w.id}
-              onClick={() => setMode(w.id)}>
+              onClick={() => setChosen(w.id)}>
               <w.icon size={14} aria-hidden="true" />
               {w.label}
               {got && got.found ? (
@@ -432,16 +635,20 @@ export function PlaceRoute({
       </div>
 
       <div className={x.result}>
-        {from === 'here' && where === 'asking' ? (
+        {wantsHere && where === 'asking' ? (
           <p className="rv-note"><LocateFixed size={14} aria-hidden="true" /> Finding where you are</p>
-        ) : from === 'here' && !mine && where !== 'idle' ? (
-          <p className="rv-note">{where === 'refused' ? 'Location is turned off for this site. Start from a stop instead.' : 'Your location is not available. Start from a stop instead.'}</p>
-        ) : !start ? null : !leg ? (
+        ) : wantsHere && !mine && where !== 'idle' ? (
+          <p className="rv-note">{where === 'refused'
+            ? `Location is turned off for this site. Choose another ${hereEnd}.`
+            : `Your location is not available. Choose another ${hereEnd}.`}</p>
+        ) : !start || !end ? null : same ? (
+          <p className="rv-note">The start and destination are the same place.</p>
+        ) : !leg ? (
           <p className="rv-note"><Loader2 size={14} className="spin" aria-hidden="true" /> Working out the route</p>
         ) : leg.failed ? (
           <p className="rv-note">Could not work out a route just now.</p>
         ) : !leg.found ? (
-          <p className="rv-note">No {WAYS.find((w) => w.id === mode).label.toLowerCase()} route from {startName} to here.</p>
+          <p className="rv-note">No {WAYS.find((w) => w.id === mode).label.toLowerCase()} route from {nameOf(from)} to {nameOf(to)}.</p>
         ) : (
           <>
             <p className="rv-said">
@@ -451,7 +658,6 @@ export function PlaceRoute({
                 <span className="rv-from" data-tip="No timetable here, so the time is worked out from how often trains run on these lines">estimated</span>
               ) : leg.source === 'walk' ? <span className="rv-from">quicker on foot</span> : null}
             </p>
-            <p className="small muted">From {startName}</p>
             {lines.length ? (
               <span className="rv-lines">
                 {lines.map((l) => <span className="rv-line" key={l.name + (l.from || '')}>{l.name}</span>)}

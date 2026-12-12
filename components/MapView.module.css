@@ -419,3 +419,19 @@
   .stage:global(.is-open) .locate,
   .stage:has(:global(.mapfinds-strip)) .locate { display: none; }
 }
+
+/*
+ * From and To while finding the way (PlaceRoute), where the search stands
+ * otherwise, and as wide: a card of the map's floating finish round them.
+ */
+.ends {
+  position: absolute; z-index: 9; top: 12px; left: 12px;
+  width: min(480px, calc(100% - 420px));
+  padding: 8px; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface-1); box-shadow: var(--lift);
+}
+.ends:empty { display: none; }
+@media (max-width: 1000px) {
+  .ends { right: 12px; width: auto; }
+}

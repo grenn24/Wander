@@ -161,7 +161,7 @@ export default function MapView({
   const [place, setPlace] = useState(null);
   const [placeMode, setPlaceMode] = useState('place'); // place | route
   const [facts, setFacts] = useState({}); // place_id -> details | 'failed'
-  const [route, setRoute] = useState(null); // { path, from, fromName, here }
+  const [route, setRoute] = useState(null); // { path, way, from, fromName, to, toName, here, ends } (PlaceRoute)
   const [fit, setFit] = useState(null); // results around a stop, framed once
   const [street, setStreet] = useState(null); // { lat, lng } Street View is looking at
   const [streetState, setStreetState] = useState('off'); // off | asking | open | none
@@ -330,6 +330,10 @@ export default function MapView({
   }, []);
   const panelScrollRef = useRef(null);
 
+  // Finding the way to a place: From and To stand where the search does.
+  const routing = !!place && placeMode === 'route';
+  const [endsSlot, setEndsSlot] = useState(null);
+
   /*
    * How far down the search over the map reaches, kept on the stage as
    * --explore-bottom, so what sits under it (Map appearance, a problem being
@@ -348,8 +352,8 @@ export default function MapView({
     watch.observe(bar);
     measure();
     return () => watch.disconnect();
-    // Measured again when the search comes back after Street View.
-  }, [mapsReady, streetState]);
+    // Measured again when the search comes back after Street View, or after directions.
+  }, [mapsReady, streetState, routing]);
 
   /*
    * Where a place's card goes. Beside the panel, as a card of its own, where
@@ -1065,13 +1069,21 @@ export default function MapView({
         place_id: b.place_id, photo_ref: b.photo_ref, location: b.address, saved: savedMark(b),
       });
     });
+    // The ends of a route picked by name (PlaceRoute), where nothing else is pinned.
+    if (shown && placeMode === 'route' && route && route.ends) {
+      const at = (p, q) => Math.abs(Number(p.lat) - q.lat) < 1e-6 && Math.abs(Number(p.lng) - q.lng) < 1e-6;
+      route.ends.forEach((e) => {
+        if (at(shown, e) || list.some((p) => at(p, e)) || mapStops.some((a) => at(a, e))) return;
+        list.push({ id: e.id, name: e.name, lat: e.lat, lng: e.lng, category: 'other' });
+      });
+    }
     // A stop open in the panel already has its own pin.
     if (!shown || shown.stop || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return list;
     return [...list, {
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
     }];
-  }, [solo, places, shown, shownBookmarks, categoryById, mapStops]);
+  }, [solo, places, shown, shownBookmarks, categoryById, mapStops, placeMode, route]);
 
   /* The bookmark of the place open in the panel, found by its place, or by the bookmark it was opened from. */
   const openBookmarkId = shown && String(shown.id).startsWith('bm:') ? String(shown.id).slice(3) : null;
@@ -1254,8 +1266,8 @@ export default function MapView({
    */
   const placeView = (card) => (placeMode === 'route' ? (
     <PlaceRoute key={shown.id} place={shown} activities={activities} days={days}
-      onRoute={setRoute} onBack={() => { setPlaceMode('place'); setRoute(null); }}
-      onClose={card ? closePlace : undefined} />
+      onRoute={setRoute} onClose={() => { setPlaceMode('place'); setRoute(null); }}
+      endsSlot={endsSlot} />
   ) : (
     <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
       days={days} inTrip={inTrip}
@@ -1373,7 +1385,7 @@ export default function MapView({
             hoverStop={placeInPanel || trainHop ? null : hoveredStop}
             placeNames
             pathFrame={shown && placeMode === 'route' && route
-              ? [route.from, { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
+              ? [route.from, route.to || { lat: Number(shown.lat), lng: Number(shown.lng) }].filter(Boolean) : null}
             streetView={street}
             onStreetView={(st) => {
               if (st === 'open') setStreetState('open');
@@ -1445,7 +1457,10 @@ export default function MapView({
         * inside the canvas puts the sheet away.
         */}
       {/* Street View fills the map; searching over it, or cards across it, would hide what it shows. */}
-      {mapsReady && streetState !== 'open' ? (
+      {/* Finding the way, From and To take the search's place (PlaceRoute puts them here). */}
+      {mapsReady && streetState !== 'open' && routing ? (
+        <div ref={setEndsSlot} className={`mapexplore ${m.ends}`} role="group" aria-label="Start and destination" />
+      ) : mapsReady && streetState !== 'open' ? (
         <MapExploreBar query={query} onQuery={setQuery} searching={searching}
           /* What is found shows on the map and in the cards over it; on a phone the sheet would cover both. */
           onSubmit={(e) => { runSearch(e); setSheetOpen(false); }}

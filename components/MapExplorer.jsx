@@ -40,7 +40,7 @@ export default function MapExplorer({
   const [hits, setHits] = useState(null); // search results, null until searched
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState({}); // `${id}:${kind}` -> results | 'busy' | 'failed'
-  const [route, setRoute] = useState(null); // { path, from, fromName, here }
+  const [route, setRoute] = useState(null); // { path, way, from, fromName, to, toName, here, ends } (PlaceRoute)
   const [street, setStreet] = useState(null); // { lat, lng } Street View is looking at
   const [streetState, setStreetState] = useState('off'); // off | asking | open | none
   const [fit, setFit] = useState(null);
@@ -182,9 +182,13 @@ export default function MapExplorer({
     };
     layer.forEach(add);
     if (shown && shown.kind === 'place') add(shown);
-    // Where the way starts, when that is a stop this map does not show.
-    if (route && route.from && !route.here && !stops.some((a) => a.lat === route.from.lat && a.lng === route.from.lng)) {
-      add({ id: 'route-from', name: route.fromName, ...route.from, category: 'other' });
+    // The route's ends, where they are not a stop this map shows or the place open.
+    const at = (p, q) => Math.abs(Number(p.lat) - q.lat) < 1e-6 && Math.abs(Number(p.lng) - q.lng) < 1e-6;
+    if (route && route.ends) {
+      route.ends.forEach((e) => {
+        if (stops.some((a) => at(a, e)) || (shown && shown.lat != null && at(shown, e))) return;
+        add({ ...e, category: 'other' });
+      });
     }
     return list;
   }, [places, stops, layer, shown, route]);
