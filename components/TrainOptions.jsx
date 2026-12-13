@@ -29,6 +29,9 @@ import s from './TrainOptions.module.css';
  *                  walk is tapped, onFocus(null) to light none
  *   onBack         back to what the panel replaced, labelled backLabel
  *   preferMissing  the saved route's lines do not run then
+ *   stickHead      the head stays in view while the cards scroll under it; off
+ *                  where the panel is part of something with a head of its own
+ *                  (directions on the trip map)
  *
  * The card of the option the map draws starts open, on a phone as anywhere:
  * a route drawn on the map with its card folded below it read as two
@@ -37,7 +40,7 @@ import s from './TrainOptions.module.css';
 export default function TrainOptions({
   options = [], mode = 'plan', title, sub, note, to = '',
   shownId = null, onShow, savedId = null, onUse, onLeg, onBack, backLabel = 'Back',
-  preferMissing = false, focus = null, onFocus,
+  preferMissing = false, focus = null, onFocus, stickHead = true,
 }) {
   const [open, setOpen] = useState(() => shownId || (options[0] && options[0].id) || null);
   const [hover, setHover] = useState(null); // { id, piece }
@@ -103,7 +106,7 @@ export default function TrainOptions({
 
   return (
     <div className={s.panel}>
-      <div className={s.head}>
+      <div className={s.head} data-still={stickHead ? undefined : ''}>
         {onBack ? (
           <button type="button" className={`btn sm ${s.back}`} onClick={onBack}>
             <ChevronLeft size={15} aria-hidden="true" /> {backLabel}

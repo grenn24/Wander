@@ -103,3 +103,28 @@
 .endList.endList { margin: 0; padding: 0; list-style: none; max-height: 280px; }
 .endIdea { flex: 1; }
 .result { display: grid; gap: 6px; min-height: 28px; }
+/* The itinerary's train cards (TrainPanel), under the ways to go. */
+.trains { min-width: 0; }
+
+/*
+ * The way there in one line (RouteBrief), on the trip map's sheet put away:
+ * the way's icon in a round tile, how long over the lines or where it goes.
+ */
+.brief { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left; }
+.briefIcon {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-ink);
+}
+.briefText { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.briefTop {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0;
+  font-size: var(--fs-md); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.briefTop .dim { font-size: var(--fs-sm); font-weight: 500; }
+.briefLines { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.briefLines > * { flex: none; }
+.briefDetail.briefDetail {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--fs-xs); font-weight: 500; color: var(--text-2);
+}
+.briefLines .briefDetail { margin-left: 4px; }

@@ -325,6 +325,9 @@ export default function MapExplorer({
   }
 
   const shownId = shown ? shown.id : null;
+  // Finding the way by train: the train shown, drawn line by line (PlaceRoute's), in place of the plain line.
+  const routeTrain = view.type === 'route' && route && route.train ? route.train : null;
+  const routeLines = useMemo(() => (routeTrain ? [{ colour: '#8d8377', train: routeTrain }] : null), [routeTrain]);
   return createPortal(
     <div className={`amap-expanded-backdrop ${x.full}`}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -353,6 +356,10 @@ export default function MapExplorer({
               onPlaceFocus={(id) => { const t = byId.get(id); if (t) open(t); }}
               onPoiClick={poi}
               path={view.type === 'route' && route ? route.path : null}
+              pathDrawn={!routeTrain}
+              routeLines={routeLines}
+              onTrainShow={(id) => { if (routeTrain) route.onTrainShow(id); }}
+              onTrainFocus={(id, at) => { if (routeTrain) route.onTrainFocus(id, at); }}
               pathStyle={route && route.way === 'WALK' ? 'walk' : null}
               here={view.type === 'route' && route ? route.here : null}
               streetView={street}

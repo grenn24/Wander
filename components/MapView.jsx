@@ -18,7 +18,7 @@ import GoogleMap, {
   googleMapsAvailable, catColor, dayColor,
 } from '@/components/GoogleMap';
 import PlacePhoto from '@/components/PlacePhoto';
-import PlacePanel, { PlaceRoute } from '@/components/PlacePanel';
+import PlacePanel, { PlaceBrief, PlaceRoute, RouteBrief } from '@/components/PlacePanel';
 import MapExploreBar from '@/components/MapExploreBar';
 import MapFindsStrip from '@/components/MapFindsStrip';
 import { openingDay, nextStop } from '@/lib/mapDay';
@@ -1317,6 +1317,17 @@ export default function MapView({
   const floatCard = useKept(picking && pickHops.length && !placeBeside ? routeCard(m.pickFloat, true) : null, 170);
 
   /*
+   * Finding the way by train: the train shown is the only line the map draws,
+   * leg by leg in its lines' colours with the other ways faint behind it, as
+   * a hop's open trains are drawn. Its plain line is then only what the view
+   * is framed on. A faint way or a leg tapped on the map goes back to the
+   * directions' list (PlaceRoute), as a hop's do.
+   */
+  const routeTrain = routing && route && route.train ? route.train : null;
+  const mapLines = useMemo(() => (routeTrain ? [{ colour: '#8d8377', train: routeTrain }] : routeLines),
+    [routeTrain, routeLines]);
+
+  /*
    * The map is the page.
    *
    * It used to be a rectangle in a column, sharing the screen with a heading
@@ -1343,10 +1354,16 @@ export default function MapView({
             focused={focused}
             stopColour={(a) => dayColor(days.indexOf(a.day), days.length)}
             allowRoutes
-            routeLines={routeLines}
-            onTrainShow={(id) => { if (trainHop) setShownTrain((v) => ({ ...v, [trainHop]: id })); }}
+            routeLines={mapLines}
+            onTrainShow={(id) => {
+              if (routeTrain) route.onTrainShow(id);
+              else if (trainHop) setShownTrain((v) => ({ ...v, [trainHop]: id }));
+            }}
             onTrainOpen={(key) => setTrainHop(key)}
-            onTrainFocus={(id, at) => { if (trainHop) setTrainFocus(id ? { hop: trainHop, id, leg: at } : null); }}
+            onTrainFocus={(id, at) => {
+              if (routeTrain) route.onTrainFocus(id, at);
+              else if (trainHop) setTrainFocus(id ? { hop: trainHop, id, leg: at } : null);
+            }}
             covered={covered}
             /* Framed on what you do there, not the flights there and back,
                whose pins sit at home. Picked stops and a hop's two ends are
@@ -1375,6 +1392,7 @@ export default function MapView({
             onPoiClick={openPoi}
             fitTo={fit}
             path={shown && placeMode === 'route' && route ? route.path : null}
+            pathDrawn={!routeTrain}
             pathStyle={route && route.way === 'WALK' ? 'walk' : null}
             here={(shown && placeMode === 'route' && route && route.here) || mine}
             follow={tracking}
@@ -1421,7 +1439,8 @@ export default function MapView({
         * across the top of a screen that has little enough map on it already;
         * a wide screen has the room and keeps them.
         */}
-      {days.length > 1 ? (
+      {/* Not while a place or the way to it folds to its brief along the foot of the screen. */}
+      {days.length > 1 && !(placeInPanel && !trainHop) ? (
         <>
           <button ref={setDayEl} type="button" className={m.dayPick} aria-expanded={dayOpen}
             aria-label={`Showing ${dayLabel}. Choose a day`} onClick={() => setDayOpen((o) => !o)}>
@@ -1505,10 +1524,14 @@ export default function MapView({
       {placeCard.value}
 
       <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : placeInPanel ? 'place' : 'stops'}
+        data-brief={!trainHop && placeInPanel ? '' : undefined}
         aria-label={trainHop ? 'Train options' : 'Places and stops'}>
         {/*
           * Put away, the sheet is what it would open to: a hop's trains while
-          * they are open, and searching and the stops otherwise.
+          * they are open; the way there while finding it, as a map app's
+          * directions fold to how long it takes and the lines it rides; a
+          * place's name while one is open; and searching and the stops
+          * otherwise.
           */}
         {openTrain[0] ? (
           <div className="mappanel-compact">
@@ -1517,6 +1540,14 @@ export default function MapView({
               <TrainFront size={15} aria-hidden="true" />
               Trains
               <ChevronUp size={15} aria-hidden="true" />
+            </button>
+          </div>
+        ) : placeInPanel ? (
+          <div className="mappanel-compact">
+            <button type="button" className={m.briefTrigger} onClick={() => setSheetOpen(true)}
+              aria-description={routing ? 'Show the directions' : `Show ${shown.name || 'the place'}`}>
+              {routing ? <RouteBrief brief={route && route.brief} /> : <PlaceBrief place={shown} />}
+              <ChevronUp size={16} aria-hidden="true" />
             </button>
           </div>
         ) : (

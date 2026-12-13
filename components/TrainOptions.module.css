@@ -17,6 +17,7 @@
   background: var(--glass-strong, var(--surface-1));
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
 }
+.head[data-still] { position: static; margin: 0; padding: 0 0 10px; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .back { align-self: flex-start; margin-bottom: 6px; padding-left: 6px; }
 .title {
   margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--text-1);

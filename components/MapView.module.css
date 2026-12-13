@@ -435,3 +435,22 @@
 @media (max-width: 1000px) {
   .ends { right: 12px; width: auto; }
 }
+
+/*
+ * The sheet put away while a place or the way to it is open (PlaceBrief,
+ * RouteBrief): one card across the foot of the map, as a map app's folded
+ * directions are, rather than the count of stops in the corner. Only a phone
+ * puts the sheet away.
+ */
+@media (max-width: 1000px) {
+  .stage:not(:global(.is-open)) :global(.mappanel.mappanel[data-brief]) { left: 12px; }
+  .stage :global(.mappanel-compact) .briefTrigger.briefTrigger {
+    flex: 1; min-width: 0; height: auto; min-height: 58px; padding: 8px 14px 8px 10px; gap: 10px;
+    justify-content: flex-start; border-radius: 20px; text-align: left; color: var(--text-1);
+  }
+  .briefTrigger > svg:last-child { flex: none; color: var(--text-3); }
+  /* Where you are steps up over it. */
+  .stage:not(:global(.is-open)):has(:global(.mappanel[data-brief])) .locate {
+    bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 76px);
+  }
+}

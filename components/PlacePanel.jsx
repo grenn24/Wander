@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle, ArrowLeft, ArrowUpDown, CalendarDays, Car, Check, ChevronDown, Circle, Clock, Compass, Copy,
@@ -8,14 +8,19 @@ import {
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
 import PlacePhoto from '@/components/PlacePhoto';
+import TrainPanel from '@/components/TrainPanel';
+import { LineBadge } from '@/components/TrainBits';
+import { trainDrawing } from '@/lib/trainMap';
+import { linesOf, summaryOf } from '@/lib/trainView';
 import { warmOn } from '@/lib/photoViewer';
+import { categoryIcon } from '@/lib/icons';
 import {
   routeBetween, decodePath, haversine, fmtKm, placeDetails, searchPlaces, suggestPlaces,
 } from '@/lib/geo';
 import {
   WEEKDAYS, describeOpen, dayHours, openOn, openState, placeNow, weekdayOf,
 } from '@/lib/openingHours';
-import { fmtDuration, fmtTime, money, sortActs } from '@/lib/util';
+import { fmtDuration, fmtTime, money, sortActs, zonedNow } from '@/lib/util';
 import Waiting, { Skel } from '@/components/Waiting';
 import x from './MapExplorer.module.css';
 
@@ -483,8 +488,16 @@ function RouteEnds({ from, to, onFrom, onTo, onSwap, stops, days, near }) {
  * any place found by name. Where your position cannot be had (location
  * refused, or not offered), it starts from a stop instead — the one before it
  * that day for a stop, the nearest one for anything else. `onRoute` tells the
- * map what to draw: { path, way, from, fromName, to, toName, here, ends }, or
- * null when this closes; `ends` are the ends the map may have no pin for.
+ * map what to draw: { path, way, from, fromName, to, toName, here, ends,
+ * train, onTrainShow, onTrainFocus, brief }, or null when this closes; `ends`
+ * are the ends the map may have no pin for.
+ *
+ * Trains in Japan are shown as the itinerary shows a hop's (TrainPanel): the
+ * ways to go leaving now, each with its times, fare, journey bar and lines,
+ * opened to its steps. `train` is the one shown, drawn line by line as the
+ * trip map draws it (lib/trainMap); a train picked or a leg tapped on the map
+ * comes back through `onTrainShow` and `onTrainFocus`. `brief` is what the
+ * sheet says put away (RouteBrief).
  */
 export function PlaceRoute({
   place, activities, days, onRoute, onBack, onClose,
@@ -557,10 +570,15 @@ export function PlaceRoute({
 
   const startKey = start ? `${start.lat},${start.lng}` : '';
   const endKey = end ? `${end.lat},${end.lng}` : '';
+  /*
+   * Transit is asked for leaving now, as the directions screen asks it: in
+   * greater Tokyo the answer is the timetable's next trains, not a typical
+   * journey. Google ignores it, answering from now anyway.
+   */
   useEffect(() => {
     if (!start || !end || same || legs[key]) return undefined;
     let alive = true;
-    routeBetween(start, end, mode)
+    routeBetween(start, end, mode, { now: mode === 'TRANSIT' })
       .then((r) => { if (alive) setLegs((v) => ({ ...v, [key]: r })); })
       .catch(() => { if (alive) setLegs((v) => ({ ...v, [key]: { failed: true } })); });
     return () => { alive = false; };
@@ -568,12 +586,60 @@ export function PlaceRoute({
   }, [key, startKey, endKey]);
 
   const leg = same ? null : legs[key];
-  const train = leg && leg.found && Array.isArray(leg.options) && leg.options.length ? leg.options[0] : null;
+  // Trains in Japan: the ways to compare, the one the map draws, and a step of it lit.
+  const trains = mode === 'TRANSIT' && leg && leg.found && Array.isArray(leg.options) && leg.options.length
+    ? leg.options : null;
+  const [shownTrain, setShownTrain] = useState(null);
+  const train = trains ? trains.find((o) => o.id === shownTrain) || trains[0] : null;
+  const [trainFocus, setTrainFocus] = useState(null); // { id, leg }
+  const focusTrain = useCallback((id, at) => setTrainFocus(id ? { id, leg: at } : null), []);
+  // Another route, or another way of going, starts with its fastest train and nothing lit.
+  useEffect(() => { setShownTrain(null); setTrainFocus(null); }, [key]);
+  const focus = trainFocus && train && trainFocus.id === train.id ? trainFocus : null;
+  const toName = to.kind === 'here' ? 'Your location' : to.name;
+  const trainDrawn = useMemo(() => {
+    if (!trains || !train) return null;
+    const drawn = trainDrawing(trains, train.id, { to: toName, focus });
+    return drawn && drawn.segments.length ? drawn : null;
+  }, [trains, train, toName, focus]);
   const path = useMemo(() => {
     if (!leg || !leg.found) return null;
     if (train) return train.legs.flatMap((l) => (l.polyline ? decodePath(l.polyline) : []));
     return leg.polyline ? decodePath(leg.polyline) : null;
   }, [leg, train]);
+
+  const lines = (leg && leg.lines) || [];
+  const estimate = train ? train.source === 'model' : !!leg && (leg.source === 'model' || leg.source === 'walk');
+  const way = WAYS.find((w) => w.id === mode);
+  const hereEnd = from.kind === 'here' ? 'start' : 'destination';
+  // What there is to say instead of a route, in the panel and on the sheet put away.
+  const note = wantsHere && where === 'asking' ? 'Finding where you are'
+    : wantsHere && !mine && where !== 'idle' ? (where === 'refused'
+      ? `Location is turned off for this site. Choose another ${hereEnd}.`
+      : `Your location is not available. Choose another ${hereEnd}.`)
+      : !start || !end ? ''
+        : same ? 'The start and destination are the same place.'
+          : !leg ? 'Working out the route'
+            : leg.failed ? 'Could not work out a route just now.'
+              : !leg.found ? (mode === 'TRANSIT' && leg.source === 'timetable'
+                ? 'No more trains from here today.'
+                : `No ${way.label.toLowerCase()} route from ${nameOf(from)} to ${nameOf(to)}.`)
+                : '';
+  const minutes = train ? Math.round(train.seconds / 60) : leg && leg.found ? Math.round(leg.seconds / 60) : null;
+  // The sheet put away: the way, how long, and the lines of the train shown.
+  const brief = {
+    mode,
+    found: !note && minutes != null,
+    busy: note === 'Working out the route' || note === 'Finding where you are',
+    note: note || '',
+    minutes,
+    estimate,
+    km: leg && leg.found ? leg.metres / 1000 : null,
+    lines: train ? linesOf(train) : [],
+    detail: train ? summaryOf(train, 'now') : !note && leg && leg.found && lines.length ? lines.map((l) => l.name).join(', ') : '',
+    toName,
+  };
+  const briefKey = JSON.stringify([brief.found, brief.note, brief.minutes, brief.estimate, brief.km, brief.detail, train && train.id]);
 
   // What the map draws, and nothing once this closes.
   useEffect(() => {
@@ -590,20 +656,23 @@ export function PlaceRoute({
         from.kind !== 'here' ? { id: 'route-from', name: from.name, lat: start.lat, lng: start.lng } : null,
         to.kind !== 'here' ? { id: 'route-to', name: to.name, lat: end.lat, lng: end.lng } : null,
       ].filter(Boolean),
+      train: trainDrawn,
+      onTrainShow: setShownTrain,
+      onTrainFocus: focusTrain,
+      brief,
     } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, startKey, endKey, pair, mode, mine]);
+  }, [path, startKey, endKey, pair, mode, mine, trainDrawn, briefKey]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => () => onRoute(null), []);
 
-  const lines = (leg && leg.lines) || [];
-  const estimate = leg && (leg.source === 'model' || leg.source === 'walk');
   const near = { lat: (start || dest).lat, lng: (start || dest).lng, radius: 20000 };
-  const hereEnd = from.kind === 'here' ? 'start' : 'destination';
   const ends = (
     <RouteEnds from={from} to={to} onFrom={setFrom} onTo={setTo} onSwap={swap}
       stops={stops} days={days} near={near} />
   );
+  // The trains' clock, for when each leaves and the departures from now.
+  const clock = trains ? zonedNow(leg.timeZone) : null;
 
   return (
     <article className={x.panel} aria-label={`Directions to ${to.name}`}>
@@ -635,38 +704,98 @@ export function PlaceRoute({
       </div>
 
       <div className={x.result}>
-        {wantsHere && where === 'asking' ? (
-          <p className="rv-note"><LocateFixed size={14} aria-hidden="true" /> Finding where you are</p>
-        ) : wantsHere && !mine && where !== 'idle' ? (
-          <p className="rv-note">{where === 'refused'
-            ? `Location is turned off for this site. Choose another ${hereEnd}.`
-            : `Your location is not available. Choose another ${hereEnd}.`}</p>
-        ) : !start || !end ? null : same ? (
-          <p className="rv-note">The start and destination are the same place.</p>
-        ) : !leg ? (
-          <p className="rv-note"><Loader2 size={14} className="spin" aria-hidden="true" /> Working out the route</p>
-        ) : leg.failed ? (
-          <p className="rv-note">Could not work out a route just now.</p>
-        ) : !leg.found ? (
-          <p className="rv-note">No {WAYS.find((w) => w.id === mode).label.toLowerCase()} route from {nameOf(from)} to {nameOf(to)}.</p>
+        {note ? (
+          <p className="rv-note">
+            {note === 'Finding where you are' ? <LocateFixed size={14} aria-hidden="true" />
+              : note === 'Working out the route' ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+            {note}
+          </p>
+        ) : !start || !end || !leg || !leg.found ? null : trains ? (
+          /* The itinerary's own train cards: times, fare, journey bar, lines, and steps with departures. */
+          <div className={x.trains}>
+            <TrainPanel options={trains} mode="now" to={toName} stickHead={false}
+              note={leg.source === 'model' ? 'Estimated from how often trains run' : 'Leaving now'}
+              ends={{ from: start, to: end }} date={clock.date} leaveAt={clock.minute} live timeZone={leg.timeZone}
+              shownId={train.id} onShow={setShownTrain} preferMissing={!!leg.preferMissing}
+              focus={focus} onFocus={focusTrain} />
+          </div>
         ) : (
           <>
             <p className="rv-said">
-              <b className="mono">{estimate ? 'About ' : ''}{fmtDuration(Math.round(leg.seconds / 60)) || 'Under a minute'}</b>
+              <b className="mono">{estimate ? 'About ' : ''}{fmtDuration(minutes) || 'Under a minute'}</b>
               <span className="dim">· {fmtKm(leg.metres / 1000)}</span>
               {leg.source === 'model' ? (
                 <span className="rv-from" data-tip="No timetable here, so the time is worked out from how often trains run on these lines">estimated</span>
               ) : leg.source === 'walk' ? <span className="rv-from">quicker on foot</span> : null}
             </p>
+            {/* Transit Google answers (outside Japan): each line, and when it leaves where there is a time. */}
             {lines.length ? (
               <span className="rv-lines">
-                {lines.map((l) => <span className="rv-line" key={l.name + (l.from || '')}>{l.name}</span>)}
+                {lines.map((l) => (
+                  <span className="rv-line" key={l.name + (l.from || '')}
+                    data-tip={l.departs ? (l.through ? `Same train, on from ${l.from}` : `From ${l.from} at ${fmtTime(l.departs)}`) : undefined}>
+                    {l.name}
+                    {l.departs && !l.through ? <span className="mono"> {fmtTime(l.departs)}</span> : null}
+                  </span>
+                ))}
               </span>
             ) : null}
           </>
         )}
       </div>
     </article>
+  );
+}
+
+/*
+ * The way there in one line, for the sheet put away while finding it, as a
+ * map app's collapsed directions are: how you are going and how long it takes,
+ * then the lines of the train shown in their colours, or where it goes. `brief`
+ * is PlaceRoute's (onRoute). The words only; the button round it is the page's.
+ */
+export function RouteBrief({ brief }) {
+  const way = WAYS.find((w) => w.id === (brief && brief.mode)) || WAYS[1];
+  const Icon = brief && brief.busy ? Loader2 : way.icon;
+  return (
+    <span className={x.brief}>
+      <span className={x.briefIcon} aria-hidden="true">
+        <Icon size={17} className={brief && brief.busy ? 'spin' : undefined} />
+      </span>
+      <span className={x.briefText}>
+        {brief && brief.found ? (
+          <span className={x.briefTop}>
+            <b className="mono">{brief.estimate ? '~' : ''}{fmtDuration(brief.minutes) || '1 min'}</b>
+            {brief.km != null ? <span className="dim">· {fmtKm(brief.km)}</span> : null}
+          </span>
+        ) : (
+          <span className={x.briefTop}>{brief && brief.note ? brief.note : 'Directions'}</span>
+        )}
+        {brief && brief.found && brief.lines.length ? (
+          <span className={x.briefLines}>
+            {brief.lines.map((l) => <LineBadge key={l.id} line={l} size="sm" />)}
+            {brief.detail ? <span className={x.briefDetail}>{brief.detail}</span> : null}
+          </span>
+        ) : brief && brief.found ? (
+          <span className={x.briefDetail}>{brief.detail || `${way.label} to ${brief.toName}`}</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+/* A place open in the sheet, said in one line for the sheet put away: what it is and its name. */
+export function PlaceBrief({ place }) {
+  const Icon = categoryIcon((place && place.category) || 'other');
+  return (
+    <span className={x.brief}>
+      <span className={x.briefIcon} aria-hidden="true"><Icon size={17} /></span>
+      <span className={x.briefText}>
+        <span className={x.briefTop}>{(place && place.name) || 'Place'}</span>
+        {place && (place.type_label || place.address) ? (
+          <span className={x.briefDetail}>{place.type_label || place.address}</span>
+        ) : null}
+      </span>
+    </span>
   );
 }
 
