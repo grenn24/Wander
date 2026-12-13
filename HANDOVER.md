@@ -55,6 +55,14 @@ If it happens anyway: `rm -rf .next`, then restart dev.
 Pushes fail with a certificate error unless git uses the Windows cert store.
 If a push fails on SSL, that is the cause.
 
+**Vercel builds a commit once.** A commit already built as a Preview (its
+branch was pushed first) gets no Production deployment when `main` is then
+fast-forwarded to it: on 13 December 2026 `main` sat on `29358d8` for hours
+while production still served the commit before. Push `main` first, or check
+that the commit shows a `Production` deployment
+(`gh api "repos/grenn24/Wander/deployments?per_page=5"`). If it has none,
+promote its Preview in Vercel or put the next real commit on `main`.
+
 ---
 
 ## 3. Hard-won lessons — read these before debugging anything
