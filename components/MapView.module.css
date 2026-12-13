@@ -36,6 +36,16 @@
 .stage :global(.mappanel .mapfind) { background: var(--surface-0); }
 
 @media (max-width: 1000px) {
+  /*
+   * The day the list is of stays in view as its stops scroll under it, as a
+   * drawer's head does (.sheet-pin); the sheet's cross is beside its handle,
+   * above the scroll, already.
+   */
+  .stage :global(.mappanel .mappanel-head) {
+    position: sticky; top: 0; z-index: 4; background: var(--surface-1);
+  }
+  /* A stop brought into view from the map lands below that head, not under it. */
+  .stage :global(.mappanel-scroll:has(> .mappanel-head)) { scroll-padding-top: 112px; }
   .stage :global(.mappanel-views) { background: var(--surface-2); }
   .stage :global(.mappanel-views button[aria-pressed="true"]) {
     background: var(--surface-1);

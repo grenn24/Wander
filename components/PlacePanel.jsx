@@ -118,9 +118,11 @@ export default function PlacePanel({
       {/*
         * The name first, with the cross at the top right on the same line, so
         * the page starts right under the sheet's handle with no empty row
-        * above it (components/SheetClose); the photos follow.
+        * above it (components/SheetClose); the photos follow. Pinned
+        * (.sheet-pin): scrolled down to the reviews, the card still says
+        * which place it is and still has its cross.
         */}
-      <div className={x.headRow}>
+      <div className={`sheet-pin ${x.headRow}`}>
         <div className={x.head}>
           {name ? <h3>{name}</h3> : <Skel as="div" className={x.nameWait} />}
           {d && d.rating != null ? (
@@ -694,7 +696,7 @@ export function PlaceRoute({
   return (
     <article className={x.panel} aria-label={`Directions to ${to.name}`}>
       {/* Closing leaves the directions for the place's page, as a map app's cross does. */}
-      <div className={x.routeTop}>
+      <div className={`sheet-pin ${x.routeTop}`}>
         <h3>Directions</h3>
         <SheetClose onClick={onClose} label="Close directions" />
       </div>

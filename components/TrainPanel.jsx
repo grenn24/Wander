@@ -41,7 +41,7 @@ export default function TrainPanel({ ends, date, leaveAt, live = false, timeZone
   if (leg) {
     return (
       <Departures option={leg.option} ride={leg.ride} from={ends.from} to={ends.to}
-        date={date} leaveAt={leaveAt} live={live} timeZone={timeZone}
+        date={date} leaveAt={leaveAt} live={live} timeZone={timeZone} stickHead={options.stickHead !== false}
         onClose={() => { setLeg(null); if (onFocus) onFocus(null); }} />
     );
   }
