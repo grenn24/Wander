@@ -3381,7 +3381,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   }
   /* The sheet's cross, level with its handle at the top right (MapView). */
   .mappanel .mappanel-close {
-    display: inline-flex; position: absolute; top: 2px; right: 8px; z-index: 3; margin: 0;
+    display: inline-flex; position: absolute; top: 12px; right: 12px; z-index: 3; margin: 0;
   }
   .mapstage:not(.is-open) .mappanel-close { display: none; }
   .mappanel-grab-label {
@@ -4689,3 +4689,17 @@ body::before {
     overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
   }
 }
+
+/*
+ * Every drawer's cross (components/SheetClose): a filled circle, a little
+ * larger than a small button, so it reads as a button and is easy to hit.
+ * Last in the file so it wins over .btn and its later restylings.
+ */
+.btn.sheet-close, .btn.sheet-close:hover {
+  width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0;
+  border-radius: 999px; border: 0; box-shadow: none;
+  color: var(--text-1);
+}
+.btn.sheet-close { background: var(--surface-2); }
+.btn.sheet-close:hover { background: color-mix(in srgb, var(--text-1) 16%, var(--surface-1)); }
+.btn.sheet-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -47,7 +47,7 @@
  */
 .headRow { display: flex; align-items: flex-start; gap: 8px; min-width: 0; margin-bottom: -10px; }
 .headRow > .head { flex: 1 1 auto; }
-.headClose { margin: -4px -8px 0 auto; }
+.headClose { margin: 0 0 0 auto; }
 .head { display: grid; gap: 3px; min-width: 0; }
 .head h3 { margin: 0; line-height: 1.3; }
 .head :global(.facts-score) { margin: 0; }
