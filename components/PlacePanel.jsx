@@ -67,19 +67,6 @@ export function whenOf(a, days) {
   return [n >= 0 ? `Day ${n + 1}` : '', dayName(a.day), a.start_time ? fmtTime(a.start_time) : ''].filter(Boolean).join(' · ');
 }
 
-/*
- * The top of a place's page: a cross at the top right, which closes back to
- * whatever the page replaced. No Back arrow (components/SheetClose).
- */
-function TopBar({ onClose }) {
-  if (!onClose) return null;
-  return (
-    <div className={x.top}>
-      <SheetClose onClick={onClose} />
-    </div>
-  );
-}
-
 export default function PlacePanel({
   place, details, failed, days, inTrip, onClose,
   onDirections, onNearby, onStreetView, street, onAdd, onOpenStop, onPhotos,
@@ -118,7 +105,35 @@ export default function PlacePanel({
 
   return (
     <article className={x.panel} aria-label={name || 'Place'}>
-      <TopBar onClose={onClose} />
+      {/*
+        * The name first, with the cross at the top right on the same line, so
+        * the page starts right under the sheet's handle with no empty row
+        * above it (components/SheetClose); the photos follow.
+        */}
+      <div className={x.headRow}>
+        <div className={x.head}>
+          {name ? <h3>{name}</h3> : <Skel as="div" className={x.nameWait} />}
+          {d && d.rating != null ? (
+            <div className="facts-score">
+              <span className="facts-num">{d.rating.toFixed(1)}</span>
+              <Stars value={d.rating} />
+              <span className="tiny dim">({(d.ratings || 0).toLocaleString()})</span>
+            </div>
+          ) : null}
+          {type || price ? <div className="small muted">{[type, price].filter(Boolean).join(' · ')}</div>
+            : loading ? <div className="small"><Skel className="skel-line" w="38%" /></div> : null}
+          {stop ? <div className="small muted">{whenOf(stop, days)}</div> : null}
+          {shut ? (
+            <div className={`small ${x.closed}`}>
+              <AlertTriangle size={14} aria-hidden="true" />
+              {shut === 'CLOSED_PERMANENTLY' ? 'Permanently closed' : 'Temporarily closed'}
+            </div>
+          ) : now ? (
+            <div className={`small ${now.open ? x.open : x.closed}`}>{describeOpen(now, today)}</div>
+          ) : null}
+        </div>
+        {onClose ? <SheetClose onClick={onClose} className={x.headClose} /> : null}
+      </div>
 
       {photos.length ? (
         <div className={x.gallery} data-n={Math.min(photos.length, 5)}>
@@ -132,28 +147,6 @@ export default function PlacePanel({
           ))}
         </div>
       ) : loading ? <div className={`skel ${x.galleryWait}`} aria-hidden="true" /> : null}
-
-      <div className={x.head}>
-        {name ? <h3>{name}</h3> : <Skel as="div" className={x.nameWait} />}
-        {d && d.rating != null ? (
-          <div className="facts-score">
-            <span className="facts-num">{d.rating.toFixed(1)}</span>
-            <Stars value={d.rating} />
-            <span className="tiny dim">({(d.ratings || 0).toLocaleString()})</span>
-          </div>
-        ) : null}
-        {type || price ? <div className="small muted">{[type, price].filter(Boolean).join(' · ')}</div>
-          : loading ? <div className="small"><Skel className="skel-line" w="38%" /></div> : null}
-        {stop ? <div className="small muted">{whenOf(stop, days)}</div> : null}
-        {shut ? (
-          <div className={`small ${x.closed}`}>
-            <AlertTriangle size={14} aria-hidden="true" />
-            {shut === 'CLOSED_PERMANENTLY' ? 'Permanently closed' : 'Temporarily closed'}
-          </div>
-        ) : now ? (
-          <div className={`small ${now.open ? x.open : x.closed}`}>{describeOpen(now, today)}</div>
-        ) : null}
-      </div>
 
       <div className={`chiprow ${x.actions}`}>
         <button type="button" className="btn primary sm" onClick={onDirections} disabled={!located}>
