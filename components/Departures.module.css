@@ -1,5 +1,7 @@
 .panel { display: flex; flex-direction: column; min-height: 0; padding-bottom: 20px; }
-.head { display: flex; flex-direction: column; gap: 6px; padding: 2px 2px 12px; }
+/* Pinned over the trains (.sheet-pin), which brings its own padding. */
+.head { display: flex; flex-direction: column; gap: 6px; }
+.head[data-still] { padding: 2px 2px 12px; }
 .line { display: flex; align-items: center; gap: 8px; }
 .name { font-size: var(--fs-lg); font-weight: 600; color: var(--text-1); }
 .where { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--fs-sm); color: var(--text-2); }

@@ -797,6 +797,28 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 .sheet-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sheet-top > :first-child:not(.sheet-close) { flex: 1 1 auto; min-width: 0; }
 .sheet-close { flex: none; margin-left: auto; }
+/*
+ * A drawer's head stays in view: scrolled down, the sheet still says what it
+ * is (the name, and the basics beside it) and still has its cross. Put this
+ * on the head of anything that scrolls inside a drawer. It spans the whole
+ * scroller, padding included, on the drawer's own surface, so nothing shows
+ * beside it as the rest slides under (--pin-bg where the drawer is not on
+ * --surface-1). Whatever holds it says how much padding
+ * that is: --panel-pad, --panel-top where the top differs, and --head-end for
+ * room kept for a button over the head's corner. A sticky offset counts from
+ * inside the scroller's own padding, so it is held that far up to sit at the
+ * scroller's edge; where the padding is the panel's rather than the
+ * scroller's (PlacePanel), the panel sets --pin-top: 0px. TrainOptions' head
+ * is the same thing, with room for its own cards.
+ */
+.sheet-pin {
+  --top: var(--panel-top, var(--panel-pad, 0px));
+  position: sticky; top: var(--pin-top, calc(-1 * var(--top))); z-index: 4;
+  margin-top: calc(-1 * var(--top));
+  margin-left: calc(-1 * var(--panel-pad, 0px)); margin-right: calc(-1 * var(--panel-pad, 0px));
+  padding: var(--top) calc(var(--panel-pad, 0px) + var(--head-end, 0px)) 10px var(--panel-pad, 0px);
+  background: var(--pin-bg, var(--surface-1));
+}
 .btn.lg { min-height: 46px; padding: 0 20px; font-size: var(--fs-md); border-radius: 11px; }
 
 .brand-link {

@@ -35,9 +35,17 @@
 .foundText { display: grid; min-width: 0; flex: 1; }
 
 /* --------------------------------------------------------------- place -- */
-.panel { display: grid; gap: 12px; align-content: start; padding: 10px 16px 20px; }
-/* A place's name with the cross beside it, the cross's glyph over the column's edge. */
-.headRow { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.panel {
+  /* Its own padding, not its scroller's: the pinned head sits at the scroller's top (.sheet-pin). */
+  --panel-pad: 16px; --panel-top: 10px; --pin-top: 0px;
+  display: grid; gap: 12px; align-content: start; padding: var(--panel-top) var(--panel-pad) 20px;
+}
+/*
+ * A place's name with the cross beside it, the cross's glyph over the column's
+ * edge. Pinned (.sheet-pin), with a little room under it while the rest
+ * scrolls beneath, which it gives back to the gap when nothing does.
+ */
+.headRow { display: flex; align-items: flex-start; gap: 8px; min-width: 0; margin-bottom: -10px; }
 .headRow > .head { flex: 1 1 auto; }
 .headClose { margin: -4px -8px 0 auto; }
 .head { display: grid; gap: 3px; min-width: 0; }
@@ -89,7 +97,7 @@
 .ways, .kinds { gap: 6px; }
 
 /* Directions' own top: its name, and a cross to leave it. */
-.routeTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.routeTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: -10px; }
 .routeTop h3 { margin: 0; line-height: 1.3; }
 
 /* From and To, two boxes with the swap beside them, as a map app has them. */

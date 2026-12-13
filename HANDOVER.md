@@ -574,6 +574,17 @@ to copy.
   more than once. New drawers use `SheetClose` too. The map sheet's own list
   (the day's stops) has one as well, level with its handle (`.mappanel-close`),
   which puts the sheet away.
+- **A drawer's head never scrolls away.** Scrolled down to the reviews or
+  the last train, a drawer still shows what it is (the name and the basics
+  beside it) and its cross. Put `.sheet-pin` (globals.css) on the head of
+  anything that scrolls inside a drawer: it sticks, reaches across the
+  scroller's padding on the drawer's surface, and reads `--panel-pad`,
+  `--panel-top`, `--head-end`, and `--pin-top: 0px` where the padding is the
+  panel's own rather than the scroller's (PlacePanel). In use on a place's
+  head, Directions, Nearby and a train's departures; TrainOptions' head is the
+  same thing, the phone map list keeps its day pinned (MapView.module.css),
+  modals pin `.modal-head`, and the guide's sheet pins its title. New drawers
+  do the same.
 
 Match the surrounding code — it is consistent and deliberate.
 

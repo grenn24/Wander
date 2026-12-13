@@ -21,10 +21,13 @@ import s from './Departures.module.css';
  *   leaveAt       the minute you leave, to start from
  *   live          the day is today: "in N min" while the time is still now
  *   onClose       closes back to the train options, a cross at the top right
+ *   stickHead     the line and its cross stay in view while the trains scroll
+ *                 under them (.sheet-pin); off where something above is
+ *                 already pinned, as directions' head is
  */
 export default function Departures({
   option, ride = 0, from, to, date, leaveAt = 600, live = false, timeZone,
-  onClose,
+  onClose, stickHead = true,
 }) {
   const leg = option.legs.filter((l) => l.kind === 'ride')[ride];
   const before = minutesBefore(option, ride);
@@ -57,7 +60,7 @@ export default function Departures({
 
   return (
     <div className={s.panel}>
-      <div className={s.head}>
+      <div className={stickHead ? `sheet-pin ${s.head}` : s.head} data-still={stickHead ? undefined : ''}>
         <div className="sheet-top">
           <div className={s.line}>
             <LineBadge line={leg.line} size="lg" compact />

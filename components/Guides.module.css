@@ -339,6 +339,16 @@
   background: var(--surface-1); color: var(--text-1); animation: up .24s var(--ease);
 }
 .sheet:focus { outline: none; }
+/*
+ * Its title and cross stay in view while the form scrolls under them, as every
+ * drawer's head does (.sheet-pin in globals.css). Across the sheet's padding,
+ * on its own surface, so nothing shows beside it. Only in the sheet: beside
+ * the guide on a desk the same form is part of the page.
+ */
+.sheet .mineHead {
+  position: sticky; top: -18px; z-index: 3;
+  margin: -18px -18px -12px; padding: 18px 18px 12px; background: var(--surface-1);
+}
 /* The bar that says the sheet can be pulled down, and is what pulls it. Only
    where it is a sheet: down the side of a desk screen there is nothing to
    pull it away from. */
@@ -347,11 +357,13 @@
 @keyframes up { from { opacity: .6; transform: translateY(28px); } }
 
 @media (max-width: 960px) {
+  /* Over the pinned head, which reaches up behind it. */
   .sheetGrip {
-    display: block; position: sticky; top: 0; z-index: 2;
+    display: block; position: sticky; top: 0; z-index: 4;
     width: 40px; height: 5px; margin: -6px auto 10px;
     border-radius: 3px; background: var(--border-strong); touch-action: none;
   }
+  .sheet .mineHead { top: -18px; margin-top: -27px; padding-top: 27px; }
   .layout { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 26px; }
   .read { max-width: none; }
   .aside { display: none; }
@@ -707,6 +719,7 @@
 /* On a desk the planner opens as a drawer from the right. */
 @media (min-width: 961px) {
   .sheetBack { align-items: stretch; justify-content: flex-end; }
+  .sheet .mineHead { top: -22px; margin: -22px -22px -12px; padding: 22px 22px 12px; }
   .sheet {
     max-width: 420px; height: 100dvh; max-height: none; padding: 22px;
     border: 0; border-left: 1px solid var(--border); border-radius: 24px 0 0 24px;
