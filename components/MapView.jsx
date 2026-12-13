@@ -1530,7 +1530,7 @@ export default function MapView({
           </div>
         )}
         {/*
-          * The handle is the whole top edge, and it says what it will do.
+          * The handle is the whole top edge: a bar, as a map app's sheet has.
           * Keep collapse discoverable without requiring a swipe gesture; the
           * arrow keys step it up and down, as the hand does.
           */}
@@ -1544,13 +1544,11 @@ export default function MapView({
             const at = SHEET_SIZES.indexOf(sheetSize) + step;
             if (at >= 0 && at < SHEET_SIZES.length) setSheetSize(SHEET_SIZES[at]);
           }}
+          aria-label={sheetOpen ? 'Show the map' : `${shownStops.length} stop${shownStops.length === 1 ? '' : 's'}`
+            + (showingFinds && finds.length ? ` · ${finds.length} found` : '')}
           onClick={() => { if (!sheetDrag.dragged()) setSheetOpen((o) => !o); }}>
+          {/* Just the bar: the sheet's own top says what it holds. */}
           <span className="mappanel-bar" aria-hidden="true" />
-          <span className="mappanel-grab-label">
-            {sheetOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-            {sheetOpen ? 'Show the map' : `${shownStops.length} stop${shownStops.length === 1 ? '' : 's'}`
-              + (showingFinds && finds.length ? ` · ${finds.length} found` : '')}
-          </span>
         </button>
 
         <div className="mappanel-scroll" ref={panelScrollRef}>

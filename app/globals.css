@@ -3344,7 +3344,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   }
   .mappanel-grab {
     display: flex; flex-direction: column; align-items: center; gap: 5px;
-    flex: none; width: 100%; padding: 7px 12px 4px; cursor: pointer;
+    flex: none; width: 100%; padding: 8px 12px 10px; cursor: pointer;
     border: none; background: transparent; color: var(--text-2);
   }
   .mappanel-bar {
