@@ -61,3 +61,33 @@ test('a category is written emoji first', () => {
   assert.equal(categoryLabel({ emoji: '', name: 'Later' }), 'Later');
   assert.equal(categoryLabel(null), 'No category');
 });
+
+test('an emoji search matches the start of words, names first', async () => {
+  const { searchEmoji } = await import('../lib/mapFilter.js');
+  const { EMOJI_GROUPS } = await import('../lib/emojiData.js');
+  const ramen = searchEmoji(EMOJI_GROUPS, 'ramen').map((r) => r.emoji);
+  assert.ok(ramen.includes('🍜'));
+  assert.ok(searchEmoji(EMOJI_GROUPS, 'japan').some((r) => r.emoji === '🇯🇵'));
+  // "cat" begins a word of a cat's name, and of no word in "location".
+  const cat = searchEmoji(EMOJI_GROUPS, 'cat');
+  assert.equal(cat[0].name.split(' ').includes('cat') || cat[0].name.startsWith('cat'), true);
+  assert.ok(!cat.some((r) => r.emoji === '📍'));
+  // Every word has to match.
+  assert.deepEqual(searchEmoji(EMOJI_GROUPS, 'hot spring').map((r) => r.emoji), ['♨️']);
+  assert.deepEqual(searchEmoji(EMOJI_GROUPS, '   '), []);
+  assert.deepEqual(searchEmoji(null, 'cat'), []);
+  assert.equal(searchEmoji(EMOJI_GROUPS, 'face', 10).length, 10);
+});
+
+test('the emoji list holds every group, no skin tones, and fits the database', async () => {
+  const { EMOJI_GROUPS } = await import('../lib/emojiData.js');
+  const { EMOJI_CHOICES } = await import('../lib/mapFilter.js');
+  const all = EMOJI_GROUPS.flatMap((g) => g.emoji.map((e) => e.split('\t')[0]));
+  assert.equal(EMOJI_GROUPS.length, 9);
+  assert.ok(all.length > 1800);
+  assert.equal(new Set(all).size, all.length);
+  assert.ok(all.every((e) => [...e].length <= 16));
+  assert.ok(!all.some((e) => /[\u{1F3FB}-\u{1F3FF}]/u.test(e)));
+  // The trip picks are all real emoji the full list has too.
+  for (const e of EMOJI_CHOICES) assert.ok(all.includes(e), e);
+});

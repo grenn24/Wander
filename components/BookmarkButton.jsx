@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Bookmark, Check, Plus, SquarePen, Tags, Trash2 } from 'lucide-react';
 import Popover from '@/components/Popover';
 import { useApp } from '@/components/AppProvider';
-import { EMOJI_CHOICES, oneEmoji } from '@/lib/mapFilter';
+import EmojiPicker from '@/components/EmojiPicker';
+import { oneEmoji } from '@/lib/mapFilter';
 import s from './BookmarkButton.module.css';
 
 /*
@@ -281,8 +282,8 @@ export function EditCategoryButton({ category, onUpdate, onRemove, className = '
 
 /**
  * A category's emoji and name, for a new one or one being changed. The emoji
- * is optional: chosen from the grid below the name, or typed or pasted into
- * its own box (the system's emoji keyboard works there).
+ * is optional: chosen from the picker below the name (every emoji, with a
+ * search), or typed or pasted into its own box.
  *
  *   initial   { name, emoji } to start from
  *   onSubmit  ({ name, emoji }) => Promise<boolean>: true once it is kept
@@ -312,7 +313,7 @@ export function CategoryForm({
     return () => cancelAnimationFrame(frame);
   }, [autoFocus]);
 
-  function choose(e) { setEmoji(e); setTyped(e); }
+  const choose = useCallback((e) => { setEmoji(e); setTyped(e); }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -337,17 +338,7 @@ export function CategoryForm({
           aria-label="Category name" placeholder="Category name" autoComplete="off"
           onChange={(e) => setName(e.target.value)} />
       </div>
-      <div className={s.emojis} role="group" aria-label="Choose an emoji">
-        <button type="button" className={s.emojiPick} aria-pressed={!emoji} data-tip="No emoji"
-          aria-label="No emoji" onClick={() => choose('')}>
-          <Bookmark size={15} aria-hidden="true" />
-        </button>
-        {EMOJI_CHOICES.map((e) => (
-          <button key={e} type="button" className={s.emojiPick} aria-pressed={emoji === e} onClick={() => choose(e)}>
-            {e}
-          </button>
-        ))}
-      </div>
+      <EmojiPicker value={emoji} onChoose={choose} />
       <div className={s.formFoot}>
         {aside ? <span className={s.aside}>{aside}</span> : null}
         {onCancel ? <button type="button" className="btn ghost sm" onClick={onCancel}>Cancel</button> : null}
