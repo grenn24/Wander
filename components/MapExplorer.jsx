@@ -268,7 +268,7 @@ export default function MapExplorer({
     const got = found[nearKey];
     column = (
       <section className={x.panel} aria-label={`Near ${view.place.name}`}>
-        <div className="sheet-top">
+        <div className={`sheet-top sheet-pin ${x.headRow}`}>
           <div className={x.head}>
             <h3>Nearby</h3>
             <div className="small muted">Within a short walk of {view.place.name}</div>
