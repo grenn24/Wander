@@ -11,7 +11,7 @@ import {
 } from '@/lib/util';
 import { categoryIcon } from '@/lib/icons';
 import {
-  reverseGeocode, nearby, searchPlaces, haversine, activityDistance, activityEnd, placeDetails,
+  reverseGeocode, nearby, searchPlaces, haversine, activityDistance, activityEnd, placeDetails, cachedDetails,
   NEARBY_KINDS,
 } from '@/lib/geo';
 import GoogleMap, {
@@ -861,6 +861,8 @@ export default function MapView({
         lat: h.lat,
         lng: h.lng,
         photo_ref: h.photo_ref,
+        // All of them, so its card has its pictures before Details answers (lib/placeGallery).
+        photos: h.photos || null,
         km: around ? haversine(around.lat, around.lng, h.lat, h.lng) : null,
       }));
       setErr('');
@@ -922,14 +924,23 @@ export default function MapView({
     leaveStreet(); setRoute(null); setPlace(null); setPlaceMode('place');
   }
 
+  /*
+   * A place's details are asked for at the tap, not once the card it opens has
+   * been drawn: they name the card's pictures, and on a phone drawing the
+   * sheet is time they could already be on their way. The card's own ask
+   * (below) joins this one rather than making another.
+   */
+  const ask = (id) => { if (id) placeDetails(id).catch(() => {}); };
+
   /** Open a place in the panel: a result ({ name, location, detail, ... }) or a bare place id. */
   function openPlace(p) {
     flyTo.current = null;
+    ask(p.place_id);
     leaveStreet(); setRoute(null); setPlaceMode('place');
     setPickedPlace(p.id);
     setPlace({
       id: p.id, kind: 'place', name: p.name || '', lat: p.lat, lng: p.lng, place_id: p.place_id || null,
-      photo_ref: p.photo_ref || null, category: p.category || null,
+      photo_ref: p.photo_ref || null, photos: p.photos || null, category: p.category || null,
       address: p.location || '', type_label: p.detail && p.detail !== p.location ? p.detail : '',
     });
     // Beside the panel it is a card of its own; the list stays where it was scrolled to.
@@ -946,6 +957,7 @@ export default function MapView({
     const a = activities.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
     if (!a) return;
     flyTo.current = null;
+    ask(a.place_id);
     leaveStreet(); setRoute(null); setPlaceMode('place');
     setPickedPlace(null);
     setFocused(a.id);
@@ -989,7 +1001,9 @@ export default function MapView({
       .catch(() => setFacts((f) => ({ ...f, [pid]: 'failed' })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid]);
-  const details = pid && facts[pid] && facts[pid] !== 'failed' ? facts[pid] : null;
+  // Asked for again, it is in this tab already: in the card's first frame, not its second.
+  const fact = pid ? facts[pid] || cachedDetails(pid) : null;
+  const details = fact && fact !== 'failed' ? fact : null;
   // A place tapped on the map knows nothing but its id until the details come.
   const shown = useMemo(() => place && ({
     ...place,

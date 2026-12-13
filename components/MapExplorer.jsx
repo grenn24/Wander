@@ -11,7 +11,7 @@ import PlacePanel, { FoundRow, FoundRowsWaiting, PlaceRoute } from '@/components
 import { categoryOf } from '@/components/askLookup';
 import { useModalChrome } from '@/lib/useModal';
 import useBackClose, { afterOverlays } from '@/lib/useBackClose';
-import { NEARBY_KINDS, nearby, placeDetails, searchPlaces } from '@/lib/geo';
+import { NEARBY_KINDS, cachedDetails, nearby, placeDetails, searchPlaces } from '@/lib/geo';
 import { categoryIcon } from '@/lib/icons';
 import x from './MapExplorer.module.css';
 
@@ -57,6 +57,8 @@ export default function MapExplorer({
   // does; anything opened from a list stacks, so Back returns to the list.
   const open = useCallback((place) => {
     flyTo.current = null;
+    // Asked for at the tap: they name the card's pictures (MapView does the same).
+    if (place && place.place_id) placeDetails(place.place_id).catch(() => {});
     leaveStreet();
     setTrail((t) => {
       const top = t[t.length - 1];
@@ -87,7 +89,9 @@ export default function MapExplorer({
       .catch(() => setFacts((f) => ({ ...f, [pid]: 'failed' })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pid]);
-  const d = pid && facts[pid] && facts[pid] !== 'failed' ? facts[pid] : null;
+  // Asked for again, it is in this tab already: in the card's first frame, not its second.
+  const fact = pid ? facts[pid] || cachedDetails(pid) : null;
+  const d = fact && fact !== 'failed' ? fact : null;
 
   // A place clicked on the map knows nothing but its id until the details come.
   const shown = useMemo(() => current && ({

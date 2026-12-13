@@ -7,13 +7,14 @@ import {
   TrainFront,
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
-import PlacePhoto from '@/components/PlacePhoto';
+import PlacePhoto, { placePhotoURL } from '@/components/PlacePhoto';
 import TrainPanel from '@/components/TrainPanel';
 import SheetClose from '@/components/SheetClose';
 import { LineBadge } from '@/components/TrainBits';
 import { trainDrawing } from '@/lib/trainMap';
 import { linesOf, summaryOf } from '@/lib/trainView';
 import { warmOn } from '@/lib/photoViewer';
+import { GALLERY, galleryOf } from '@/lib/placeGallery';
 import { categoryIcon } from '@/lib/icons';
 import {
   routeBetween, decodePath, haversine, fmtKm, placeDetails, searchPlaces, suggestPlaces,
@@ -75,14 +76,23 @@ export default function PlacePanel({
 }) {
   const [week, setWeek] = useState(false);
   const [copied, setCopied] = useState(false);
-  useEffect(() => { setWeek(false); setCopied(false); }, [place.id]);
+  const [broken, setBroken] = useState({}); // pictures that would not load
+  useEffect(() => { setWeek(false); setCopied(false); setBroken({}); }, [place.id]);
 
   const d = details || null;
   const loading = !!place.place_id && !d && !failed;
   const name = place.name || (d && d.name) || '';
-  const photos = (d && d.photos && d.photos.length) ? d.photos
-    : place.photos && place.photos.length ? place.photos
-      : place.photo_ref ? [{ ref: place.photo_ref, author: '', authorUri: '' }] : [];
+  // What came with the place is drawn at once and kept (lib/placeGallery).
+  const { photos, under, waiting } = galleryOf({ place, details: d, loading, broken });
+  const shots = photos.slice(0, GALLERY);
+  const lose = (ref) => setBroken((b) => ({ ...b, [ref]: true }));
+  /*
+   * A stop opens on the thumbnail the itinerary already drew of it, which is
+   * in the browser's cache: a picture in the first frame, soft until the full
+   * copy is in over it.
+   */
+  const soft = place.stop && place.photo_ref && !broken[place.photo_ref] && shots.length
+    && (shots[0].ref === place.photo_ref || under) ? placePhotoURL(place.photo_ref) : '';
   const address = (d && d.address) || place.address || '';
   const type = (d && d.type_label) || place.type_label || '';
   const price = priceOf(d);
@@ -135,18 +145,40 @@ export default function PlacePanel({
         {onClose ? <SheetClose onClick={onClose} className={x.headClose} /> : null}
       </div>
 
-      {photos.length ? (
-        <div className={x.gallery} data-n={Math.min(photos.length, 5)}>
-          {photos.slice(0, 5).map((ph, i) => (
-            <button key={ph.ref} type="button" className={x.shot}
-              aria-label={i === 0 ? `Photos of ${name}` : `Photo ${i + 1} of ${name}`}
-              {...warmOn(ph)} onClick={() => onPhotos(photos, i, name)}>
-              <img src={photoUrl(ph.ref, i === 0 ? 720 : 360)} alt="" loading="lazy"
-                onError={(e) => { e.currentTarget.parentElement.hidden = true; }} />
-            </button>
+      {/*
+        * Not lazy: these are the top of the card, on screen the moment it is,
+        * and a lazy picture waits for layout to say so before it is even asked
+        * for. The first is the one asked for first.
+        *
+        * The first button keeps its key, and the picture already in it keeps
+        * its element, so a stop's lead is not dropped and fetched again when
+        * Details' copy of it comes to sit over it.
+        */}
+      {shots.length || waiting ? (
+        <div className={x.gallery} data-n={Math.min(shots.length + waiting, GALLERY)}>
+          {shots.map((ph, i) => {
+            const base = i === 0 && under ? under : ph.ref;
+            const w = i === 0 ? 720 : 360;
+            return (
+              <button key={i === 0 ? 'lead' : ph.ref} type="button" className={x.shot}
+                data-soft={i === 0 && soft ? '' : undefined}
+                style={i === 0 && soft ? { '--soft': `url("${soft}")` } : undefined}
+                aria-label={i === 0 ? `Photos of ${name}` : `Photo ${i + 1} of ${name}`}
+                {...warmOn(ph)} onClick={() => onPhotos(photos, i, name)}>
+                <img key={base} src={photoUrl(base, w)} alt="" fetchPriority={i === 0 ? 'high' : undefined}
+                  onError={() => lose(base)} />
+                {base !== ph.ref ? (
+                  <img key={ph.ref} src={photoUrl(ph.ref, w)} alt="" fetchPriority="high"
+                    onError={() => lose(ph.ref)} />
+                ) : null}
+              </button>
+            );
+          })}
+          {Array.from({ length: waiting }, (_, i) => (
+            <span key={`wait-${i}`} className={`skel ${x.shotWait}`} aria-hidden="true" />
           ))}
         </div>
-      ) : loading ? <div className={`skel ${x.galleryWait}`} aria-hidden="true" /> : null}
+      ) : null}
 
       <div className={`chiprow ${x.actions}`}>
         <button type="button" className="btn primary sm" onClick={onDirections} disabled={!located}>
