@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  Compass, MapPinOff, Loader2, Plus, SquarePen, X,
+  MapPinOff, Loader2, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
   Bookmark, Trash2, LocateFixed,
 } from 'lucide-react';
@@ -1111,17 +1111,11 @@ export default function MapView({
   /* ---------------------------------------------------------------- map --- */
 
   /*
-   * First click points the map at it; a second opens it.
-   *
-   * A row in this list is the same activity as the card on the itinerary, and
-   * there was no way to edit one from here without finding the small pencil at
-   * its right edge. Clicking the thing you have already selected is the
-   * gesture every file list has trained people to expect.
+   * First click points the map at it; a second opens its place card, as its
+   * pin does. Beside the panel there is room for the card at once.
    */
   function focus(a) {
-    if (rowOpen(a)) { onEdit(a); return; }
-    // Beside the panel, the first click is the stop's card, as its pin's is.
-    if (room.beside) openStop(a.id); else setFocused(a.id);
+    if (room.beside || focused === a.id) openStop(a.id); else setFocused(a.id);
   }
   // Whether a row has had its first click: its card is up beside the list, or (in the panel) it is the one selected.
   const rowOpen = (a) => (room.beside ? !!(place && place.stop && place.stop.id === a.id) : focused === a.id);
@@ -1755,11 +1749,6 @@ export default function MapView({
                                 <span className={m.check} aria-hidden="true"><Check size={14} /></span>
                               ) : (
                                 <>
-                                  {notJourney(a) ? <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
-                                    data-tip="What's nearby" aria-label={`What's near ${a.title}`}
-                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: a.lat, lng: a.lng, name: a.title, id: a.id }); }}>
-                                    <Compass size={14} />
-                                  </button> : null}
                                   <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
                                     data-tip="Edit" aria-label={`Edit ${a.title}`}
                                     onClick={(e) => { e.stopPropagation(); onEdit(a); }}>
@@ -1872,11 +1861,6 @@ export default function MapView({
                                         : shortPlace(b.address) || 'Dropped point'}
                                     </span>
                                   </span>
-                                  <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
-                                    data-tip="What's nearby" aria-label={`What's near ${b.name}`}
-                                    onClick={(e) => { e.stopPropagation(); exploreNear({ lat: b.lat, lng: b.lng, name: b.name }); }}>
-                                    <Compass size={14} />
-                                  </button>
                                   {/* Gone at once, with Undo in the toast that says so. */}
                                   <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
                                     data-tip="Remove bookmark" aria-label={`Remove the bookmark for ${b.name}`}
