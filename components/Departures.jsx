@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronLeft, Moon } from 'lucide-react';
+import { Moon } from 'lucide-react';
+import SheetClose from '@/components/SheetClose';
 import { LineBadge, OperatorMark, PlatformChip } from '@/components/TrainBits';
 import TimePicker from '@/components/TimePicker';
 import Waiting, { Skel } from '@/components/Waiting';
@@ -19,10 +20,11 @@ import s from './Departures.module.css';
  *   date          the day, YYYY-MM-DD, for its timetable
  *   leaveAt       the minute you leave, to start from
  *   live          the day is today: "in N min" while the time is still now
+ *   onClose       closes back to the train options, a cross at the top right
  */
 export default function Departures({
   option, ride = 0, from, to, date, leaveAt = 600, live = false, timeZone,
-  onBack, backLabel = 'Train options',
+  onClose,
 }) {
   const leg = option.legs.filter((l) => l.kind === 'ride')[ride];
   const before = minutesBefore(option, ride);
@@ -56,15 +58,13 @@ export default function Departures({
   return (
     <div className={s.panel}>
       <div className={s.head}>
-        {onBack ? (
-          <button type="button" className={`btn sm ${s.back}`} onClick={onBack}>
-            <ChevronLeft size={15} aria-hidden="true" /> {backLabel}
-          </button>
-        ) : null}
-        <div className={s.line}>
-          <LineBadge line={leg.line} size="lg" compact />
-          <span className={s.name}>{leg.line.name}</span>
-          <OperatorMark operator={leg.line.operator} />
+        <div className="sheet-top">
+          <div className={s.line}>
+            <LineBadge line={leg.line} size="lg" compact />
+            <span className={s.name}>{leg.line.name}</span>
+            <OperatorMark operator={leg.line.operator} />
+          </div>
+          {onClose ? <SheetClose onClick={onClose} label="Close departures" /> : null}
         </div>
         <div className={s.where}>
           <span>{(data && data.from) || leg.from} → toward {(data && data.toward) || leg.toward}</span>

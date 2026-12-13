@@ -790,6 +790,13 @@ input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--accent);
 /* Icons sit on the text baseline badly by default; centre them in buttons. */
 .btn svg, .rail svg, .tabbar svg, .act-menu svg { flex: none; }
 .btn.icon-btn { padding-left: 8px; padding-right: 8px; }
+/*
+ * The top of a drawer or a view in one: its title, and the cross at the far
+ * end (components/SheetClose). Drawers close with a cross, never Back.
+ */
+.sheet-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sheet-top > :first-child:not(.sheet-close) { flex: 1 1 auto; min-width: 0; }
+.sheet-close { flex: none; margin-left: auto; }
 .btn.lg { min-height: 46px; padding: 0 20px; font-size: var(--fs-md); border-radius: 11px; }
 
 .brand-link {

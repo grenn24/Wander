@@ -42,7 +42,7 @@ export default function TrainPanel({ ends, date, leaveAt, live = false, timeZone
     return (
       <Departures option={leg.option} ride={leg.ride} from={ends.from} to={ends.to}
         date={date} leaveAt={leaveAt} live={live} timeZone={timeZone}
-        onBack={() => { setLeg(null); if (onFocus) onFocus(null); }} />
+        onClose={() => { setLeg(null); if (onFocus) onFocus(null); }} />
     );
   }
   return (

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import SheetClose from '@/components/SheetClose';
 import TrainPanel from '@/components/TrainPanel';
 import useSheetDrag from '@/components/useSheetDrag';
 import s from './TrainSheet.module.css';
@@ -41,10 +41,7 @@ export default function TrainSheet({ onClose, ...options }) {
           onClick={() => { if (!drag.dragged()) setSize((v) => (v === 'all' ? 'some' : 'all')); }}>
           <span className={s.bar} aria-hidden="true" />
         </button>
-        <button type="button" className={`btn ghost sm icon-btn ${s.close}`} aria-label="Close"
-          data-tip="Close  Esc" onClick={onClose}>
-          <X size={16} />
-        </button>
+        <SheetClose className={s.close} tip="Close  Esc" onClick={onClose} />
         <div className={s.body}>
           <TrainPanel {...options} />
         </div>

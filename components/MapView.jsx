@@ -552,7 +552,7 @@ export default function MapView({
         savedId={(way.trains.find((o) => o.tags.includes('saved')) || {}).id || null}
         onUse={onTransitPick ? (id) => onTransitPick(h.toId || h.key, id ? { after: h.fromId, lines: id.split('>') } : null) : null}
         preferMissing={!!way.preferMissing}
-        onBack={() => setTrainHop(null)} backLabel="Back" />
+        onClose={() => setTrainHop(null)} />
     );
   };
 

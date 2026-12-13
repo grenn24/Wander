@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, Loader2, Footprints, TrainFront, Car, LocateFixed, Navigation,
+  Loader2, Footprints, TrainFront, Car, LocateFixed, Navigation,
   ExternalLink, MapPin,
 } from 'lucide-react';
 import GoogleMap, { googleMapsAvailable, catColor } from '@/components/GoogleMap';
 import { routeBetween, decodePath, fmtKm } from '@/lib/geo';
 import TrainPanel from '@/components/TrainPanel';
+import SheetClose from '@/components/SheetClose';
 import { trainDrawing } from '@/lib/trainMap';
 import useSheetDrag from '@/components/useSheetDrag';
 import { clockMinutes, fmtDuration, fmtTime, zonedNow } from '@/lib/util';
@@ -279,8 +280,7 @@ export default function RouteView({
     <div className={`rv${trains ? ' has-trains' : ''}`}>
       <header className="rv-top">
         <span className="rv-title">{title}</span>
-        <button className="btn ghost sm icon-btn" type="button"
-          data-tip="Close  Esc" aria-label="Close" onClick={onClose}><X size={16} /></button>
+        <SheetClose tip="Close  Esc" onClick={onClose} />
       </header>
 
       <div className="rv-ways" role="group" aria-label="How to travel">

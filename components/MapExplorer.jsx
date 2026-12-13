@@ -1,7 +1,8 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import SheetClose from '@/components/SheetClose';
 import GoogleMap from '@/components/GoogleMap';
 import PlaceSearch from '@/components/PlaceSearch';
 import Lightbox from '@/components/Lightbox';
@@ -238,19 +239,13 @@ export default function MapExplorer({
   const inTrip = shown && shown.kind === 'place' && shown.place_id
     ? (activities || []).find((a) => a.place_id === shown.place_id) || null : null;
 
-  // What Back goes back to, said on the button.
-  const under = trail[trail.length - 2];
-  const backLabel = !under ? '' : under.type === 'list' ? (hits ? 'Results' : 'All places')
-    : under.type === 'nearby' ? `Nearby ${(NEARBY_KINDS.find((k) => k.id === under.kind) || {}).label || ''}`.trim()
-      : (under.place && under.place.name) || 'Back';
-
   /* ------------------------------------------------------- column -- */
 
   let column;
   if (view.type === 'place') {
     column = (
       <PlacePanel place={shown} details={d} failed={pid && facts[pid] === 'failed'} days={days} inTrip={inTrip}
-        onBack={trail.length > 1 ? back : null} backLabel={backLabel}
+        onClose={trail.length > 1 ? back : null}
         onDirections={() => push({ type: 'route', place: shown })}
         onNearby={() => push({ type: 'nearby', place: shown, kind: NEARBY_KINDS[0].id })}
         onStreetView={toggleStreet} street={streetState}
@@ -263,18 +258,18 @@ export default function MapExplorer({
   } else if (view.type === 'route') {
     column = (
       <PlaceRoute key={view.place.id} place={view.place} activities={activities} days={days}
-        onRoute={setRoute} onBack={back} />
+        onRoute={setRoute} onClose={back} />
     );
   } else if (view.type === 'nearby') {
     const got = found[nearKey];
     column = (
       <section className={x.panel} aria-label={`Near ${view.place.name}`}>
-        <button type="button" className={`btn ghost sm ${x.back}`} onClick={back}>
-          <ArrowLeft size={15} aria-hidden="true" /> {view.place.name}
-        </button>
-        <div className={x.head}>
-          <h3>Nearby</h3>
-          <div className="small muted">Within a short walk of {view.place.name}</div>
+        <div className="sheet-top">
+          <div className={x.head}>
+            <h3>Nearby</h3>
+            <div className="small muted">Within a short walk of {view.place.name}</div>
+          </div>
+          <SheetClose onClick={back} />
         </div>
         <div className={`chiprow ${x.kinds}`} role="group" aria-label="What to look for">
           {NEARBY_KINDS.map((k) => {

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import SheetClose from '@/components/SheetClose';
 import {
   LineBadge, OperatorMark, ICCard, ExitBadge, PlatformChip, WalkIcon, TagChip, RichTip,
 } from '@/components/TrainBits';
@@ -27,7 +28,8 @@ import s from './TrainOptions.module.css';
  *   focus          { id, leg }: the step lit on the map, an option's id and the
  *                  leg's index in its legs; onFocus(id, leg) when a train or a
  *                  walk is tapped, onFocus(null) to light none
- *   onBack         back to what the panel replaced, labelled backLabel
+ *   onClose        closes back to what the panel replaced: a cross at its top
+ *                  right (components/SheetClose), never a Back arrow
  *   preferMissing  the saved route's lines do not run then
  *   stickHead      the head stays in view while the cards scroll under it; off
  *                  where the panel is part of something with a head of its own
@@ -39,7 +41,7 @@ import s from './TrainOptions.module.css';
  */
 export default function TrainOptions({
   options = [], mode = 'plan', title, sub, note, to = '',
-  shownId = null, onShow, savedId = null, onUse, onLeg, onBack, backLabel = 'Back',
+  shownId = null, onShow, savedId = null, onUse, onLeg, onClose,
   preferMissing = false, focus = null, onFocus, stickHead = true,
 }) {
   const [open, setOpen] = useState(() => shownId || (options[0] && options[0].id) || null);
@@ -107,12 +109,12 @@ export default function TrainOptions({
   return (
     <div className={s.panel}>
       <div className={s.head} data-still={stickHead ? undefined : ''}>
-        {onBack ? (
-          <button type="button" className={`btn sm ${s.back}`} onClick={onBack}>
-            <ChevronLeft size={15} aria-hidden="true" /> {backLabel}
-          </button>
+        {title || onClose ? (
+          <div className="sheet-top">
+            {title ? <h3 className={s.title} title={title}>{title}</h3> : null}
+            {onClose ? <SheetClose onClick={onClose} /> : null}
+          </div>
         ) : null}
-        {title ? <h3 className={s.title} title={title}>{title}</h3> : null}
         {sub ? <p className={s.sub}>{sub}</p> : null}
         {note ? <p className={s.note}>{note}</p> : null}
         {preferMissing ? (

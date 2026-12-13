@@ -565,6 +565,14 @@ to copy.
   every stop used to be "uncertain". Covered by
   `tests/place-choice.test.mjs`.
 
+- **Drawers close with a cross, never Back.** Every map drawer, and every
+  view inside one (a place over the list, directions, a hop's train options,
+  a train's departures, Nearby), has one way out: `components/SheetClose`, a
+  ✕ at its top right, in a `.sheet-top` row after the title. A view that
+  replaced another closes back to it, so the cross does what Back did. No
+  "← Map" / "← Back" / "‹ Train options" buttons: the owner has asked for this
+  more than once. New drawers use `SheetClose` too.
+
 Match the surrounding code — it is consistent and deliberate.
 
 ### Type scale (29 September 2026)

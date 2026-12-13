@@ -2,13 +2,14 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlertTriangle, ArrowLeft, ArrowUpDown, CalendarDays, Car, Check, ChevronDown, Circle, Clock, Compass, Copy,
+  AlertTriangle, ArrowUpDown, CalendarDays, Car, Check, ChevronDown, Circle, Clock, Compass, Copy,
   Footprints, Globe, Loader2, LocateFixed, MapPin, Navigation, PersonStanding, Phone, Plus, Search, SquarePen,
-  TrainFront, X,
+  TrainFront,
 } from 'lucide-react';
 import PlaceFacts, { Stars } from '@/components/PlaceFacts';
 import PlacePhoto from '@/components/PlacePhoto';
 import TrainPanel from '@/components/TrainPanel';
+import SheetClose from '@/components/SheetClose';
 import { LineBadge } from '@/components/TrainBits';
 import { trainDrawing } from '@/lib/trainMap';
 import { linesOf, summaryOf } from '@/lib/trainView';
@@ -67,29 +68,20 @@ export function whenOf(a, days) {
 }
 
 /*
- * The top of a place's page: Back, and Close for a card of its own beside the
- * map's panel (components/MapView), where the list it came from is still there.
+ * The top of a place's page: a cross at the top right, which closes back to
+ * whatever the page replaced. No Back arrow (components/SheetClose).
  */
-function TopBar({ onBack, back, onClose }) {
-  const backBtn = onBack ? (
-    <button type="button" className={`btn ghost sm ${x.back}`} onClick={onBack}>
-      <ArrowLeft size={15} aria-hidden="true" /> {back}
-    </button>
-  ) : null;
-  if (!onClose) return backBtn;
+function TopBar({ onClose }) {
+  if (!onClose) return null;
   return (
     <div className={x.top}>
-      {backBtn}
-      <button type="button" className={`btn ghost sm icon-btn ${x.close}`} onClick={onClose}
-        data-tip="Close" aria-label="Close">
-        <X size={15} aria-hidden="true" />
-      </button>
+      <SheetClose onClick={onClose} />
     </div>
   );
 }
 
 export default function PlacePanel({
-  place, details, failed, days, inTrip, onBack, backLabel, onClose,
+  place, details, failed, days, inTrip, onClose,
   onDirections, onNearby, onStreetView, street, onAdd, onOpenStop, onPhotos,
   // The trip map's Bookmark button (components/BookmarkButton), beside Add to trip.
   bookmark = null,
@@ -126,7 +118,7 @@ export default function PlacePanel({
 
   return (
     <article className={x.panel} aria-label={name || 'Place'}>
-      <TopBar onBack={onBack} back={backLabel || 'Back'} onClose={onClose} />
+      <TopBar onClose={onClose} />
 
       {photos.length ? (
         <div className={x.gallery} data-n={Math.min(photos.length, 5)}>
@@ -500,7 +492,7 @@ function RouteEnds({ from, to, onFrom, onTo, onSwap, stops, days, near }) {
  * sheet says put away (RouteBrief).
  */
 export function PlaceRoute({
-  place, activities, days, onRoute, onBack, onClose,
+  place, activities, days, onRoute, onClose,
   // Where From and To go, in place of the map's search (components/MapView); in the panel without one.
   endsSlot = null,
 }) {
@@ -679,10 +671,7 @@ export function PlaceRoute({
       {/* Closing leaves the directions for the place's page, as a map app's cross does. */}
       <div className={x.routeTop}>
         <h3>Directions</h3>
-        <button type="button" className={`btn ghost sm icon-btn ${x.close}`} onClick={onClose || onBack}
-          data-tip="Close directions" aria-label="Close directions">
-          <X size={16} aria-hidden="true" />
-        </button>
+        <SheetClose onClick={onClose} label="Close directions" />
       </div>
 
       {endsSlot ? createPortal(ends, endsSlot) : ends}
