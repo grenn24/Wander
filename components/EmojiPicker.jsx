@@ -1,6 +1,8 @@
 'use client';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Bookmark, Search, X } from 'lucide-react';
+import {
+  Bookmark, Flag, Hand, Hash, Lightbulb, MapPin, PawPrint, Plane, Search, Smile, UtensilsCrossed, Volleyball, X,
+} from 'lucide-react';
 import { EMOJI_CHOICES, searchEmoji } from '@/lib/mapFilter';
 import s from './EmojiPicker.module.css';
 
@@ -17,10 +19,11 @@ function loadGroups() {
   return loading;
 }
 
-// A tab for each section, drawn with an emoji from it.
-const TAB_MARK = {
-  trip: '📍', smileys: '😀', people: '👋', nature: '🐻', food: '🍔', travel: '✈️',
-  activities: '⚽', objects: '💡', symbols: '🔣', flags: '🏁',
+// A tab for each section, drawn as a line icon in the app's own style rather
+// than with one of the section's emoji.
+const TAB_ICON = {
+  trip: MapPin, smileys: Smile, people: Hand, nature: PawPrint, food: UtensilsCrossed, travel: Plane,
+  activities: Volleyball, objects: Lightbulb, symbols: Hash, flags: Flag,
 };
 
 /**
@@ -116,12 +119,15 @@ function EmojiPicker({ value, onChoose }) {
       </div>
       {!found ? (
         <div className={s.tabs} role="tablist" aria-label="Emoji groups">
-          {sections.map((sec) => (
-            <button key={sec.id} type="button" role="tab" className={s.tab} aria-selected={active === sec.id}
-              aria-label={sec.label} data-tip={sec.label} onClick={() => jump(sec.id)}>
-              {TAB_MARK[sec.id]}
-            </button>
-          ))}
+          {sections.map((sec) => {
+            const Icon = TAB_ICON[sec.id];
+            return (
+              <button key={sec.id} type="button" role="tab" className={s.tab} aria-selected={active === sec.id}
+                aria-label={sec.label} data-tip={sec.label} onClick={() => jump(sec.id)}>
+                <Icon size={16} aria-hidden="true" />
+              </button>
+            );
+          })}
         </div>
       ) : null}
       <div ref={scrollRef} className={s.list} onScroll={onScroll} onClick={onPick}
