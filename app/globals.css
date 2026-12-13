@@ -3381,6 +3381,13 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   .mapstage:not(.is-open) :is(.mappanel-grab, .mappanel-views, .mappanel-scroll) { display: none; }
   .mappanel[data-view="stops"] .map-explore, .mappanel[data-view="explore"] .map-stops,
   .mappanel[data-view="trains"] :is(.map-explore, .map-stops) { display: none; }
+  /*
+   * The bookmarks are a drawer of their own on a phone (MapView, marksView):
+   * not under the day's stops, and alone when their button opens the sheet.
+   */
+  .mappanel:is([data-view="stops"], [data-view="explore"]) .map-marks { display: none; }
+  .mappanel[data-view="marks"] :is(.mappanel-head, .map-stops, .map-explore) { display: none; }
+  .mappanel[data-view="marks"] .map-marks { margin-top: 0; padding-top: 0; border-top: 0; }
   .mappanel .mapside-sep { display: none; }
   .map-explore-hint { display: block; margin: 0; line-height: 1.5; text-align: center; font-size: var(--fs-xs); }
   .mappanel[data-view="explore"] .mappanel-body { padding: 4px 18px 18px; }

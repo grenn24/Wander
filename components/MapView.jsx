@@ -331,23 +331,19 @@ export default function MapView({
   }, []);
   const panelScrollRef = useRef(null);
   /*
-   * The bookmarks, under the stops in the sheet. On a phone their own button
-   * over the map opens the sheet at them, so they are one tap away even
-   * while there are none yet, rather than at the foot of a day's stops.
+   * On a phone the bookmarks are a drawer of their own, opened by their own
+   * button over the map, not a section under the day's stops: the sheet then
+   * holds them alone (data-view "marks", globals.css). Beside the panel on a
+   * wide screen they stay under the stops, where there is room for both.
+   * Put away, the sheet goes back to being the stops' the next time.
    */
-  const marksRef = useRef(null);
-  const [toMarks, setToMarks] = useState(0);
+  const [marksView, setMarksView] = useState(false);
   useEffect(() => {
-    if (!toMarks) return undefined;
-    // After the sheet has opened and its list is drawn.
-    const id = requestAnimationFrame(() => requestAnimationFrame(() => {
-      const scroller = panelScrollRef.current;
-      const marks = marksRef.current;
-      if (!scroller || !marks) return;
-      scroller.scrollTop += marks.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 4;
-    }));
-    return () => cancelAnimationFrame(id);
-  }, [toMarks]);
+    if (sheetSize !== 'shut') return undefined;
+    // Once it has slid away, so it does not change while it goes.
+    const t = setTimeout(() => setMarksView(false), 300);
+    return () => clearTimeout(t);
+  }, [sheetSize]);
 
   // Finding the way to a place: From and To stand where the search does.
   const routing = !!place && placeMode === 'route';
@@ -1548,7 +1544,7 @@ export default function MapView({
       {floatCard.value}
       {placeCard.value}
 
-      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : placeInPanel ? 'place' : 'stops'}
+      <aside ref={panelRef} className="mappanel" data-view={trainHop ? 'trains' : placeInPanel ? 'place' : marksView ? 'marks' : 'stops'}
         data-brief={!trainHop && placeInPanel ? '' : undefined}
         aria-label={trainHop ? 'Train options' : 'Places and stops'}>
         {/*
@@ -1580,11 +1576,11 @@ export default function MapView({
             {bookmarksOn ? (
               <button type="button" className="map-stops-trigger map-marks-trigger"
                 aria-label={`Bookmarks: ${bookmarks.length}. Show them`} data-tip="Bookmarks"
-                onClick={() => { openPanel('stops'); setToMarks((n) => n + 1); }}>
+                onClick={() => { setMarksView(true); openPanel('stops'); }}>
                 <Bookmark size={16} aria-hidden="true" />
               </button>
             ) : null}
-            <button type="button" className="map-stops-trigger" onClick={() => openPanel('stops')}
+            <button type="button" className="map-stops-trigger" onClick={() => { setMarksView(false); openPanel('stops'); }}
               aria-label={`${shownStops.length} ${shownStops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
               <List size={15} aria-hidden="true" />
               {shownStops.length}
@@ -1841,7 +1837,7 @@ export default function MapView({
             * on every day. A row opens the place as its pin does.
             */}
           {bookmarksOn && !picking ? (
-            <div className={m.marks} ref={marksRef}>
+            <div className={`map-marks ${m.marks}`}>
               <div className="mappanel-title">
                 <h3 className="mapside-h">Bookmarks</h3>
                 <span className={m.titleEnd}>
