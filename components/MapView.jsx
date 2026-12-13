@@ -330,6 +330,24 @@ export default function MapView({
     return cover;
   }, []);
   const panelScrollRef = useRef(null);
+  /*
+   * The bookmarks, under the stops in the sheet. On a phone their own button
+   * over the map opens the sheet at them, so they are one tap away even
+   * while there are none yet, rather than at the foot of a day's stops.
+   */
+  const marksRef = useRef(null);
+  const [toMarks, setToMarks] = useState(0);
+  useEffect(() => {
+    if (!toMarks) return undefined;
+    // After the sheet has opened and its list is drawn.
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => {
+      const scroller = panelScrollRef.current;
+      const marks = marksRef.current;
+      if (!scroller || !marks) return;
+      scroller.scrollTop += marks.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 4;
+    }));
+    return () => cancelAnimationFrame(id);
+  }, [toMarks]);
 
   // Finding the way to a place: From and To stand where the search does.
   const routing = !!place && placeMode === 'route';
@@ -1559,6 +1577,13 @@ export default function MapView({
           </div>
         ) : (
           <div className="mappanel-compact">
+            {bookmarksOn ? (
+              <button type="button" className="map-stops-trigger map-marks-trigger"
+                aria-label={`Bookmarks: ${bookmarks.length}. Show them`} data-tip="Bookmarks"
+                onClick={() => { openPanel('stops'); setToMarks((n) => n + 1); }}>
+                <Bookmark size={16} aria-hidden="true" />
+              </button>
+            ) : null}
             <button type="button" className="map-stops-trigger" onClick={() => openPanel('stops')}
               aria-label={`${shownStops.length} ${shownStops.length === 1 ? 'stop' : 'stops'}. Show the list`}>
               <List size={15} aria-hidden="true" />
@@ -1816,7 +1841,7 @@ export default function MapView({
             * on every day. A row opens the place as its pin does.
             */}
           {bookmarksOn && !picking ? (
-            <div className={m.marks}>
+            <div className={m.marks} ref={marksRef}>
               <div className="mappanel-title">
                 <h3 className="mapside-h">Bookmarks</h3>
                 <span className={m.titleEnd}>

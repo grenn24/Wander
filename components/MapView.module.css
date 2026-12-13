@@ -85,6 +85,9 @@
     font-variant-numeric: tabular-nums;
   }
   .stage :global(.map-stops-trigger svg:last-child) { color: var(--text-3); }
+  /* The bookmarks' own button, round, beside the count of stops. */
+  .stage :global(.map-marks-trigger.map-marks-trigger) { width: 44px; padding: 0; }
+  .stage :global(.map-marks-trigger.map-marks-trigger svg) { color: var(--text-1); }
 
   /*
    * Above the tab bar, only what the map is of: the day being shown on the
