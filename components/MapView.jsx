@@ -1260,20 +1260,18 @@ export default function MapView({
   );
 
   /*
-   * A place's page, or the way there: in the panel (`card` false), with Back
-   * to the list it replaced, or as a card of its own beside the panel, with
-   * Close, the list still beside it.
+   * A place's page, or the way there: in the panel, in place
+   * of the list it replaced, or as a card of its own beside the panel, the
+   * list still beside it. Either way it has Close at the top right, no Back.
    */
-  const placeView = (card) => (placeMode === 'route' ? (
+  const placeView = () => (placeMode === 'route' ? (
     <PlaceRoute key={shown.id} place={shown} activities={activities} days={days}
       onRoute={setRoute} onClose={() => { setPlaceMode('place'); setRoute(null); }}
       endsSlot={endsSlot} />
   ) : (
     <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
       days={days} inTrip={inTrip}
-      onBack={card ? undefined : closePlace}
-      backLabel={hits ? 'Results' : kind ? (NEARBY_KINDS.find((k) => k.id === kind) || {}).label : 'Map'}
-      onClose={card ? closePlace : undefined}
+      onClose={closePlace}
       onDirections={() => { leaveStreet(); setPlaceMode('route'); }}
       onNearby={() => exploreNear(shown)}
       onStreetView={() => {
@@ -1308,7 +1306,7 @@ export default function MapView({
   const placeCard = useKept(placeBeside ? (
     <section ref={placeCardRef} className={`mapcard ${m.placeFloat}`} data-place-card=""
       data-low={room.low ? '' : undefined} aria-label={shown.name || 'Place'}>
-      {placeView(true)}
+      {placeView()}
     </section>
   ) : null, 170);
 
@@ -1622,7 +1620,7 @@ export default function MapView({
 
         {/* A place opened in the panel takes the place of the search and the lists, as a map app's does. */}
         {!trainHop && placeInPanel ? (
-          <div className={`mappanel-body ${m.placeBody}`}>{placeView(false)}</div>
+          <div className={`mappanel-body ${m.placeBody}`}>{placeView()}</div>
         ) : null}
 
         {trainHop || placeInPanel ? null : (
