@@ -19,6 +19,7 @@ import GoogleMap, {
 } from '@/components/GoogleMap';
 import PlacePhoto from '@/components/PlacePhoto';
 import PlacePanel, { PlaceBrief, PlaceRoute, RouteBrief } from '@/components/PlacePanel';
+import SheetClose from '@/components/SheetClose';
 import MapExploreBar from '@/components/MapExploreBar';
 import MapFindsStrip from '@/components/MapFindsStrip';
 import { openingDay, nextStop } from '@/lib/mapDay';
@@ -1587,6 +1588,14 @@ export default function MapView({
           {/* Just the bar: the sheet's own top says what it holds. */}
           <span className="mappanel-bar" aria-hidden="true" />
         </button>
+        {/*
+          * The way out of the sheet on a phone, at its top right (components/
+          * SheetClose): every map drawer has one. A place or a hop's trains in
+          * the sheet have their own, which closes back to this list.
+          */}
+        {trainHop || placeInPanel ? null : (
+          <SheetClose className="mappanel-close" label="Close the list" onClick={() => setSheetOpen(false)} />
+        )}
 
         <div className="mappanel-scroll" ref={panelScrollRef}>
           {dropped ? (

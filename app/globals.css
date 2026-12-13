@@ -3302,7 +3302,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 }
 /* A place's card beside the panel, where the screen has room for both (components/MapView): the panel's own surface. */
 .mapcard { border: 1px solid var(--glass-line); overflow-x: hidden; overflow-y: auto; }
-.mappanel-grab { display: none; }
+.mappanel-grab, .mappanel-close { display: none; }
 .mappanel-scroll { display: contents; }
 .mappanel-compact, .mappanel-views, .map-explore-hint { display: none; }
 .map-explore-results, .map-stops { display: contents; }
@@ -3357,6 +3357,11 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   .mappanel-bar {
     width: 38px; height: 4px; border-radius: 999px; background: var(--border-strong);
   }
+  /* The sheet's cross, level with its handle at the top right (MapView). */
+  .mappanel .mappanel-close {
+    display: inline-flex; position: absolute; top: 2px; right: 8px; z-index: 3; margin: 0;
+  }
+  .mapstage:not(.is-open) .mappanel-close { display: none; }
   .mappanel-grab-label {
     display: flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 600;
   }

@@ -571,7 +571,9 @@ to copy.
   ✕ at its top right, in a `.sheet-top` row after the title. A view that
   replaced another closes back to it, so the cross does what Back did. No
   "← Map" / "← Back" / "‹ Train options" buttons: the owner has asked for this
-  more than once. New drawers use `SheetClose` too.
+  more than once. New drawers use `SheetClose` too. The map sheet's own list
+  (the day's stops) has one as well, level with its handle (`.mappanel-close`),
+  which puts the sheet away.
 
 Match the surrounding code — it is consistent and deliberate.
 
