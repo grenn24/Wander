@@ -3323,7 +3323,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 /* ---- phones: a sheet, put away, open or pulled all the way up ------------- */
 @media (max-width: 1000px) {
   .shell:has(.mapstage) { --sheet-h: 72px; }
-  .shell:has(.mapstage.is-open) { --sheet-h: min(60dvh, 480px); }
+  .shell:has(.mapstage.is-open) { --sheet-h: min(44dvh, 360px); }
   /* As tall as the map lets it be (MapView.module.css caps it short of the top). */
   .shell:has(.mapstage.is-open.is-full) { --sheet-h: 100dvh; }
 
