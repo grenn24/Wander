@@ -11,7 +11,7 @@ import { mapColorScheme } from '@/lib/mapPreferences';
 import { createMapPopup, placePopupMeta } from '@/lib/mapPopup';
 import { createPin, createCluster } from '@/components/mapPin';
 import { clusterUnits } from '@/lib/mapClusters';
-import { centreBeside, coverPadding, FIT_MARGIN, framedStops } from '@/lib/map3dCamera';
+import { centreBeside, centrePadding, coverPadding, FIT_MARGIN, framedStops } from '@/lib/map3dCamera';
 import { createMapsLoader } from '@/lib/googleMapsLoader';
 import { retryImport } from '@/lib/chunkRetry';
 import loadStyles from './GoogleMap.module.css';
@@ -296,6 +296,12 @@ function GoogleMapCanvas({
    */
   covered,
   /*
+   * A promise that those controls have stopped moving, while they are still
+   * on their way (a sheet sliding up), or null: () => Promise | null. The map
+   * is aimed again once they are there.
+   */
+  coverMoving,
+  /*
    * Cooperative by default: a map that swallows the wheel is a trap on a page
    * you are trying to scroll. A map that owns its whole column has no such
    * problem and should just respond, so the caller decides.
@@ -338,6 +344,9 @@ function GoogleMapCanvas({
    *   streetView    { lat, lng }: Street View looking at that point, in the map
    *   onStreetView  'open' | 'none' (no imagery there) | 'closed'
    *   fitTo         { key, points }: framed once per key (results to look at)
+   *   showPoint     { key, lat, lng }: brought into what can be seen once per
+   *                 key, no closer than the map already is (a pin dropped on
+   *                 a phone, which the sheet its card opens in would cover)
    *   placeActionLabel, stopActionLabel   the callouts' button, when it is not
    *                 "Add to trip" or "Open activity"
    */
@@ -356,12 +365,15 @@ function GoogleMapCanvas({
   streetView = null,
   onStreetView,
   fitTo = null,
+  showPoint = null,
   placeActionLabel,
   stopActionLabel,
 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const libs = useRef(null);
+  // Counts each time the map is aimed or taken by hand (onceSettled).
+  const aimTurn = useRef(0);
   const stopMarks = useRef([]);
   // The stops as the map gathers them: one unit per pin, or per fan of pins sharing a spot.
   const stopUnits = useRef([]);
@@ -412,7 +424,7 @@ function GoogleMapCanvas({
     stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here, frameHere,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, coverMoving, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
     cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
   };
 
@@ -475,6 +487,7 @@ function GoogleMapCanvas({
        * you are, so it leaves following alone.
        */
       mapRef.current.addListener('dragstart', () => {
+        aimTurn.current += 1; // and anything still to be looked at again (onceSettled)
         const brk = latest.current.onFollowBreak;
         if (latest.current.follow && brk) brk();
       });
@@ -723,6 +736,13 @@ function GoogleMapCanvas({
     return () => { alive = false; shut.remove(); };
   }, [ready, streetView]);
 
+  // A point to keep in sight, at the zoom the map is at (see showPoint).
+  useEffect(() => {
+    if (!ready || !mapRef.current || !showPoint) return;
+    panInView(showPoint, mapRef.current.getZoom() ?? 14);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, showPoint && showPoint.key]);
+
   // Pan to a stop chosen from the list beside the map. One framed with its ride is framed already.
   useEffect(() => {
     if (!ready || !mapRef.current || !focused || (latest.current.frameWith || []).length) return;
@@ -743,10 +763,28 @@ function GoogleMapCanvas({
     const el = elRef.current;
     const zoom = Math.max(map.getZoom() ?? least, least);
     const cover = latest.current.covered ? latest.current.covered() : null;
-    const pad = el && cover ? coverPadding(el.clientWidth, el.clientHeight, cover, 0) : null;
+    const pad = el && cover ? centrePadding(el.clientWidth, el.clientHeight, cover) : null;
     const point = { lat: Number(at.lat), lng: Number(at.lng) };
     map.panTo(pad ? centreBeside(point, zoom, pad) : point);
     if (map.getZoom() < least) map.setZoom(least);
+    onceSettled(() => panInView(at, least));
+  }
+
+  /*
+   * Aim again, the same way, once what is over the map has stopped moving —
+   * unless a hand has taken the map in the meantime, or it has been aimed
+   * somewhere else. On a phone the sheet slides up as a card opens in it, and
+   * `covered` measured it a moment in, when it was still not much more than
+   * its handle: the place just opened was put where the sheet then came to
+   * rest over it.
+   */
+  function onceSettled(again) {
+    const turn = ++aimTurn.current;
+    const moving = latest.current.coverMoving ? latest.current.coverMoving() : null;
+    if (!moving) return;
+    moving.then(() => {
+      if (aimTurn.current === turn && mapRef.current && elRef.current) again();
+    });
   }
 
   /* Close enough to see which side of the street you are on. */
@@ -848,12 +886,18 @@ function GoogleMapCanvas({
     const cover = latest.current.covered ? latest.current.covered() : null;
     const pad = coverPadding(el.clientWidth, el.clientHeight, cover);
     map.fitBounds(bounds, pad || FIT_MARGIN);
+    onceSettled(() => frame(bounds, most));
     const zoom = map.getZoom();
     if (zoom == null || zoom <= most) return;
-    // Backed out, and the middle of the stops kept in the middle of what can be seen.
+    /*
+     * Backed out, and the middle of the stops kept in the middle of what can
+     * be seen — however little that is: one stop opened on a phone, with the
+     * sheet up, goes in the strip above the sheet rather than behind it.
+     */
     const middle = bounds.getCenter();
     const even = { top: FIT_MARGIN, right: FIT_MARGIN, bottom: FIT_MARGIN, left: FIT_MARGIN };
-    map.setCenter(centreBeside({ lat: middle.lat(), lng: middle.lng() }, most, pad || even));
+    const room = pad || (cover && centrePadding(el.clientWidth, el.clientHeight, cover)) || even;
+    map.setCenter(centreBeside({ lat: middle.lat(), lng: middle.lng() }, most, room));
     map.setZoom(most);
   }
 

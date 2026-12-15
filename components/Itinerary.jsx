@@ -641,7 +641,10 @@ export default function Itinerary({
       // The rows can be a paint behind the data they came from.
       if (!target) { tries += 1; if (tries < 20) requestAnimationFrame(go); return; }
       jumpedFor.current = trip.id;
+      // Pinned, the strip stops following the scroll, so it is told where this
+      // lands as a chip's own jump tells it: it stayed on Day 1 over today.
       pinned.current = true;
+      setActiveDay(today);
       target.scrollIntoView(row
         ? { behavior: 'smooth', block: 'center' } : { block: 'start' });
     };
