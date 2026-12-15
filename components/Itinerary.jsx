@@ -19,12 +19,13 @@ import {
   categoryOf, fmtDay, fmtDayTiny, fmtTime, money, sortActs,
   shortPlace, activityGap, fmtDuration, zonedNow, clockMinutes,
 } from '@/lib/util';
-import { transportLine } from '@/lib/transport';
+import { transportIcon, transportLine } from '@/lib/transport';
 import { clockAt, offTripClock, tripNow, zonePlace } from '@/public/trip-time';
 import useCommitments from '@/lib/useCommitments';
 import { keptState } from '@/lib/useBackClose';
 import { useApp } from '@/components/AppProvider';
-import { activityIcon } from '@/lib/icons';
+import { activityIcon, categoryIcon } from '@/lib/icons';
+import { liveKinds, readKinds, showsKind, toggleKind, tripKinds, writeKinds } from '@/lib/itineraryFilter';
 import { hasStayDates, itineraryEntries, morningStart, stayName, stayOnDay } from '@/lib/lodging';
 import { activityDistance, activityEnd } from '@/lib/geo';
 import LegLine from '@/components/LegLine';
@@ -262,6 +263,21 @@ export default function Itinerary({
     try { setOpenGroups(new Set(JSON.parse(localStorage.getItem(groupKey) || '[]'))); } catch { /* private window */ }
   }, [groupKey]);
 
+  /*
+   * Which kinds of activity the page shows (lib/itineraryFilter): only the
+   * flights, say. Nothing picked is everything. Kept for the trip in this tab.
+   */
+  const kinds = useMemo(() => tripKinds(activities), [activities]);
+  const [kindPick, setKindPick] = useState(() => ({ trip: trip.id, only: readKinds(trip.id) }));
+  useEffect(() => {
+    if (kindPick.trip !== trip.id) setKindPick({ trip: trip.id, only: readKinds(trip.id) });
+  }, [trip.id, kindPick.trip]);
+  const picked = liveKinds(kindPick.trip === trip.id ? kindPick.only : [], kinds);
+  function pickKinds(only) {
+    setKindPick({ trip: trip.id, only });
+    writeKinds(trip.id, only);
+  }
+
   const hasStrip = days.length > 3;
 
   /*
@@ -281,6 +297,25 @@ export default function Itinerary({
   const wantKey = focus ? `r${focus.at}` : urlFocus ? `u${urlFocus}` : null;
   // A boolean, not the array: it flips once, when the wanted activity arrives.
   const focusHere = !!wantId && activities.some((a) => String(a.id) === String(wantId));
+
+  /*
+   * A search or an applied change asking for a stop the filter is hiding: the
+   * jumps below look for its row in the page, and would give up on a row that
+   * is not drawn. Asking for one thing is reason enough to see the whole trip,
+   * so the filter goes — on this very render, so the row is there to find.
+   */
+  const askedHidden = picked.length > 0 && [wantId, ...urlChanged.split(',')]
+    .map((x) => String(x || '').trim()).filter(Boolean)
+    .some((id) => {
+      const a = activities.find((x) => String(x.id) === id);
+      return !!a && !showsKind(picked, a);
+    });
+  useEffect(() => {
+    if (askedHidden) pickKinds([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedHidden]);
+  const only = askedHidden ? [] : picked;
+  const filtering = only.length > 0;
 
   /*
    * A group holding the stop you searched for, or the one happening now, is
@@ -650,8 +685,12 @@ export default function Itinerary({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.id, todayIndex, today, liveId, onToday, activities.length, wantKey, changeKey]);
 
-  function jumpTo(day) {
-    const el = document.getElementById(`day-${day}`);
+  function jumpTo(want) {
+    // A day the filter has taken out of the page: the next one it left, so
+    // Today in a flights-only list goes to the next flight, not nowhere.
+    const drawn = days.filter((d) => document.getElementById(`day-${d}`));
+    const day = drawn.includes(want) ? want : drawn.find((d) => d > want) || drawn[drawn.length - 1];
+    const el = day && document.getElementById(`day-${day}`);
     if (!el) return;
     pinned.current = true;
     setActiveDay(day);
@@ -690,11 +729,15 @@ export default function Itinerary({
       .map((h, k) => ({ h, k, km: activityDistance(h, menuAct) ?? Infinity }))
       .sort((x, y) => x.km - y.km || x.k - y.k).map((x) => x.h) : [];
 
-  const stray = entries.filter((a) => !days.includes(a.day));
+  const stray = entries.filter((a) => !days.includes(a.day) && showsKind(only, a));
   const unscheduled = activities.filter((a) => hasStayDates(a)
-    && !a.details.check_in_date && !a.details.check_out_date);
+    && !a.details.check_in_date && !a.details.check_out_date && showsKind(only, a));
   const total = activities.reduce((s, a) => s + Number(a.cost || 0), 0);
   const planned = days.filter((d) => (byDay[d] || []).length).length;
+  // What the filter leaves: the days that still have something on them, and
+  // how many of the trip's activities that is (a stay once, as in the heading).
+  const shownDays = filtering ? days.filter((d) => (byDay[d] || []).some((a) => showsKind(only, a))) : days;
+  const shownCount = filtering ? activities.filter((a) => showsKind(only, a)).length : activities.length;
 
   // With a cover the name is laid over the foot of it; without one it stands on
   // the page as it always has. Name and dates change right here when the page
@@ -752,9 +795,39 @@ export default function Itinerary({
         </div>
       </div>
 
+      {/* One kind is nothing to choose between. */}
+      {kinds.length > 1 ? (
+        <>
+          <div className="kindbar" role="group" aria-label="Show only some kinds of activity">
+            <button type="button" className="btn sm" aria-pressed={!filtering} onClick={() => pickKinds([])}>
+              All <span className="kindbar-n">{activities.length}</span>
+            </button>
+            {kinds.map((k) => {
+              const Icon = (k.mode && transportIcon(k.mode)) || categoryIcon(k.category);
+              return (
+                <button key={k.key} type="button" className="btn sm" aria-pressed={only.includes(k.key)}
+                  onClick={() => pickKinds(toggleKind(only, k.key))}>
+                  <Icon size={14} aria-hidden="true" /> {k.label} <span className="kindbar-n">{k.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {/* Always in the page, so a screen reader hears it change. */}
+          <p className="small muted kindbar-note" role="status">
+            {filtering ? (
+              <>
+                Showing {shownCount} of {activities.length} {activities.length === 1 ? 'activity' : 'activities'}
+                {shownDays.length ? `, on ${shownDays.length} day${shownDays.length === 1 ? '' : 's'}` : ''}.{' '}
+                <button type="button" className="linkbtn" onClick={() => pickKinds([])}>Show everything</button>
+              </>
+            ) : null}
+          </p>
+        </>
+      ) : null}
+
       {hasStrip ? (
         <div className={`daystrip${stripStuck ? ' is-stuck' : ''}`} ref={stripRef} role="navigation" aria-label="Jump to a day">
-          {days.map((d, i) => (
+          {days.map((d, i) => (filtering && !shownDays.includes(d) ? null : (
             <button key={d} type="button" data-day={d} onClick={() => jumpTo(d)}
               aria-current={activeDay === d}
               className={`daychip${activeDay === d ? ' active' : ''}`
@@ -763,14 +836,17 @@ export default function Itinerary({
               <span className="daychip-n">Day {i + 1}</span>
               <span className="daychip-d">{fmtDayTiny(d)}</span>
             </button>
-          ))}
+          )))}
         </div>
       ) : null}
 
       {days.map((d, i) => {
-        const list = (byDay[d] || []).slice().sort(sortActs);
-        const dayTotal = list.reduce((s, a) => s + Number(a.cost || 0), 0);
-        const timed = list.filter((a) => a.start_time);
+        // The day's head speaks for the whole day; its rows are what the filter left.
+        const all = (byDay[d] || []).slice().sort(sortActs);
+        const list = filtering ? all.filter((a) => showsKind(only, a)) : all;
+        if (filtering && !list.length) return null;
+        const dayTotal = all.reduce((s, a) => s + Number(a.cost || 0), 0);
+        const timed = all.filter((a) => a.start_time);
         const [first, last] = (timed.length >= 2 ? [timed[0], timed[timed.length - 1]] : timed)
           .map((a) => ({ a, mark: offTripClock(a, trip.timezone).start }));
         const spanMark = ({ a, mark }) => (mark
@@ -789,8 +865,10 @@ export default function Itinerary({
                 // Three shops in Ginza don't each need to say "Shopping": the
                 // group already did. A stop of another kind still says so.
                 const showCat = !inside || a.category !== inside.category;
-                const gapMins = activityGap(gapFrom, a);
-                const distance = activityDistance(prev, a);
+                // Filtered, the stop above may not be the one before it in the
+                // day: the time and the way between would be made up.
+                const gapMins = filtering ? null : activityGap(gapFrom, a);
+                const distance = filtering ? null : activityDistance(prev, a);
                 const place = shortPlace(a.location);
                 // A flight's gate is worth more on the row than the address of
                 // the airport it leaves from.
@@ -956,7 +1034,7 @@ export default function Itinerary({
                 </span> : null}
                 {/* An empty day said nothing at all, which reads the same as
                     "still loading". Say it is free. */}
-                {list.length ? <span className="day-stops">{list.length} stop{list.length === 1 ? '' : 's'}</span> : <span className="day-stops">Nothing planned yet</span>}
+                {all.length ? <span className="day-stops">{list.length < all.length ? `${list.length} of ` : ''}{all.length} stop{all.length === 1 ? '' : 's'}</span> : <span className="day-stops">Nothing planned yet</span>}
                 {dayTotal > 0 ? <span className="mono">{money(dayTotal, trip.currency)}</span> : null}
               </span>
               {/* Only where the map has something of this day's to show: a stop
@@ -1017,11 +1095,13 @@ export default function Itinerary({
               })}
             </div>
 
-            <QuickAdd
+            {/* A filtered list is for looking: something added here of
+                another kind would vanish the moment it was saved. */}
+            {filtering ? null : <QuickAdd
               day={d}
               label={`Day ${i + 1}, ${fmtDay(d)}`}
               trip={trip}
-              existing={list}
+              existing={all}
               onCreate={(drafts) => onAddMany(drafts)}
               onManual={onAdd}
               onSuggest={(seed) => {
@@ -1029,13 +1109,13 @@ export default function Itinerary({
                 setSuggestFor(suggestFor === d ? null : d);
               }}
               suggestOpen={suggestFor === d}
-            />
+            />}
 
-            {suggestFor === d ? (
+            {suggestFor === d && !filtering ? (
               <AiSuggest trip={trip} day={d} dayLabel={`Day ${i + 1}, ${fmtDay(d)}`}
                 seed={suggestSeed}
                 commitments={commitments[d] || []}
-                existing={list} onAdd={onAddMany} onClose={() => setSuggestFor(null)} />
+                existing={all} onAdd={onAddMany} onClose={() => setSuggestFor(null)} />
             ) : null}
           </section>
         );
