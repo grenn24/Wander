@@ -35,6 +35,7 @@ import TrainPanel from '@/components/TrainPanel';
 import { hopLines, rideHops } from '@/lib/trainMap';
 import useLegs, { useLegChoices } from '@/components/useLegs';
 import { savedLines } from '@/lib/travel';
+import { itineraryEntries } from '@/lib/lodging';
 import { useMapPreferences } from '@/components/MapAppearance';
 import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
@@ -47,6 +48,9 @@ import {
   showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
 import m from './MapView.module.css';
+
+/** The id of the activity a stop is a view of: a checkout's own stay. */
+const sourceId = (a) => (a ? (a._source || a).id : null);
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
@@ -65,8 +69,19 @@ export default function MapView({
   const params = useSearchParams();
   const pathname = usePathname();
   const today = clockAt(trip && trip.timezone).day;
-  const placeDays = useMemo(() => new Set(activities
-    .filter((a) => a.lat != null && a.lng != null && notJourney(a)).map((a) => a.day)), [activities]);
+  /*
+   * The trip as the itinerary lists it: a dated stay is its check-in on the
+   * day it starts and its checkout on the day it ends (lib/lodging), not one
+   * row on the check-in day alone, so the morning you leave a hotel has it
+   * among the day's stops. The checkout keeps its own id so the two never
+   * collide in the list, the pins or the legs; `_source` is the booking itself.
+   */
+  const entries = useMemo(() => itineraryEntries(activities)
+    .map((e) => (e._phase === 'check_out' ? { ...e, id: e._entryId } : e)), [activities]);
+  // A stop's booking id: the stay behind a checkout, where a chosen way is kept.
+  const stopSource = (id) => sourceId(entries.find((e) => e.id === id)) ?? id;
+  const placeDays = useMemo(() => new Set(entries
+    .filter((a) => a.lat != null && a.lng != null && notJourney(a)).map((a) => a.day)), [entries]);
   const homeDay = openingDay(days, today, null, placeDays);
   /*
    * ?focus=<activity> (a briefing email's "Show on map", as the itinerary
@@ -456,10 +471,10 @@ export default function MapView({
   );
 
   /* Every activity with coordinates is a stop. There is no other kind. */
-  const located = useMemo(() => activities.filter((a) => a.lat != null && a.lng != null), [activities]);
+  const located = useMemo(() => entries.filter((a) => a.lat != null && a.lng != null), [entries]);
   // The day's plans with no place yet, which the map cannot show (see the list's empty state).
-  const unplaced = useMemo(() => activities.filter((a) => (a.lat == null || a.lng == null) && inDay(a))
-    .slice().sort((a, b) => (a.day === b.day ? sortActs(a, b) : (a.day < b.day ? -1 : 1))), [activities, inDay]);
+  const unplaced = useMemo(() => entries.filter((a) => (a.lat == null || a.lng == null) && inDay(a))
+    .slice().sort((a, b) => (a.day === b.day ? sortActs(a, b) : (a.day < b.day ? -1 : 1))), [entries, inDay]);
   const stops = useMemo(() => located
     .filter(inDay)
     .slice()
@@ -530,10 +545,10 @@ export default function MapView({
       const km = activityDistance(prev, a);
       if (km != null) {
         out.push({
-          key: a.id, hop: `${prev.id}>${a.id}`, day: a.day,
+          key: a.id, hop: `${sourceId(prev)}>${sourceId(a)}`, day: a.day,
           from: activityEnd(prev), to: { lat: a.lat, lng: a.lng }, km,
           fromTitle: prev.title, toTitle: a.title, fromEnd: prev.end_time, toStart: a.start_time,
-          fromId: prev.id, prefer: savedLines(prev, a),
+          fromId: prev.id, prefer: savedLines(prev._source || prev, a._source || a),
         });
       }
       prev = a;
@@ -589,7 +604,7 @@ export default function MapView({
         onShow={(id) => setShownTrain((v) => ({ ...v, [trainHop]: id }))}
         focus={focusNow} onFocus={(id, at) => setTrainFocus(id ? { hop: trainHop, id, leg: at } : null)}
         savedId={(way.trains.find((o) => o.tags.includes('saved')) || {}).id || null}
-        onUse={onTransitPick ? (id) => onTransitPick(h.toId || h.key, id ? { after: h.fromId, lines: id.split('>') } : null) : null}
+        onUse={onTransitPick ? (id) => onTransitPick(stopSource(h.toId || h.key), id ? { after: stopSource(h.fromId), lines: id.split('>') } : null) : null}
         preferMissing={!!way.preferMissing}
         onClose={() => setTrainHop(null)} />
     );
@@ -616,9 +631,9 @@ export default function MapView({
     const from = activityEnd(prev);
     if (!from) return null;
     return {
-      key: `pick:${prev.id}>${a.id}`, hop: `${prev.id}>${a.id}`, day: a.day,
+      key: `pick:${prev.id}>${a.id}`, hop: `${sourceId(prev)}>${sourceId(a)}`, day: a.day,
       fromId: prev.id, toId: a.id, fromTitle: prev.title, toTitle: a.title,
-      fromEnd: prev.end_time, toStart: a.start_time, prefer: savedLines(prev, a),
+      fromEnd: prev.end_time, toStart: a.start_time, prefer: savedLines(prev._source || prev, a._source || a),
       from, to: { lat: a.lat, lng: a.lng },
       km: haversine(from.lat, from.lng, a.lat, a.lng),
     };
@@ -1008,7 +1023,7 @@ export default function MapView({
    * would show nothing; beside it, they stay.
    */
   function openStop(id) {
-    const a = activities.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
+    const a = entries.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
     if (!a) return;
     flyTo.current = null;
     ask(a.place_id);
@@ -1070,12 +1085,12 @@ export default function MapView({
     address: place.address || (details && details.address) || '',
     type_label: place.type_label || (details && details.type_label) || '',
     // A stop as it is now, so an edit made from its card shows on it.
-    stop: place.stop ? activities.find((a) => a.id === place.stop.id) || place.stop : null,
-  }), [place, details, pid, facts, activities]);
+    stop: place.stop ? entries.find((a) => a.id === place.stop.id) || place.stop : null,
+  }), [place, details, pid, facts, entries]);
   const inTrip = shown && shown.place_id
     ? activities.find((a) => a.place_id === shown.place_id) || null : null;
   // A stop deleted while its card is open takes the card with it.
-  const stopGone = !!(place && place.stop) && !activities.some((a) => a.id === place.stop.id);
+  const stopGone = !!(place && place.stop) && !entries.some((a) => a.id === place.stop.id);
   useEffect(() => { if (stopGone) closePlace(); }, [stopGone]); // eslint-disable-line react-hooks/exhaustive-deps
   // So does a stop no longer on the day being shown, whose pin has gone from the map.
   const stopDay = shown && shown.stop ? shown.stop.day : null;
@@ -1355,7 +1370,7 @@ export default function MapView({
         category: shown.category, place_id: shown.place_id,
         photo_ref: shown.photo_ref || (details && details.photos && details.photos[0] && details.photos[0].ref) || null,
       })}
-      onOpenStop={onEdit}
+      onOpenStop={(a) => onEdit(a._source || a)}
       onPhotos={(photos, index, name) => setShots({ photos, index, title: name })}
       /* Not for a stop with no Google place: nothing would tie the bookmark to it. */
       bookmark={bookmarksOn && (!shown.stop || shown.place_id) ? (
@@ -1812,7 +1827,8 @@ export default function MapView({
                       {group.stops.map(({ activity: a, number }) => {
                         // The way here from the stop before, while that stop is shown too.
                         const leg = !filtering || (prevOf[a.id] && shownIds.has(prevOf[a.id].id)) ? legs[a.id] : null;
-                        const sub = [a.start_time ? fmtTime(a.start_time) : 'Time not set', shortPlace(a.location)]
+                        const sub = [a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : null,
+                          a.start_time ? fmtTime(a.start_time) : 'Time not set', shortPlace(a.location)]
                           .filter(Boolean).join(' · ');
                         return (
                           <li key={a.id}>
@@ -1855,7 +1871,7 @@ export default function MapView({
                                 <>
                                   <button type="button" className={`btn ghost sm icon-btn ${m.edit}`}
                                     data-tip="Edit" aria-label={`Edit ${a.title}`}
-                                    onClick={(e) => { e.stopPropagation(); onEdit(a); }}>
+                                    onClick={(e) => { e.stopPropagation(); onEdit(a._source || a); }}>
                                     <SquarePen size={14} />
                                   </button>
                                 </>
@@ -1899,7 +1915,7 @@ export default function MapView({
                     Give {unplaced.length === 1 ? 'it' : 'them'} one and {unplaced.length === 1 ? 'it appears' : 'they appear'} here
                     — or {room.beside ? 'double-click' : 'double-tap'} the map to add a stop.
                   </p>
-                  <button type="button" className="btn sm" onClick={() => onEdit(unplaced[0])}>
+                  <button type="button" className="btn sm" onClick={() => onEdit(unplaced[0]._source || unplaced[0])}>
                     <SquarePen size={14} /> Add a location{unplaced.length > 1 ? ` to “${unplaced[0].title || 'Untitled'}”` : ''}
                   </button>
                 </>
