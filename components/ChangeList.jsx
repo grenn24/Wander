@@ -242,6 +242,7 @@ export default function ChangeList({
 
   return (
     <div className={`${s.list}${capped ? ` ${s.capped}` : ''}`}>
+      <Tally rows={rows} />
       {order.map((d) => {
         const n = days.indexOf(d);
         return (
@@ -254,7 +255,7 @@ export default function ChangeList({
             ) : null}
             <ul className="cmd-ops">
               {groups.get(d).sort(byTime).map((r) => (
-                <li key={r.key} className={`${s.row}${r.destructive ? ' is-destructive' : ''}`}>
+                <li key={r.key} className={`${s.row} ${s[r.verb[1]]}${r.destructive ? ' is-destructive' : ''}`}>
                   {r.text ? (
                     <div className={s.body}>
                       <div className={s.line}><Verb verb={r.verb} /><span>{r.text}</span></div>
@@ -309,6 +310,31 @@ function Verb({ verb }) {
     <span className={`${s.verb} ${s[tone]}`}>
       <Icon size={12} aria-hidden="true" />{label}
     </span>
+  );
+}
+
+/*
+ * How many of each kind the proposal holds, in the rows' own colours, so the
+ * shape of it reads before any row does: "2 new · 3 updated · 1 removed".
+ */
+const TALLY = [
+  ['add', 'new', 'new', Plus],
+  ['edit', 'updated', 'updated', Pencil],
+  ['move', 'moved', 'moved', CalendarDays],
+  ['remove', 'removed', 'removed', Trash2],
+];
+function Tally({ rows }) {
+  if (rows.length < 2) return null;
+  const n = (tone) => rows.filter((r) => r.verb[1] === tone).length;
+  const bits = TALLY.filter(([tone]) => n(tone) > 0);
+  return (
+    <p className={s.tally}>
+      {bits.map(([tone, one, many, Icon]) => (
+        <span key={tone} className={`${s.count} ${s[tone]}`}>
+          <Icon size={12} aria-hidden="true" />{n(tone)} {n(tone) === 1 ? one : many}
+        </span>
+      ))}
+    </p>
   );
 }
 
