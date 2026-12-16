@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import AiSuggest from '@/components/AiSuggest';
 import QuickAdd from '@/components/QuickAdd';
+import CatTag from '@/components/CatTag';
 import PlacePhoto from '@/components/PlacePhoto';
 import Select from '@/components/Select';
 import Popover from '@/components/Popover';
@@ -930,7 +931,7 @@ export default function Itinerary({
                       <div className="act-body">
                         <div className="act-title">{a.title}</div>
                         <div className="act-meta">
-                          {showCat ? <span className={`cattag cat-${cat.id}`}>{a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : cat.label}</span> : null}
+                          {showCat ? <CatTag id={cat.id} icon={activityIcon(a)}>{a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : cat.label}</CatTag> : null}
                           {leg ? <span className="act-leg mono">{leg}</span> : null}
                           {!leg && place ? (
                             <span className="act-place"><MapPin size={11} />{place}</span>

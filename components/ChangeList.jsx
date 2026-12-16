@@ -10,6 +10,7 @@ import {
 import { transportLine } from '@/lib/transport';
 import { clockText } from '@/lib/clock';
 import { RowActions } from '@/components/ReviewRow';
+import CatTag from '@/components/CatTag';
 import s from './ChangeList.module.css';
 
 /*
@@ -79,7 +80,7 @@ function fieldsOf(op, t, { currency, dayLabel }) {
   if (op.category && op.category !== t.category) {
     const c = categoryOf(op.category);
     out.push({
-      k: 'cat', label: 'Type', value: <span className={`cattag cat-${c.id}`}>{c.label}</span>,
+      k: 'cat', label: 'Type', value: <CatTag id={c.id}>{c.label}</CatTag>,
       was: t.category ? categoryOf(t.category).label : '',
     });
   }
@@ -294,7 +295,7 @@ export default function ChangeList({
 function Meta({ r }) {
   const m = r.meta || {};
   const bits = [
-    m.cat ? <span key="cat" className={`cattag cat-${m.cat.id}`}>{m.cat.label}</span> : null,
+    m.cat ? <CatTag key="cat" id={m.cat.id}>{m.cat.label}</CatTag> : null,
     // Beside a flight's own "Gate 14", a bare "SGD 120" reads as part of it.
     m.leg ? <span key="leg" className="act-leg mono">{m.cost ? `${m.leg} · ${m.cost}` : m.leg}</span> : null,
     m.place ? <span key="place" className="act-place"><MapPin size={11} aria-hidden="true" />{m.place}</span> : null,
