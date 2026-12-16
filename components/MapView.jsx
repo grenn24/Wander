@@ -329,6 +329,17 @@ export default function MapView({
     });
     return cover;
   }, []);
+  /*
+   * While the sheet is still sliding up, or growing or shrinking to another
+   * size, a promise that it has got there: what `covered` measures in the
+   * meantime is where it is on the way, so the map looks again once it is
+   * where it is going. Null when it is still.
+   */
+  const coverMoving = useCallback(() => {
+    const panel = stageRef.current && stageRef.current.querySelector('.mappanel');
+    const moving = panel && panel.getAnimations ? panel.getAnimations().filter((a) => a.playState === 'running') : [];
+    return moving.length ? Promise.allSettled(moving.map((a) => a.finished)) : null;
+  }, []);
   const panelScrollRef = useRef(null);
   /*
    * On a phone the bookmarks are a drawer of their own, opened by their own
@@ -424,6 +435,16 @@ export default function MapView({
     return () => canvas.removeEventListener('pointerdown', pressed, true);
   }, [sheetOpen]);
 
+  /*
+   * A dropped point stays while a stop is being written there, so closing the
+   * editor without saving leaves it as it was, and goes once the stop it
+   * became is in the trip.
+   */
+  useEffect(() => {
+    if (!dropped) return;
+    const near = (a) => Math.abs(Number(a.lat) - dropped.lat) < 1e-6 && Math.abs(Number(a.lng) - dropped.lng) < 1e-6;
+    if (activities.some((a) => a.lat != null && a.lng != null && near(a))) setDropped(null);
+  }, [dropped, activities]);
   // A newly dropped pin must not open below the list's previous scroll position.
   useEffect(() => {
     if (dropped && panelScrollRef.current) panelScrollRef.current.scrollTop = 0;
@@ -436,6 +457,9 @@ export default function MapView({
 
   /* Every activity with coordinates is a stop. There is no other kind. */
   const located = useMemo(() => activities.filter((a) => a.lat != null && a.lng != null), [activities]);
+  // The day's plans with no place yet, which the map cannot show (see the list's empty state).
+  const unplaced = useMemo(() => activities.filter((a) => (a.lat == null || a.lng == null) && inDay(a))
+    .slice().sort((a, b) => (a.day === b.day ? sortActs(a, b) : (a.day < b.day ? -1 : 1))), [activities, inDay]);
   const stops = useMemo(() => located
     .filter(inDay)
     .slice()
@@ -940,6 +964,20 @@ export default function MapView({
   }
 
   /*
+   * The place's own cross, or Escape: back to where it was opened from. On a
+   * phone, a place opened from the map — a pin, a find along the foot — went
+   * back to the day's list, which had not been open, now covering half the
+   * map; it puts the sheet away again instead. One opened from the list goes
+   * back to the list. A place opened from another keeps where the first came from.
+   */
+  const openedOnMap = useRef(false);
+  const noteWhereFrom = () => { if (!place) openedOnMap.current = !sheetOpen; };
+  function dismissPlace() {
+    closePlace();
+    if (openedOnMap.current && !room.beside) setSheetOpen(false);
+  }
+
+  /*
    * A place's details are asked for at the tap, not once the card it opens has
    * been drawn: they name the card's pictures, and on a phone drawing the
    * sheet is time they could already be on their way. The card's own ask
@@ -952,6 +990,7 @@ export default function MapView({
     flyTo.current = null;
     ask(p.place_id);
     leaveStreet(); setRoute(null); setPlaceMode('place');
+    noteWhereFrom();
     setPickedPlace(p.id);
     setPlace({
       id: p.id, kind: 'place', name: p.name || '', lat: p.lat, lng: p.lng, place_id: p.place_id || null,
@@ -974,6 +1013,7 @@ export default function MapView({
     flyTo.current = null;
     ask(a.place_id);
     leaveStreet(); setRoute(null); setPlaceMode('place');
+    noteWhereFrom();
     setPickedPlace(null);
     setFocused(a.id);
     setPlace({
@@ -1068,11 +1108,11 @@ export default function MapView({
       if (document.querySelector('[aria-modal="true"]')) return;
       // Street View first, whichever of its states it is in, then the way there, then the place.
       if (street || streetState === 'open' || streetState === 'asking') leaveStreet();
-      else if (placeMode === 'route') { setPlaceMode('place'); setRoute(null); } else closePlace();
+      else if (placeMode === 'route') { setPlaceMode('place'); setRoute(null); } else dismissPlace();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [place, placeMode, street, streetState]);
+  }, [place, placeMode, street, streetState, room.beside]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /*
    * The map's places: what was searched for, then the bookmarks the filter
@@ -1083,8 +1123,16 @@ export default function MapView({
    * as a stop (added to a day since) is left to the stop's pin.
    */
   const mapPlaces = useMemo(() => {
+    /*
+     * A point dropped on the map (a double click) is marked where it was
+     * dropped, as long as its card is up: without a pin there was nothing to
+     * say which spot the card was about.
+     */
+    const drop = dropped ? [{
+      id: 'dropped', name: dropped.name || 'Dropped point', lat: dropped.lat, lng: dropped.lng, category: 'other', location: dropped.label,
+    }] : [];
     // A stop open on its own has the map to itself (see `solo`).
-    if (solo) return [];
+    if (solo) return drop;
     const savedMark = (b) => ({ emoji: (categoryById.get(b.category_id) || {}).emoji || '' });
     const byPlace = new Map(shownBookmarks.filter((b) => b.place_id).map((b) => [b.place_id, b]));
     const list = places.map((p) => (p.place_id && byPlace.has(p.place_id)
@@ -1107,12 +1155,12 @@ export default function MapView({
       });
     }
     // A stop open in the panel already has its own pin.
-    if (!shown || shown.stop || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return list;
+    if (!shown || shown.stop || shown.lat == null || shown.lng == null || list.some((p) => p.id === shown.id)) return [...list, ...drop];
     return [...list, {
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
-    }];
-  }, [solo, places, shown, shownBookmarks, categoryById, mapStops, placeMode, route]);
+    }, ...drop];
+  }, [solo, places, shown, shownBookmarks, categoryById, mapStops, placeMode, route, dropped]);
 
   /* The bookmark of the place open in the panel, found by its place, or by the bookmark it was opened from. */
   const openBookmarkId = shown && String(shown.id).startsWith('bm:') ? String(shown.id).slice(3) : null;
@@ -1170,7 +1218,6 @@ export default function MapView({
       place_id: seed.place_id || null,
       cost: 0,
     });
-    setDropped(null);
   }
 
   function addPlace(pl) {
@@ -1294,7 +1341,7 @@ export default function MapView({
   ) : (
     <PlacePanel place={shown} details={details} failed={!!pid && facts[pid] === 'failed'}
       days={days} inTrip={inTrip}
-      onClose={closePlace}
+      onClose={dismissPlace}
       onDirections={() => { leaveStreet(); setPlaceMode('route'); }}
       onNearby={() => exploreNear(shown)}
       onStreetView={() => {
@@ -1386,6 +1433,7 @@ export default function MapView({
               else if (trainHop) setTrainFocus(id ? { hop: trainHop, id, leg: at } : null);
             }}
             covered={covered}
+            coverMoving={coverMoving}
             /* Framed on what you do there, not the flights there and back,
                whose pins sit at home. Picked stops and a hop's two ends are
                exactly what was asked to be seen, so those frame whole. */
@@ -1398,20 +1446,32 @@ export default function MapView({
             onDropPin={async (lat, lng) => {
               setDropped({ lat, lng, label: 'Looking up', name: '' });
               reveal();
+              /*
+               * The answer is for this point only: one dropped since, or a card
+               * dismissed while it was looked up, is not put back by a slow reply.
+               */
+              const here = (d) => (d && d.lat === lat && d.lng === lng ? d : null);
               try {
                 const r = await reverseGeocode(lat, lng);
-                setDropped({ lat, lng, label: r.label, name: r.name });
+                setDropped((d) => (here(d) ? { ...d, label: r.label, name: r.name } : d));
               } catch (e) {
-                setDropped({ lat, lng, label: `${lat.toFixed(4)}, ${lng.toFixed(4)}`, name: '' });
+                setDropped((d) => (here(d) ? { ...d, label: `${lat.toFixed(4)}, ${lng.toFixed(4)}` } : d));
               }
             }}
             focusedPlace={pickedPlace}
             /* Places and stops say what they are in the panel, where there is
                room for their photos, hours and reviews. */
             cards={false}
-            onPlaceFocus={(id) => { const p = mapPlaces.find((q) => q.id === id); if (p) openPlace(p); }}
+            onPlaceFocus={(id) => {
+              // A dropped point's pin brings its card back into view; it is not a place to open.
+              if (id === 'dropped') { reveal(); return; }
+              const p = mapPlaces.find((q) => q.id === id);
+              if (p) openPlace(p);
+            }}
             onPoiClick={openPoi}
             fitTo={fit}
+            /* On a phone the sheet the dropped point's card opens in would cover it. */
+            showPoint={dropped && !room.beside ? { key: `${dropped.lat},${dropped.lng}`, lat: dropped.lat, lng: dropped.lng } : null}
             path={shown && placeMode === 'route' && route ? route.path : null}
             pathDrawn={!routeTrain}
             pathStyle={route && route.way === 'WALK' ? 'walk' : null}
@@ -1825,8 +1885,32 @@ export default function MapView({
           ) : (
             <div className="map-stops-empty">
               <TravelArt kind="places" className="travel-art-places" />
-              <p className="map-stops-empty-title">{day === 'all' ? 'No saved places yet' : 'No stops for this day yet'}</p>
-              <p className="small muted">Give an activity a location and it appears here — or tap the map to add one.</p>
+              {/*
+                * A day with plans but none of them placed is not a day with
+                * nothing on it: it says which, and opens the first to be given
+                * one. A stop is added with a double click on the map, or a
+                * double tap: a single one only puts the sheet away.
+                */}
+              {unplaced.length ? (
+                <>
+                  <p className="map-stops-empty-title">{day === 'all' ? 'Nothing on the map yet' : 'Nothing on the map for this day yet'}</p>
+                  <p className="small muted">
+                    {unplaced.length === 1 ? `“${unplaced[0].title || 'Untitled'}” has` : `${unplaced.length} activities have`} no location yet.
+                    Give {unplaced.length === 1 ? 'it' : 'them'} one and {unplaced.length === 1 ? 'it appears' : 'they appear'} here
+                    — or {room.beside ? 'double-click' : 'double-tap'} the map to add a stop.
+                  </p>
+                  <button type="button" className="btn sm" onClick={() => onEdit(unplaced[0])}>
+                    <SquarePen size={14} /> Add a location{unplaced.length > 1 ? ` to “${unplaced[0].title || 'Untitled'}”` : ''}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="map-stops-empty-title">{day === 'all' ? 'No saved places yet' : 'No stops for this day yet'}</p>
+                  <p className="small muted">
+                    Give an activity a location and it appears here — or {room.beside ? 'double-click' : 'double-tap'} the map to add one.
+                  </p>
+                </>
+              )}
             </div>
           )}
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  centreBeside, coverPadding, fit3DCamera, rangeToZoom, validMapPoint, viewport3D, zoomToRange,
+  centreBeside, centrePadding, coverPadding, fit3DCamera, rangeToZoom, validMapPoint, viewport3D, zoomToRange,
 } from '../lib/map3dCamera.js';
 
 test('switching 2D and 3D preserves the ground scale across latitudes and phone sizes', () => {
@@ -41,6 +41,15 @@ test('a fit leaves room for the controls over the map, unless that leaves too li
   // A phone with its sheet pulled up: fit to the whole map instead.
   assert.equal(coverPadding(390, 700, { bottom: 480 }), null);
   assert.deepEqual(coverPadding(390, 700, null, 0), { top: 0, right: 0, bottom: 0, left: 0 });
+});
+
+test('one point is put in what the controls leave, however little that is', () => {
+  // The same phone with its sheet up: too little to fit stops into, but a stop still goes between the search and the sheet.
+  assert.deepEqual(centrePadding(390, 700, { top: 113, bottom: 388 }), { top: 113, right: 0, bottom: 388, left: 0 });
+  assert.deepEqual(centrePadding(390, 700, null), { top: 0, right: 0, bottom: 0, left: 0 });
+  // Nothing left at all: the whole map.
+  assert.equal(centrePadding(390, 700, { top: 300, bottom: 400 }), null);
+  assert.equal(centrePadding(390, 700, { right: 390 }), null);
 });
 
 test('a stop is put in the middle of what the panel and chips leave of the flat map', () => {
