@@ -6,11 +6,81 @@
 .head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; }
 
 .day li.row { align-items: flex-start; gap: 10px; }
-.row > svg { margin-top: 4px; }
 .when { width: 58px; flex: none; display: flex; flex-direction: column; padding-top: 1px; }
 .body { flex: 1; min-width: 0; }
 .title { overflow-wrap: anywhere; }
-.was { white-space: nowrap; }
+
+/* The title line: what the change does, then the stop. */
+.line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.line > span:last-child { min-width: 0; }
+
+/*
+ * What a change does, told four ways at once so no one has to read the word:
+ * its colour, the stripe down the row's edge, the row's own tint and border
+ * (a new stop green, a removal dashed, red and faded) and the
+ * filled label before the title.
+ */
+/* Four hues far apart, so they part even at a glance: the theme's olive and
+   brown sat too close to each other, so new is a true green and move a slate blue. */
+.add { --tone: light-dark(#3b7a4c, #7cc48f); }
+.edit { --tone: var(--warn); }
+.move { --tone: light-dark(#4d6c8b, #8fb0cf); }
+.remove { --tone: var(--danger); }
+
+.list .day li.row {
+  position: relative; overflow: hidden; padding-left: 14px;
+  border-color: color-mix(in srgb, var(--tone, var(--border)) 35%, var(--border));
+}
+.list .day li.row::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--tone, var(--border));
+}
+.list .day li.row.add {
+  background: color-mix(in srgb, var(--tone) 9%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--tone) 55%, transparent);
+}
+.list .day li.row.remove {
+  background: color-mix(in srgb, var(--danger) 7%, var(--surface-1));
+  border-style: dashed; border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+}
+.row.remove .when, .row.remove .title, .row.remove :global(.act-meta) { opacity: .7; }
+.row.remove .title del { text-decoration-thickness: 2px; text-decoration-color: var(--danger); }
+
+/* The label: filled in the change's colour, in capitals, with its sign. */
+.verb {
+  flex: none; align-self: center; display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px 1px 6px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; line-height: 1.7; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--surface-1); background: var(--tone);
+  white-space: nowrap;
+}
+.verb svg { flex: none; stroke-width: 2.6; }
+
+/* The tally at the top. */
+.tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 2px; }
+.count {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 999px;
+  font-size: var(--fs-xs); font-weight: 600; color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+}
+
+/* An edit, a line a field: label, new value, and what it replaces. */
+.fields {
+  margin: 6px 0 0; display: grid; grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px; font-size: var(--fs-sm);
+}
+.field { display: contents; }
+.field dt { color: var(--text-3); font-size: var(--fs-xs); line-height: 20px; padding-top: 1px; }
+.field dd { margin: 0; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.value { color: var(--text-1); overflow-wrap: anywhere; }
+.long {
+  flex: 1 1 100%; color: var(--text-1); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.was { color: var(--text-3); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.was > span { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-3) 70%, transparent); }
+.aside { color: var(--text-3); font-size: var(--fs-xs); font-style: italic; }
 .reach { margin-top: 2px; }
 .note {
   margin-top: 3px; overflow-wrap: anywhere;
@@ -22,7 +92,7 @@
 @media (max-width: 640px) {
   .day li.row { flex-wrap: wrap; row-gap: 3px; }
   .when {
-    order: -1; flex: 1 0 100%; width: auto; padding: 0 0 0 24px;
+    order: -1; flex: 1 0 100%; width: auto; padding: 0;
     flex-direction: row; align-items: baseline; gap: 5px;
   }
 }

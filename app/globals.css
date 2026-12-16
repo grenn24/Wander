@@ -2221,9 +2221,11 @@ body:has(.lp)::before { display: none; }
 
 /* Category as a tinted word rather than a coloured blob. */
 .cattag {
-  padding: 1px 7px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 1px 8px 1px 6px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600;
   letter-spacing: .01em; color: #fff; white-space: nowrap;
 }
+.cattag svg { flex: none; }
 
 /* Where you sleep is what a day hangs off, so it gets an edge — in its own
    colour, not the one transport used to bring with it. */

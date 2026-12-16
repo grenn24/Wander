@@ -12,7 +12,7 @@ import { ReviewContext } from '@/components/reviewSection';
 import {
   PROPOSAL_FIELDS, PROPOSAL_KINDS, PROPOSAL_LISTS, pendingProposals,
 } from '@/lib/askProposals';
-import { expandAll } from '@/lib/tripChanges';
+import { expandAll, joinStopEdits } from '@/lib/tripChanges';
 import s from './TripAsk.module.css';
 import st from './AskReview.module.css';
 
@@ -65,7 +65,7 @@ export default function AskReview({
 
   // What is left to save: files and spending keep what an earlier try saved.
   const count = pending.reduce((n, [kind, p]) => {
-    if (kind === 'trip') return n + expandAll(p.ops, activities).length;
+    if (kind === 'trip') return n + expandAll(joinStopEdits(p.ops), activities).length;
     const saved = Array.isArray(p.saved) ? p.saved.length : 0;
     return n + Math.max(0, p[PROPOSAL_LISTS[kind]].length - saved);
   }, 0);
