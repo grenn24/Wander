@@ -17,7 +17,7 @@
 /*
  * What a change does, told four ways at once so no one has to read the word:
  * its colour, the stripe down the row's edge, the row's own tint and border
- * (a new stop solid and green, a removal dashed, red and faded) and the
+ * (a new stop green, a removal dashed, red and faded) and the
  * filled label before the title.
  */
 /* Four hues far apart, so they part even at a glance: the theme's olive and
@@ -42,9 +42,6 @@
 .list .day li.row.remove {
   background: color-mix(in srgb, var(--danger) 7%, var(--surface-1));
   border-style: dashed; border-color: color-mix(in srgb, var(--danger) 60%, transparent);
-}
-.list .day li.row.remove::before {
-  background: repeating-linear-gradient(180deg, var(--danger) 0 6px, transparent 6px 10px);
 }
 .row.remove .when, .row.remove .title, .row.remove :global(.act-meta) { opacity: .7; }
 .row.remove .title del { text-decoration-thickness: 2px; text-decoration-color: var(--danger); }
