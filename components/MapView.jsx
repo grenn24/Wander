@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
-  MapPinOff, Loader2, Plus, SquarePen, X,
+  MapPinOff, Plus, SquarePen, X,
   Search, Crosshair, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, Check, List, TrainFront,
-  Bookmark, Trash2, LocateFixed,
+  Bookmark, Trash2, Route,
 } from 'lucide-react';
 import {
   fmtDay, fmtDayTiny, fmtTime, shortPlace, sortActs, zonedNow, clockMinutes,
@@ -44,6 +44,8 @@ import { useTrip } from '@/components/TripProvider';
 import BookmarkButton, { EditCategoryButton, NewCategoryButton, removeBookmarkQuestion } from '@/components/BookmarkButton';
 import { useApp } from '@/components/AppProvider';
 import MapFilter from '@/components/MapFilter';
+import MapGuide from '@/components/MapGuide';
+import MapNav from '@/components/MapNav';
 import {
   showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
@@ -253,6 +255,16 @@ export default function MapView({
     setWhereState('asking');
     // A watch that was refused or failed is gone, so this asks afresh.
     watchMe();
+  }
+  /*
+   * The map's own buttons (zoom, Show the stops) work it through this:
+   * GoogleMap fills it once the map is built, flat or 3D.
+   */
+  const mapControl = useRef(null);
+  function fitStops() {
+    // Asking for the plan is letting go of where you are.
+    setTracking(false);
+    mapControl.current?.fitStops();
   }
   /*
    * How much of the phone screen the panel is taking.
@@ -699,6 +711,9 @@ export default function MapView({
     : `Day ${days.indexOf(day) + 1} · ${fmtDayTiny(day)}`;
   // On the button itself, the shortest thing that still says which day.
   const dayShort = day === 'all' ? 'All days' : `Day ${days.indexOf(day) + 1}`;
+  // What Show the stops will frame: what the map is showing of the plan.
+  const fitLabel = showingPicks ? 'Show the picked stops'
+    : day === 'all' ? 'Show every stop' : 'Show the day’s stops';
 
   /*
    * Each journey's own ride, from where it departs to where it arrives (lib/
@@ -1113,6 +1128,30 @@ export default function MapView({
     if (placeCardRef.current) placeCardRef.current.scrollTop = 0;
   }, [shown && shown.id, placeMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /*
+   * + and − zoom the map from anywhere on the page, as the buttons do. Not
+   * while typing, not with a modifier (that is the browser's own zoom), not
+   * under a dialog, and not while the flat map itself has the focus: Google's
+   * map answers + and − there already, and both would be two steps.
+   */
+  const flat = mapPrefs.type !== '3d';
+  useEffect(() => {
+    const key = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const zoom = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' || e.key === '−' ? -1 : 0;
+      if (!zoom) return;
+      const t = e.target;
+      if (t instanceof Element && (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')
+        || (flat && t.closest('.mapcanvas')))) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (!mapControl.current) return;
+      e.preventDefault();
+      mapControl.current.zoomBy(zoom);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [flat]);
+
   // Escape steps back out of a place, as Back does.
   useEffect(() => {
     if (!place) return undefined;
@@ -1430,6 +1469,7 @@ export default function MapView({
           <GoogleMap
             /* A reload opens where you left off on that day; a link to a stop or a day opens on it. */
             rememberView={{ key: `wander:map-view:${trip.id}`, tag: String(day), fresh: wantStops }}
+            control={mapControl}
             allow3D
             showAppearance={streetState !== 'open'}
             stops={mapStops}
@@ -1595,14 +1635,17 @@ export default function MapView({
           onRemoveCategory={removeBookmarkCategory} />
       ) : null}
 
-      {/* Where you are. Not over Street View, and not on the 3D map, which draws no dot. */}
-      {mapsReady && streetState !== 'open' && mapPrefs.type !== '3d' ? (
-        <button type="button" className={`${m.locate}${tracking ? ` ${m.locateOn}` : ''}`}
-          onClick={locateMe} aria-pressed={tracking} aria-label="Show my location"
-          data-tip={tracking ? 'Following you' : whereState === 'refused' ? 'Allow location first' : 'Show my location'}>
-          {whereState === 'asking' ? <Loader2 size={18} className="spin" aria-hidden="true" />
-            : <LocateFixed size={18} aria-hidden="true" />}
-        </button>
+      {/* What the pins, lines and buttons are, and what a hand can do: under Filter. */}
+      {mapsReady && streetState !== 'open' ? (
+        <MapGuide className={m.guide} days={days.length} is3D={mapPrefs.type === '3d'}
+          routesOn={mapPrefs.routes !== 'off'} bookmarksOn={bookmarksOn} />
+      ) : null}
+
+      {/* Show the stops, where you are, zoom: bottom right. Not over Street View; no dot on the 3D map. */}
+      {mapsReady && streetState !== 'open' ? (
+        <MapNav className={m.nav} fitLabel={mapStops.length ? fitLabel : null} onFit={fitStops}
+          onZoom={(step) => mapControl.current?.zoomBy(step)}
+          locate={mapPrefs.type !== '3d' ? { tracking, state: whereState, onPress: locateMe } : null} />
       ) : null}
 
       {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (
@@ -1789,10 +1832,11 @@ export default function MapView({
                 {locating ? ` · locating ${locating.done}/${locating.total}` : ''}
               </span>
               {shownStops.length > 1 ? (
+                /* Named for what it is for: "Select" read as choosing stops to do something to. */
                 <button type="button" className={`btn sm ${m.pickToggle}`} aria-pressed={picking}
-                  data-tip={picking ? 'Show every stop again' : 'Pick stops to see the way between them'}
+                  data-tip={picking ? 'Show every stop again' : 'Pick two or more stops to see the way between them'}
                   onClick={() => setPickingMode(!picking)}>
-                  {picking ? 'Done' : 'Select'}
+                  {picking ? 'Done' : <><Route size={13} aria-hidden="true" />Pick stops</>}
                 </button>
               ) : null}
             </span>

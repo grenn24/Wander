@@ -1,6 +1,6 @@
 'use client';
 import { useId, useMemo, useState } from 'react';
-import { Bookmark, ListFilter } from 'lucide-react';
+import { Bookmark, ChevronDown, ListFilter } from 'lucide-react';
 import Popover from '@/components/Popover';
 import Switch from '@/components/Switch';
 import { CategoryManager } from '@/components/BookmarkButton';
@@ -80,6 +80,7 @@ export default function MapFilter({
         <ListFilter size={15} aria-hidden="true" />
         <span className={s.label}>Filter</span>
         {count ? <span className={s.count} aria-hidden="true">{count}</span> : null}
+        <ChevronDown size={14} className={s.chev} aria-hidden="true" />
       </button>
       <Popover anchorEl={anchor} open={open} align="start" width={300} onClose={close}>
         {view === 'filter' ? (

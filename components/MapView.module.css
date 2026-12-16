@@ -334,7 +334,7 @@
 .placeFloat[data-low] { --card-top: calc(var(--explore-bottom, 0px) + 12px); }
 .stage[data-place="leaving"] .placeFloat { animation: cardOut .17s var(--ease) forwards; pointer-events: none; }
 /* What was found keeps to the map left of the card. */
-.stage:has(.placeFloat) :global(.mapfinds-strip) { right: 780px; }
+.stage:has(.placeFloat) :global(.mapfinds-strip) { right: 836px; }
 .nearHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 4px; }
 .nearHead > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -363,21 +363,35 @@
   .stage :global(.mapalert) { left: 12px; right: 68px; max-width: none; transform: none; }
 }
 
-/* ------------------------------------------------- filter and bookmarks */
+/* ------------------------------------------- the map's labelled controls */
 /*
- * The filter is the control under Map appearance: on a wide screen in the
- * column down the left, on a phone in the one down the right. An open Map
- * appearance lies over it, as a menu does.
+ * Map appearance, Filter and the Map guide: what the map shows and what it
+ * means, one under another under the search. On a wide screen a column of
+ * the same width down the left, each with its name and a chevron, so they
+ * read as three menus rather than three odd-sized pills; on a phone round
+ * icons down the right. An open Map appearance lies over the other two, as a
+ * menu does.
  */
+.stage { --tool-w: 188px; }
 .filter.filter { position: absolute; z-index: 7; left: 12px; top: calc(var(--explore-bottom, 106px) + 60px); }
+.guide.guide { position: absolute; z-index: 7; left: 12px; top: calc(var(--explore-bottom, 106px) + 112px); }
+@media (min-width: 1001px) {
+  .filter.filter, .guide.guide { width: var(--tool-w); }
+  .stage :global(.mapcanvas .map-appearance:not([open])) { width: var(--tool-w); }
+  .stage :global(.mapcanvas .map-appearance summary) { gap: 8px; font-size: var(--fs-sm); }
+}
 @media (max-width: 1000px) {
   .filter.filter {
     z-index: 6; left: auto; right: 12px; top: calc(var(--explore-bottom, 60px) + 62px);
     transition: top .2s var(--ease);
   }
+  .guide.guide {
+    z-index: 6; left: auto; right: 12px; top: calc(var(--explore-bottom, 60px) + 114px);
+    transition: top .2s var(--ease);
+  }
 }
 @media (max-width: 1000px) and (prefers-reduced-motion: reduce) {
-  .filter.filter, .stage :global(.mapcanvas .map-appearance) { transition: none; }
+  .filter.filter, .guide.guide, .stage :global(.mapcanvas .map-appearance) { transition: none; }
 }
 
 /* Under the stops, set off from them as one day is from the next. */
@@ -408,31 +422,31 @@
 .dropActions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .dropActions > :first-child { flex: 1; }
 
-/* ------------------------------------------------------- where you are */
+/* ------------------------------------------------------- moving the map */
 /*
- * The control every map has, drawn as its neighbours are. On a wide screen it
- * ends the column on the left, under the filter; on a phone it sits on its
- * own over the stops' count, bottom right, where a thumb expects it.
+ * The map's own controls (components/MapNav), where map apps keep them: the
+ * bottom right of what can be seen. On a wide screen that is beside the
+ * panel, clear of Google's attribution along the foot; on a phone, over the
+ * stops' count, where a thumb expects it.
  */
-.locate {
-  position: absolute; z-index: 6; left: 12px; top: calc(var(--explore-bottom, 106px) + 112px);
-  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; box-sizing: border-box;
-  border: 1px solid var(--border); border-radius: 14px;
-  background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift);
-  cursor: pointer; transition: color .16s var(--ease), border-color .16s var(--ease);
+.nav {
+  position: absolute; z-index: 6; right: 396px; bottom: 28px;
+  transition: right .2s var(--ease);
 }
-.locate:hover { border-color: var(--border-strong); color: var(--accent); }
-.locate:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Lit while the map is following you, as every map says it. */
-.locateOn, .locateOn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (min-width: 1001px) {
+  /* The cards found along the foot stop short of it; it steps left of a card beside the panel. */
+  .stage :global(.mapfinds-strip) { right: 452px; }
+  .stage:has(.placeFloat) .nav { right: 780px; }
+  .stage:has(.pickFloat) .nav { right: 728px; }
+}
 @media (max-width: 1000px) {
-  .locate {
-    top: auto; left: auto; right: 12px; border-radius: 999px;
-    bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 62px);
-  }
+  .nav { right: 12px; bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 62px); }
   /* The sheet, or the cards found along the foot, have the corner then. */
-  .stage:global(.is-open) .locate,
-  .stage:has(:global(.mapfinds-strip)) .locate { display: none; }
+  .stage:global(.is-open) .nav,
+  .stage:has(:global(.mapfinds-strip)) .nav { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav { transition: none; }
 }
 
 /*
@@ -464,8 +478,8 @@
     justify-content: flex-start; border-radius: 20px; text-align: left; color: var(--text-1);
   }
   .briefTrigger > svg:last-child { flex: none; color: var(--text-3); }
-  /* Where you are steps up over it. */
-  .stage:not(:global(.is-open)):has(:global(.mappanel[data-brief])) .locate {
+  /* The map's buttons step up over it. */
+  .stage:not(:global(.is-open)):has(:global(.mappanel[data-brief])) .nav {
     bottom: calc(var(--tabbar-h, 0px) - var(--vv-bottom, 0px) + 76px);
   }
 }

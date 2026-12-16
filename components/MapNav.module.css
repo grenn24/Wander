@@ -1,0 +1,34 @@
+/*
+ * The map's own controls (components/MapNav): the finish of the other
+ * controls floating over the map — a solid surface, a hairline border and a
+ * lift — as joined columns of square buttons, round-ended on a phone.
+ */
+.nav { display: grid; gap: 8px; justify-items: end; }
+.group {
+  display: grid; width: 44px; overflow: hidden; box-sizing: border-box;
+  border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-1); box-shadow: var(--lift);
+}
+.btn {
+  display: grid; place-items: center; width: 100%; height: 42px; padding: 0;
+  border: 0; background: transparent; color: var(--text-1); cursor: pointer;
+  transition: background .14s var(--ease), color .14s var(--ease);
+}
+.btn > svg { transition: transform .12s var(--spring); }
+.btn + .btn { border-top: 1px solid var(--border); }
+.btn:hover:not(:disabled) { background: var(--surface-2); color: var(--accent); }
+.btn:active:not(:disabled) > svg { transform: scale(.86); }
+.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
+.btn:disabled { color: var(--text-3); cursor: not-allowed; }
+/* Lit while the map is following you, as every map says it. */
+.on, .on:hover:not(:disabled) { background: var(--accent); color: #fff; }
+
+@media (max-width: 1000px) {
+  .zoom { display: none; }
+  .group { border-radius: 999px; }
+  .btn { height: 44px; }
+  .btn:focus-visible { border-radius: 999px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .btn > svg { transition: none; }
+}

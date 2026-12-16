@@ -1,0 +1,108 @@
+/*
+ * The map guide: its button is one of the labelled controls down the map's
+ * left (MapView.module.css places it, under Filter), drawn as they are; its
+ * panel is the app's .date-panel, as the filter's is.
+ */
+.trigger {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px;
+  box-sizing: border-box; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift);
+  font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  transition: border-color .16s var(--ease);
+}
+.trigger:hover { border-color: var(--border-strong); }
+.trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.trigger > svg { flex: none; }
+.trigger[aria-expanded="true"] { border-color: var(--accent); }
+.label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; }
+.chev { color: var(--text-3); transition: transform .16s var(--ease); }
+.trigger[aria-expanded="true"] .chev { transform: rotate(180deg); }
+/* Never opened on this device: lit, with a dot, until it has been. */
+.trigger[data-fresh] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+.dot {
+  flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  animation: ping 1.8s var(--ease) infinite;
+}
+@keyframes ping { 70%, 100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 0%, transparent); } }
+
+.panel { display: grid; gap: 4px; padding: 14px 14px 12px; }
+.cols { display: grid; gap: 0 24px; }
+.panel[data-wide] .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 2px; }
+.panel[data-wide] { padding: 16px 18px 14px; }
+.title { margin: 0 0 2px; font-size: var(--fs-md); font-weight: 650; color: var(--text-1); }
+.head {
+  margin: 10px 0 4px; color: var(--text-3); font-size: var(--fs-xs); font-weight: 650;
+  letter-spacing: .04em; text-transform: uppercase;
+}
+.list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; align-items: flex-start; gap: 11px; padding: 5px 0; }
+.mark {
+  flex: none; display: grid; place-items: center; width: 30px; min-height: 26px; color: var(--text-2);
+}
+.words { display: grid; gap: 1px; min-width: 0; font-size: var(--fs-sm); line-height: 1.4; }
+.words > strong { font-weight: 600; color: var(--text-1); }
+.words > span { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; }
+/* The buttons are named in one line each: their name, then what they are for. */
+.tools .row { align-items: center; padding: 3px 0; }
+.tools .mark { min-height: 22px; }
+.tools .words { display: block; }
+.tools .words > span::before { content: ' — '; }
+
+/* ----------------------------------------- the pins, as the map draws them */
+.stop {
+  display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box;
+  border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgb(0 0 0 / .35);
+  font: 700 var(--fs-xs)/1 var(--font-mono), ui-monospace, monospace;
+}
+.line { display: block; width: 28px; height: 0; border-top: 3px dashed; margin-top: 12px; }
+.cluster {
+  display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%;
+  border: 2.5px solid transparent; background: linear-gradient(#2b2724, #2b2724) padding-box, var(--ring) border-box;
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / .9), 0 1px 4px rgb(0 0 0 / .4); color: #fff;
+  font: 700 var(--fs-xs)/1 var(--font-mono), ui-monospace, monospace;
+}
+.place {
+  display: grid; place-items: center; width: 22px; height: 22px; box-sizing: border-box;
+  border: 2.5px solid #fff; border-radius: 50%; color: #fff; box-shadow: 0 2px 7px rgb(0 0 0 / .4);
+}
+.saved {
+  display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box;
+  border: 2.5px solid var(--accent); border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 7px rgb(0 0 0 / .35); font-size: var(--fs-sm); line-height: 1;
+}
+.here {
+  width: 16px; height: 16px; margin-top: 4px; box-sizing: border-box; border-radius: 50%;
+  background: #2a78d6; border: 2.5px solid #fff;
+  box-shadow: 0 0 0 5px rgb(42 120 214 / .22), 0 2px 6px rgb(0 0 0 / .35);
+}
+.pair { display: inline-flex; gap: 1px; }
+
+/* -------------------------------------------------------------- the keys */
+.keys {
+  margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border);
+  color: var(--text-3); font-size: var(--fs-xs); line-height: 1.9;
+}
+.keys kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface-2); color: var(--text-1);
+  font: 600 var(--fs-xs)/1 var(--font-mono), ui-monospace, monospace;
+}
+
+/*
+ * A phone: the button is round, its icon alone, in the column down the
+ * right with the map's other tools; the dot rides on its shoulder. Nothing
+ * there zooms by button or key, so the guide leaves those out.
+ */
+@media (max-width: 1000px) {
+  .trigger { width: 44px; padding: 0; justify-content: center; border-radius: 999px; }
+  .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .chev { display: none; }
+  .dot { position: absolute; top: 2px; right: 2px; box-shadow: 0 0 0 2px var(--surface-1); animation: none; }
+  .row[data-wide], .keys { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot { animation: none; }
+  .chev { transition: none; }
+}
+.col { min-width: 0; }

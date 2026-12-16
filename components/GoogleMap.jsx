@@ -368,6 +368,12 @@ function GoogleMapCanvas({
   showPoint = null,
   placeActionLabel,
   stopActionLabel,
+  /*
+   * A ref the page's own buttons over the map work it through (the trip
+   * map's zoom and "Show the day's stops"): filled with { zoomBy, fitStops }
+   * once the map is built, and emptied when it goes.
+   */
+  control = null,
 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
@@ -673,6 +679,43 @@ function GoogleMapCanvas({
     if (mark && latest.current.cards === true) openPlaceInfo(at, mark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusedPlace]);
+
+  /*
+   * The buttons laid over the map by the page. Zoom steps from wherever the
+   * map is; fitting frames the stops as their first drawing did (the same
+   * stops, the same points with them, no closer than the streets round them),
+   * so getting lost on the map is one press from the plan again.
+   */
+  useEffect(() => {
+    if (!ready || !control) return undefined;
+    const api = {
+      zoomBy(step) {
+        const map = mapRef.current;
+        const zoom = map && map.getZoom();
+        if (zoom == null) return;
+        map.setZoom(Math.max(2, Math.min(21, Math.round(zoom + step))));
+      },
+      fitStops() {
+        const L = libs.current;
+        const map = mapRef.current;
+        if (!L || !map) return false;
+        const points = [
+          ...framedStops(latest.current.stops || [], latest.current.frameStop),
+          ...(latest.current.frameWith || []),
+        ].filter((p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+        if (!points.length) return false;
+        const bounds = new L.LatLngBounds();
+        points.forEach((p) => bounds.extend({ lat: Number(p.lat), lng: Number(p.lng) }));
+        owedFit.current = null;
+        frame(bounds, 16);
+        fitted.current = true;
+        return true;
+      },
+    };
+    control.current = api;
+    return () => { if (control.current === api) control.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, control]);
 
   /*
    * Results to look at, framed once each: a search, or what is nearby. The

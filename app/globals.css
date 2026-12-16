@@ -3278,6 +3278,10 @@ a.set-row .set-row-ctl { color: var(--text-3); }
   cursor: pointer; list-style: none; font-weight: 600;
 }
 .map-appearance summary > svg { flex: none; }
+.map-appearance-label { flex: 1; min-width: 0; text-align: left; white-space: nowrap; }
+.map-appearance-chev { color: var(--text-3); }
+/* Open, its cross stands where the chevron was. */
+.map-appearance[open] .map-appearance-chev { display: none; }
 .map-appearance summary::-webkit-details-marker { display: none; }
 .map-appearance[open] summary { padding-right: 46px; }
 .map-appearance .map-appearance-close {
@@ -3360,7 +3364,7 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 
   .mapstage { height: calc(100dvh - var(--topbar-h) - var(--vv-bottom, 0px)); }
   .mapdays { max-width: calc(100% - 24px); right: 12px; }
-  .map-appearance-label { display: none; }
+  .map-appearance-label, .map-appearance-chev { display: none; }
   /* The trigger keeps the same box while the options expand beside/below it. */
   .map-appearance summary, .map-appearance[open] summary { width: 44px; padding: 0; justify-content: center; }
 
@@ -3544,6 +3548,16 @@ a.set-row .set-row-ctl { color: var(--text-3); }
 .tip-stay-dates { display: block; margin-top: 5px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-2); }
 .tip[data-above="true"] { transform: translateY(2px); }
 .tip[data-above="true"].is-on { transform: none; }
+/* Beside its control (data-tip-side), it slides in from that side instead. */
+.tip[data-side="left"] { transform: translateX(2px); }
+.tip[data-side="left"].is-on { transform: none; }
+/* The key that does the same thing, after the words (data-tip-key). */
+.tip-keys { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: 1px; }
+.tip-keys kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-2); color: var(--text-2);
+  font: 600 var(--fs-xs)/1 var(--font-mono), ui-monospace, monospace;
+}
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 @media print { .tip { display: none !important; } }
 /* A quiet heading between the two halves of the empty palette. */

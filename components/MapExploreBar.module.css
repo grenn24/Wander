@@ -45,8 +45,9 @@
 .find :global(.geo-list) { border-radius: 18px; box-shadow: var(--lift-lg); }
 
 /* ---------------------------------------------------------- the chips */
+.kindsWrap { position: relative; min-width: 0; }
 /* One row that slides sideways (the wheel moves it too). Its padding is room for a focus ring. */
-.bar > .kinds {
+.kinds {
   display: flex; gap: 6px; min-width: 0; margin: -3px; padding: 3px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
 }
@@ -66,14 +67,37 @@
 .kind[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .kind[aria-pressed="true"] > svg { color: inherit; }
 
-/* Where the row runs out short of the map's edge, it fades rather than cuts off, and scrolls clear of the fade. */
+/*
+ * Where the row runs on past an end, it fades there rather than cuts off, and
+ * an arrow over the fade slides it along. It scrolls clear of the fade.
+ */
+.more { display: none; }
 @media (min-width: 1001px) {
-  .bar > .kinds {
-    padding-right: 32px;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  .kinds { padding-right: 40px; scroll-padding-inline: 40px; }
+  .kindsWrap[data-on] > .kinds {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 8px));
+    mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent calc(100% - 8px));
   }
+  .kindsWrap[data-back] > .kinds {
+    -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 8px));
+    mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent calc(100% - 8px));
+  }
+  .kindsWrap[data-back][data-on] > .kinds {
+    -webkit-mask-image: linear-gradient(to right, transparent 8px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 8px));
+    mask-image: linear-gradient(to right, transparent 8px, #000 56px, #000 calc(100% - 56px), transparent calc(100% - 8px));
+  }
+  .more {
+    position: absolute; top: 0; bottom: 0; margin: auto 0; z-index: 1;
+    display: grid; place-items: center; width: 30px; height: 30px; padding: 0; box-sizing: border-box;
+    border: 1px solid var(--border); border-radius: 50%;
+    background: var(--surface-1); color: var(--text-1); box-shadow: var(--lift); cursor: pointer;
+    animation: moreIn .16s var(--ease) backwards;
+  }
+  .more[data-end="back"] { left: 0; }
+  .more[data-end="on"] { right: 0; }
+  .more:hover { border-color: var(--border-strong); color: var(--accent); }
 }
+@keyframes moreIn { from { opacity: 0; transform: scale(.8); } }
 
 /*
  * A phone: the box across the top, and the chips only once it is pressed,
@@ -85,13 +109,13 @@
   .find :global(.mapfind-in) { height: 48px; min-height: 48px; }
   /* A finger's height each, as the chips are. */
   .find :global(.geo-list li) { min-height: 44px; padding: 0 14px; }
-  .bar > .kinds { margin: -3px -12px; padding: 3px 12px; scroll-padding-inline: 12px; }
-  .bar:not([data-open]) > .kinds,
-  .bar:has(:global(.geo-list)) > .kinds { display: none; }
-  .bar[data-open] > .kinds { animation: kindsIn .2s var(--ease) backwards; }
+  .kinds { margin: -3px -12px; padding: 3px 12px; scroll-padding-inline: 12px; }
+  .bar:not([data-open]) > .kindsWrap,
+  .bar:has(:global(.geo-list)) > .kindsWrap { display: none; }
+  .bar[data-open] > .kindsWrap { animation: kindsIn .2s var(--ease) backwards; }
 }
 @keyframes kindsIn { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) {
-  .bar[data-open] > .kinds { animation: none; }
+  .bar[data-open] > .kindsWrap, .more { animation: none; }
   .kind, .find :global(.mapfind-in) { transition: none; }
 }

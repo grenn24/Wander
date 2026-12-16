@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Layers, X } from 'lucide-react';
+import { ChevronDown, Layers, X } from 'lucide-react';
 import Select from '@/components/Select';
 import {
   MAP_PREFERENCE_KEY, MAP_TYPE_OPTIONS, MAP_ROUTE_OPTIONS, normalizeMapPreferences,
@@ -110,6 +110,8 @@ export default function MapAppearance({ preferences, onChange, allow3D = false, 
         if (panel.open) { event.preventDefault(); shut(panel); }
       }}>
         <Layers size={15} aria-hidden="true" /><span className="map-appearance-label">Map appearance</span>
+        {/* It opens: said on its face, as every menu's chevron says it. */}
+        <ChevronDown size={14} className="map-appearance-chev" aria-hidden="true" />
       </summary>
       <button type="button" className="btn icon-btn map-appearance-close" aria-label="Close map appearance"
         onClick={(event) => shut(event.currentTarget.closest('details'), true)}><X size={16} aria-hidden="true" /></button>

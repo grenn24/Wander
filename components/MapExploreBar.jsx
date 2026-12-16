@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Bath, Coffee, Hotel, Landmark, ShoppingBag, Ticket, TrainFront, Trees, UtensilsCrossed, X,
+  Bath, ChevronLeft, ChevronRight, Coffee, Hotel, Landmark, ShoppingBag, Ticket, TrainFront, Trees, UtensilsCrossed, X,
 } from 'lucide-react';
 import useWheelScrollX from '@/components/useWheelScrollX';
 import PlaceSearch from '@/components/PlaceSearch';
@@ -63,6 +63,34 @@ export default function MapExploreBar({
     return () => document.removeEventListener('pointerdown', away, true);
   }, [open]);
 
+  /*
+   * Whether the row of kinds runs on past either end. Cut off by the edge, the
+   * last chip read as all there was ("Ac…"); an arrow at each end that has
+   * more says there is more, and slides the row along for anyone without a
+   * sideways wheel.
+   */
+  const [more, setMore] = useState({ back: false, on: false });
+  useEffect(() => {
+    const row = kindsRef.current;
+    if (!row) return undefined;
+    const measure = () => {
+      const back = row.scrollLeft > 2;
+      const on = row.scrollLeft + row.clientWidth < row.scrollWidth - 2;
+      setMore((m) => (m.back === back && m.on === on ? m : { back, on }));
+    };
+    measure();
+    row.addEventListener('scroll', measure, { passive: true });
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (watch) watch.observe(row);
+    return () => { row.removeEventListener('scroll', measure); if (watch) watch.disconnect(); };
+  }, []);
+  function slide(by) {
+    const row = kindsRef.current;
+    if (!row) return;
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollBy({ left: by * Math.max(120, row.clientWidth * 0.6), behavior: smooth ? 'smooth' : 'auto' });
+  }
+
   // The chosen kind is brought into view, wherever it sits in the row.
   useEffect(() => {
     const el = kindsRef.current && kindsRef.current.querySelector('[aria-pressed="true"]');
@@ -110,6 +138,7 @@ export default function MapExploreBar({
             <X size={16} aria-hidden="true" />
           </button>
         ) : null} />
+      <div className={s.kindsWrap} data-back={more.back ? '' : undefined} data-on={more.on ? '' : undefined}>
       <div ref={kindsRef} className={`mapkinds ${s.kinds}`} role="group" aria-label="Kinds of place">
         {NEARBY_KINDS.map((k) => {
           const Icon = kindIcon(k);
@@ -126,6 +155,16 @@ export default function MapExploreBar({
             </button>
           );
         })}
+      </div>
+      {/* For a pointer: a keyboard reaches every chip by Tab, and a finger swipes. */}
+      {more.back ? (
+        <button type="button" className={s.more} data-end="back" tabIndex={-1} aria-label="Earlier kinds of place"
+          onClick={() => slide(-1)}><ChevronLeft size={16} aria-hidden="true" /></button>
+      ) : null}
+      {more.on ? (
+        <button type="button" className={s.more} data-end="on" tabIndex={-1} aria-label="More kinds of place"
+          data-tip="More kinds of place" onClick={() => slide(1)}><ChevronRight size={16} aria-hidden="true" /></button>
+      ) : null}
       </div>
     </div>
   );

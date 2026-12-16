@@ -20,7 +20,9 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto,
   routeLines = null, covered, frameStop = null, frameWith = null, keepView = 0, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
-  cards = true }) {
+  cards = true,
+  // As on the flat map: a ref the page's buttons work the camera through ({ zoomBy, fitStops }).
+  control = null }) {
   const host = useRef(null);
   const popupHost = useRef(null);
   const mapRef = useRef(null);
@@ -255,6 +257,34 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     closeSelection();
     moveTo(next, undefined, animate);
   }
+
+  /*
+   * The page's buttons over the map (GoogleMap's `control`). There is no zoom
+   * here, only how far the camera stands from what it looks at: a step in
+   * halves that, a step out doubles it, keeping its heading and tilt. Fitting
+   * is the framing the map opened with.
+   */
+  useEffect(() => {
+    if (!control) return undefined;
+    const api = {
+      zoomBy(step) {
+        const map = mapRef.current;
+        const c = map && map.center;
+        if (!map || !validMapPoint(c)) return;
+        const range = Math.max(150, Math.min(15000000, (Number(map.range) || 5000) * 0.5 ** step));
+        moveTo({ center: { lat: c.lat, lng: c.lng, altitude: Number(c.altitude) || 0 }, range,
+          heading: map.heading || 0, tilt: map.tilt });
+      },
+      fitStops() {
+        if (!mapRef.current || !host.current) return false;
+        fit();
+        return true;
+      },
+    };
+    control.current = api;
+    return () => { if (control.current === api) control.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [control]);
 
   useEffect(() => {
     let dead = false, map, timer, reportTimer, groupTimer;

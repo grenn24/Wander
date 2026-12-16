@@ -59,7 +59,8 @@ export default function Tips() {
       timer.current = setTimeout(() => {
         if (held.current !== el || !el.isConnected) return;
         setTip({ text: el.getAttribute('data-tip'), box: el.getBoundingClientRect(),
-          kind: el.getAttribute('data-tip-kind'), detail: el.getAttribute('data-tip-detail') });
+          kind: el.getAttribute('data-tip-kind'), detail: el.getAttribute('data-tip-detail'),
+          side: el.getAttribute('data-tip-side'), keys: el.getAttribute('data-tip-key') });
       }, wait);
     };
 
@@ -126,19 +127,27 @@ export default function Tips() {
     const self = el.getBoundingClientRect();
     const b = tip.box;
 
-    let left = b.left + b.width / 2 - self.width / 2;
+    /*
+     * Beside the control rather than under it, where it asks (data-tip-side
+     * "left"): a column of buttons, where the tip under one would sit over
+     * the next. Under it after all when there is no room to the left.
+     */
+    const beside = tip.side === 'left' && b.left - GAP - self.width >= EDGE;
+    let left = beside ? b.left - GAP - self.width : b.left + b.width / 2 - self.width / 2;
     left = Math.max(EDGE, Math.min(window.innerWidth - self.width - EDGE, left));
 
-    let top = b.bottom + GAP;
+    let top = beside ? b.top + b.height / 2 - self.height / 2 : b.bottom + GAP;
     let above = false;
-    if (top + self.height > window.innerHeight - EDGE) {
+    if (!beside && top + self.height > window.innerHeight - EDGE) {
       top = b.top - self.height - GAP;
       above = true;
     }
+    top = Math.min(top, window.innerHeight - self.height - EDGE);
 
     el.style.left = `${Math.round(left)}px`;
     el.style.top = `${Math.round(Math.max(EDGE, top))}px`;
     el.dataset.above = above ? 'true' : 'false';
+    el.dataset.side = beside ? 'left' : 'below';
     el.classList.add('is-on');
   }, [tip]);
 
@@ -150,6 +159,12 @@ export default function Tips() {
         <span className="tip-stay-name">{tip.text}</span>
         <span className="tip-stay-dates">{tip.detail}</span>
       </> : tip.text}
+      {/* The key that does the same, where there is one (data-tip-key, space between keys). */}
+      {tip.keys && tip.kind !== 'stay' ? (
+        <span className="tip-keys">
+          {tip.keys.split(' ').filter(Boolean).map((k) => <kbd key={k}>{k}</kbd>)}
+        </span>
+      ) : null}
     </div>
   ), document.body);
 }

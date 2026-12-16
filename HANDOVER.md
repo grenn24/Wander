@@ -895,9 +895,22 @@ service, never into one page.**
 - The map keeps as much of the screen as it can. The search is a pill with
   its kinds of place as chips under it, each floating alone, not a card
   (`MapExploreBar`). On a phone the chips show only once the box is pressed,
-  and a kind being shown is said in the box with its Clear. Map appearance
-  and Filter stand down the right edge under the search (they follow
-  `--explore-bottom`), and the foot holds only the day and the stops.
+  and a kind being shown is said in the box with its Clear. Map appearance,
+  Filter and the Map guide stand down the right edge under the search (they
+  follow `--explore-bottom`), and the foot holds only the day and the stops.
+- The map's controls are in two places, as map apps keep them (16 December
+  2026, after the owner said they still could not find their way round it).
+  Under the search, a column of labelled menus of one width: Map appearance,
+  Filter, Map guide (`components/MapGuide.jsx`: the pins drawn as the map
+  draws them, the gestures nobody can guess — a double click drops a pin —
+  and the buttons; lit with a dot until opened once on the device,
+  `wander:map-guide-seen`). Bottom right, beside the panel: Show the stops,
+  My location, and zoom (`components/MapNav.jsx`; no zoom on a phone).
+  Both renderers fill GoogleMap's `control` ref with `{ zoomBy, fitStops }`;
+  `+` and `−` zoom from anywhere on the page (`/` is the command bar's).
+  Tooltips can sit to the left (`data-tip-side="left"`) and show a key
+  (`data-tip-key`). The stop list's "Select" for routing through stops is now
+  "Pick stops". Change the guide when a pin, gesture or button changes.
 - The map shell fills the viewport using flex sizing, including the variable
   Today banner height, so the phone's bottom sheet stays above its navigation.
 - Every sheet that stops partway up the phone screen has a grip that pulls it
