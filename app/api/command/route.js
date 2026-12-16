@@ -73,6 +73,8 @@ async function handleCommand(req, timing) {
     const out = await timing.measure('ai', () => proposeEdits({
       instruction, answers, trip, activities, history, calendar,
       home: homeOf(user), userId: user.id, mail,
+      // Their own date, for "tomorrow" on a trip with no time zone.
+      today: String(body.today || '').slice(0, 10),
     }));
     if (out.route === 'desk') {
       return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {

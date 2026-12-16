@@ -16,7 +16,7 @@ import ShotStrip from '@/components/ShotStrip';
 import { useTrip } from '@/components/TripProvider';
 import { useApp } from '@/components/AppProvider';
 import { authHeader } from '@/lib/supabase';
-import { categoryOf, fmtDayTiny, fmtTime, shortPlace } from '@/lib/util';
+import { categoryOf, fmtDayTiny, fmtTime, shortPlace, todayISO } from '@/lib/util';
 import { activityIcon, categoryIcon } from '@/lib/icons';
 import { expandAll } from '@/lib/tripChanges';
 import { clockText } from '@/lib/clock';
@@ -402,6 +402,7 @@ function CommandBar({ seed, onClose }) {
           tripId,
           instruction,
           answers: said,
+          today: todayISO(),
           trip: {
             name: trip.name,
             destination: trip.destination,
