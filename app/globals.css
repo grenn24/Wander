@@ -1428,30 +1428,6 @@ body::before {
 /* Same contract for the strip: --strip-h drives the day-header offset. */
 .itin.has-strip .daystrip { min-height: var(--strip-h); align-items: center; }
 
-/* ------------------------------------------- the itinerary's kind filter -- */
-/*
- * The kinds over the days (Flights, Food & drink …), pressed to show only
- * those. Wrapped where there is room: a row that scrolls sideways hides its
- * last chips from a mouse. On a phone it does scroll, like the day strip,
- * rather than wrapping into a block that pushes Day 1 down the screen. Not
- * sticky: the strip under it already is, and two sticky bands leave little page.
- */
-.kindbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; margin: -2px -2px 4px; }
-.kindbar > .btn { flex: none; white-space: nowrap; }
-@media (max-width: 640px) {
-  .kindbar {
-    flex-wrap: nowrap; overflow-x: auto;
-    scrollbar-width: none; -ms-overflow-style: none;
-    -webkit-overflow-scrolling: touch;
-  }
-  .kindbar::-webkit-scrollbar { display: none; }
-}
-.kindbar-n { color: var(--text-3); font-weight: 500; font-variant-numeric: tabular-nums; }
-.kindbar .btn[aria-pressed="true"] .kindbar-n { color: inherit; }
-.kindbar-note { margin: 4px 0 8px; }
-.kindbar-note:empty { display: none; }
-@media print { .kindbar, .kindbar-note { display: none !important; } }
-
 /* ================================================================== ai ---- */
 
 /* -------------------------------------------------------- the prompt box -- */

@@ -1,0 +1,30 @@
+/*
+ * The itinerary's filter: a button over the days and its menu. The panel is
+ * the app's .date-panel with .set-checks, laid out as the map's filter lays
+ * out its own (MapFilter.module.css), so the two menus read as one design.
+ */
+.bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; }
+.trigger { flex: none; }
+.label { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chev { color: var(--text-3); transition: transform .15s var(--ease); }
+.trigger[aria-expanded="true"] .chev { transform: rotate(180deg); }
+/* Showing less than the whole trip is a state worth seeing from the top of it. */
+.trigger[data-active],
+.trigger[data-active]:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent-ink);
+}
+.trigger[data-active] .chev { color: currentColor; }
+.note:empty { display: none; }
+
+.panel { display: grid; gap: 4px; }
+.head { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 2px; }
+.headName { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: 650; color: var(--text-1); }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.mark { flex: none; display: inline-grid; place-items: center; width: 20px; color: var(--text-2); }
+.rowName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+@media print { .bar { display: none !important; } }

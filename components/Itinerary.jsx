@@ -19,13 +19,13 @@ import {
   categoryOf, fmtDay, fmtDayTiny, fmtTime, money, sortActs,
   shortPlace, activityGap, fmtDuration, zonedNow, clockMinutes,
 } from '@/lib/util';
-import { transportIcon, transportLine } from '@/lib/transport';
+import { transportLine } from '@/lib/transport';
 import { clockAt, offTripClock, tripNow, zonePlace } from '@/public/trip-time';
 import useCommitments from '@/lib/useCommitments';
 import { keptState } from '@/lib/useBackClose';
 import { useApp } from '@/components/AppProvider';
-import { activityIcon, categoryIcon } from '@/lib/icons';
-import { liveKinds, readKinds, showsKind, toggleKind, tripKinds, writeKinds } from '@/lib/itineraryFilter';
+import { activityIcon } from '@/lib/icons';
+import { liveKinds, readKinds, showsKind, tripKinds, writeKinds } from '@/lib/itineraryFilter';
 import { hasStayDates, itineraryEntries, morningStart, stayName, stayOnDay } from '@/lib/lodging';
 import { activityDistance, activityEnd } from '@/lib/geo';
 import LegLine from '@/components/LegLine';
@@ -39,6 +39,7 @@ import PlanningDesk from '@/components/PlanningDesk';
 import TripHero from '@/components/TripHero';
 import { TripDates, TripName } from '@/components/TripHeading';
 import ShareTripButton from '@/components/ShareTripButton';
+import ItineraryFilter from '@/components/ItineraryFilter';
 import { coverPhoto, coverURL, heroCoverURL } from '@/lib/tripCover';
 
 /** Structural stops anchor a day; everything else sits between them. */
@@ -797,32 +798,8 @@ export default function Itinerary({
 
       {/* One kind is nothing to choose between. */}
       {kinds.length > 1 ? (
-        <>
-          <div className="kindbar" role="group" aria-label="Show only some kinds of activity">
-            <button type="button" className="btn sm" aria-pressed={!filtering} onClick={() => pickKinds([])}>
-              All <span className="kindbar-n">{activities.length}</span>
-            </button>
-            {kinds.map((k) => {
-              const Icon = (k.mode && transportIcon(k.mode)) || categoryIcon(k.category);
-              return (
-                <button key={k.key} type="button" className="btn sm" aria-pressed={only.includes(k.key)}
-                  onClick={() => pickKinds(toggleKind(only, k.key))}>
-                  <Icon size={14} aria-hidden="true" /> {k.label} <span className="kindbar-n">{k.count}</span>
-                </button>
-              );
-            })}
-          </div>
-          {/* Always in the page, so a screen reader hears it change. */}
-          <p className="small muted kindbar-note" role="status">
-            {filtering ? (
-              <>
-                Showing {shownCount} of {activities.length} {activities.length === 1 ? 'activity' : 'activities'}
-                {shownDays.length ? `, on ${shownDays.length} day${shownDays.length === 1 ? '' : 's'}` : ''}.{' '}
-                <button type="button" className="linkbtn" onClick={() => pickKinds([])}>Show everything</button>
-              </>
-            ) : null}
-          </p>
-        </>
+        <ItineraryFilter kinds={kinds} only={only} onChange={pickKinds}
+          total={activities.length} shown={shownCount} days={shownDays.length} />
       ) : null}
 
       {hasStrip ? (
