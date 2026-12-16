@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, Loader2, MapPin, Paperclip, FileText, FileImage } from 'lucide-react';
 import { CATEGORIES, amountError, fmtDay } from '@/lib/util';
+import { categoryIcon, categoryTint } from '@/lib/icons';
 import { TRANSPORT, transportOf } from '@/lib/transport';
 import { searchPlaces } from '@/lib/geo';
 import TimezoneField from '@/components/TimezoneField';
@@ -370,7 +371,11 @@ export default function ActivityModal({
                   options={CATEGORIES.map((c) => ({
                     value: c.id,
                     label: c.label,
-                    icon: <span className={`catdot cat-${c.id}`} aria-hidden="true" />,
+                    // The type's own icon, in its colour, as the itinerary draws it.
+                    icon: (() => {
+                      const Icon = categoryIcon(c.id);
+                      return <Icon size={15} style={{ color: categoryTint(c.id) }} aria-hidden="true" />;
+                    })(),
                   }))}
                 />
               </div>

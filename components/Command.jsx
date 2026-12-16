@@ -18,7 +18,7 @@ import { useApp } from '@/components/AppProvider';
 import { authHeader } from '@/lib/supabase';
 import { categoryOf, fmtDayTiny, fmtTime, shortPlace, todayISO } from '@/lib/util';
 import { activityIcon, categoryIcon } from '@/lib/icons';
-import { expandAll } from '@/lib/tripChanges';
+import { expandAll, joinStopEdits } from '@/lib/tripChanges';
 import { clockText } from '@/lib/clock';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
@@ -590,7 +590,7 @@ function CommandBar({ seed, onClose }) {
   if (!trip || !ready) return null;
 
   // The preview lists intents; this is how many activities they land on.
-  const edits = plan ? expandAll(plan.ops, activities).length : 0;
+  const edits = plan ? expandAll(joinStopEdits(plan.ops), activities).length : 0;
   // Asked to connect Gmail is an answer too: the suggestions would sit above it.
   const answered = !!question || !!plan || !!deskPlan || !!listPlan || forAssistant || !!gmail;
   const showList = !answered && !busy;
@@ -815,7 +815,7 @@ function CommandBar({ seed, onClose }) {
         ) : plan ? (
           <div className="cmd-plan ck-pad">
             {plan.summary ? <p className="small muted cmd-summary">{clockText(plan.summary)}</p> : null}
-            <ChangeList ops={plan.ops} activities={activities} />
+            <ChangeList ops={joinStopEdits(plan.ops)} activities={activities} />
             <div className="cmd-actions">
               <span className="tiny dim">
                 {edits} change{edits === 1 ? '' : 's'} · nothing saved yet

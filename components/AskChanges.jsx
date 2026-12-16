@@ -13,7 +13,7 @@ import useKept from '@/components/useKept';
 import PlaceReview from '@/components/PlaceReview';
 import ChangeList from '@/components/ChangeList';
 import { useReviewSection } from '@/components/reviewSection';
-import { expandAll } from '@/lib/tripChanges';
+import { expandAll, joinStopEdits } from '@/lib/tripChanges';
 import { draftFromOp, editableOp, opFromDraft } from '@/lib/proposalEdits';
 import { replaced, without } from '@/lib/askProposals';
 import { retryImport } from '@/lib/chunkRetry';
@@ -180,7 +180,8 @@ export default function AskChanges({
   }
 
   if (!p) return null;
-  const ops = Array.isArray(p.ops) ? p.ops : [];
+  // Two edits to one stop show, and are fixed, as one (lib/tripChanges.js).
+  const ops = joinStopEdits(Array.isArray(p.ops) ? p.ops : []);
 
   if (!ops.length) {
     return <p className={`small muted ${s.changesNote}`}>{clockText(p.summary) || 'Nothing in the trip needed changing for that.'}</p>;
@@ -215,7 +216,7 @@ export default function AskChanges({
   // Resolves true once saved, false when not: it failed (and says why) or they went back.
   async function apply() {
     const touched = [];
-    const done = await changes.apply(p, { touched });
+    const done = await changes.apply({ ...p, ops }, { touched });
     if (done == null) return false;
     onMark(message.id, {
       state: 'applied', done, at: new Date().toISOString(), touched: touched.slice(0, 40),
