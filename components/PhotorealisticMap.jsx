@@ -21,8 +21,10 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   routeLines = null, covered, frameStop = null, frameWith = null, keepView = 0, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
   cards = true,
-  // As on the flat map: a ref the page's buttons work the camera through ({ zoomBy, fitStops }).
-  control = null }) {
+  // As on the flat map: a ref the page's buttons work the camera through ({ zoomBy, panBy, fitStops, resetNorth }).
+  control = null,
+  // Told which way the camera faces, in whole degrees, as it turns: for a compass to show it.
+  onHeading = null }) {
   const host = useRef(null);
   const popupHost = useRef(null);
   const mapRef = useRef(null);
@@ -43,7 +45,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   // The last keepView already honoured (GoogleMap's keepView: stops brought back where the camera is).
   const keptView = useRef(keepView);
   const latest = useRef(null);
-  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop, frameWith };
+  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop, frameWith, onHeading };
   const [library, setLibrary] = useState(null);
   const [selection, setSelection] = useState(null);
   // Whether the chosen point gets this map's own card, or only its pin lit.
@@ -275,10 +277,41 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
         moveTo({ center: { lat: c.lat, lng: c.lng, altitude: Number(c.altitude) || 0 }, range,
           heading: map.heading || 0, tilt: map.tilt });
       },
+      /*
+       * Moved by so many pixels of the screen, as a drag would: the ground
+       * under the middle of the view measured from the camera's distance and
+       * field of view, turned by the way it faces. Near enough for a key
+       * press; a tilted view stretches what is far off, as it does by hand.
+       */
+      panBy(dx, dy) {
+        const map = mapRef.current;
+        const c = map && map.center;
+        if (!map || !validMapPoint(c) || !host.current) return;
+        const fov = Number(map.getAttribute('fov')) || 35;
+        const range = Number(map.range) || 5000;
+        const perPx = (2 * range * Math.tan((fov * Math.PI) / 360)) / Math.max(1, host.current.clientHeight);
+        const turn = ((Number(map.heading) || 0) * Math.PI) / 180;
+        const right = dx * perPx;
+        const up = -dy * perPx;
+        const east = right * Math.cos(turn) + up * Math.sin(turn);
+        const north = up * Math.cos(turn) - right * Math.sin(turn);
+        const lat = Math.max(-85, Math.min(85, c.lat + north / 111320));
+        const lng = c.lng + east / (111320 * Math.max(0.05, Math.cos((c.lat * Math.PI) / 180)));
+        moveTo({ center: { lat, lng, altitude: Number(c.altitude) || 0 }, range,
+          heading: map.heading || 0, tilt: map.tilt }, undefined, false);
+      },
       fitStops() {
         if (!mapRef.current || !host.current) return false;
         fit();
         return true;
+      },
+      // North up again, as Google's compass does, from wherever the camera stands and however it tilts.
+      resetNorth() {
+        const map = mapRef.current;
+        const c = map && map.center;
+        if (!map || !validMapPoint(c)) return;
+        moveTo({ center: { lat: c.lat, lng: c.lng, altitude: Number(c.altitude) || 0 },
+          range: Number(map.range) || 5000, heading: 0, tilt: map.tilt });
       },
     };
     control.current = api;
@@ -353,6 +386,20 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
        * On a phone this is the difference between a map that follows a finger
        * and one that catches up with it.
        */
+      /*
+       * Which way it faces, for the page's compass: in whole degrees, and
+       * only when that changes, so a turn redraws the compass and not the
+       * page sixty times a second for nothing.
+       */
+      let facing = null;
+      const face = () => {
+        const deg = ((Math.round(Number(map.heading) || 0) % 360) + 360) % 360;
+        if (deg === facing) return;
+        facing = deg;
+        latest.current.onHeading?.(deg);
+      };
+      face();
+      listen(map, 'gmp-headingchange', face);
       ['gmp-centerchange', 'gmp-rangechange', 'gmp-headingchange', 'gmp-tiltchange'].forEach((name) => listen(map, name, () => {
         remember();
         clearTimeout(reportTimer);

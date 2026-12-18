@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, Copy, Crosshair, MapPin, ZoomIn } from 'lucide-react';
 import map3dStyles from './PhotorealisticMap.module.css';
 import { haversine } from '@/lib/geo';
 import { NEARBY_KINDS } from '@/lib/explore';
@@ -370,10 +370,19 @@ function GoogleMapCanvas({
   stopActionLabel,
   /*
    * A ref the page's own buttons over the map work it through (the trip
-   * map's zoom and "Show the day's stops"): filled with { zoomBy, fitStops }
-   * once the map is built, and emptied when it goes.
+   * map's zoom, arrow keys, compass and "Show the day's stops"): filled with
+   * { zoomBy, panBy, fitStops, resetNorth } once the map is built, and
+   * emptied when it goes.
    */
   control = null,
+  /*
+   * How a pin is dropped (onDropPin). 'dblclick', the default: a double click
+   * drops it, and so cannot zoom (the activity editor's map, whose one job is
+   * placing a pin). 'hold': as Google Maps does it — a double click zooms, a
+   * right click opens a menu at the point with Drop a pin here in it, and a
+   * finger held still on a phone drops the pin (the trip map).
+   */
+  pinGesture = 'dblclick',
 }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
@@ -410,6 +419,11 @@ function GoogleMapCanvas({
    * without guessing at a delay.
    */
   const owedFit = useRef(null);
+  // Lends the map's projection, to turn a point on the screen into a place (pinGesture 'hold').
+  const projector = useRef(null);
+  // The menu a right click opens (pinGesture 'hold'): { x, y, w, h, lat, lng, copied }.
+  const [menu, setMenu] = useState(null);
+  const menuRef = useRef(null);
   // Said once: whether this map is one that can turn.
   const told = useRef(false);
   // Whether the map has ever been aimed. The first fit is ours to make; after
@@ -431,7 +445,7 @@ function GoogleMapCanvas({
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
     describeStop, onStopOpen, onPhoto, routeLines, covered, coverMoving, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
-    cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
+    cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop, pinGesture,
   };
 
   useEffect(() => {
@@ -449,8 +463,9 @@ function GoogleMapCanvas({
         colorScheme: scheme,
         mapTypeId: mapType,
         // Where a double click drops a pin it cannot also zoom: one gesture,
-        // two answers, and you get whichever the map felt like.
-        disableDoubleClickZoom: !!latest.current.onDropPin,
+        // two answers, and you get whichever the map felt like. Where pins
+        // are dropped as Google does it (pinGesture 'hold'), it zooms.
+        disableDoubleClickZoom: latest.current.pinGesture !== 'hold' && !!latest.current.onDropPin,
         // No furniture at all. Scroll, pinch and double-tap are how anyone
         // actually zooms a map, and a pair of grey buttons in the corner of a
         // full-bleed map is a widget sitting on a photograph.
@@ -485,8 +500,23 @@ function GoogleMapCanvas({
        */
       mapRef.current.addListener('dblclick', (e) => {
         const drop = latest.current.onDropPin;
+        if (latest.current.pinGesture === 'hold') return;
         if (e.latLng && drop) drop(e.latLng.lat(), e.latLng.lng());
       });
+      /*
+       * A point on the screen as a place on the map, for a right click or a
+       * finger held down (pinGesture 'hold'), which Google's own events do
+       * not report on every device. An overlay that draws nothing is how the
+       * API lends its projection.
+       */
+      if (latest.current.pinGesture === 'hold' && window.google?.maps?.OverlayView) {
+        const probe = new window.google.maps.OverlayView();
+        probe.onAdd = () => {};
+        probe.draw = () => {};
+        probe.onRemove = () => {};
+        probe.setMap(mapRef.current);
+        projector.current = probe;
+      }
       /*
        * A drag is a hand on the map, which outranks anything the map was doing
        * on your behalf. Only a drag: zooming is still a question about where
@@ -681,10 +711,12 @@ function GoogleMapCanvas({
   }, [ready, focusedPlace]);
 
   /*
-   * The buttons laid over the map by the page. Zoom steps from wherever the
-   * map is; fitting frames the stops as their first drawing did (the same
-   * stops, the same points with them, no closer than the streets round them),
-   * so getting lost on the map is one press from the plan again.
+   * The buttons laid over the map by the page. Zoom steps exactly one level
+   * from wherever the map is, as Google's own buttons do: a scroll can leave
+   * it between levels, and rounding from there made one press twice another.
+   * Fitting frames the stops as their first drawing did (the same stops, the
+   * same points with them, no closer than the streets round them), so getting
+   * lost on the map is one press from the plan again.
    */
   useEffect(() => {
     if (!ready || !control) return undefined;
@@ -693,7 +725,17 @@ function GoogleMapCanvas({
         const map = mapRef.current;
         const zoom = map && map.getZoom();
         if (zoom == null) return;
-        map.setZoom(Math.max(2, Math.min(21, Math.round(zoom + step))));
+        map.setZoom(Math.max(2, Math.min(21, zoom + step)));
+      },
+      // So many pixels of the screen, as a drag or an arrow key on Google's map moves it.
+      panBy(dx, dy) {
+        const map = mapRef.current;
+        if (map) map.panBy(dx, dy);
+      },
+      // North up. This map never turns (raster, see HANDOVER), so there is nothing to undo.
+      resetNorth() {
+        const map = mapRef.current;
+        if (map && map.getHeading && map.getHeading()) map.setHeading(0);
       },
       fitStops() {
         const L = libs.current;
@@ -716,6 +758,150 @@ function GoogleMapCanvas({
     return () => { if (control.current === api) control.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, control]);
+
+  /*
+   * Dropping a pin the way Google Maps does (pinGesture 'hold'). A right
+   * click opens a small menu at the point: its coordinates to copy, Drop a
+   * pin here, Zoom in here and Centre the map here. On a phone, a finger held
+   * still for half a second drops the pin straight away, with a tick of
+   * vibration where the phone has one. A finger that moves is a drag, and a
+   * second finger is a pinch: neither is a hold.
+   */
+  useEffect(() => {
+    if (!ready || pinGesture !== 'hold') return undefined;
+    const el = elRef.current;
+    const map = mapRef.current;
+    if (!el || !map) return undefined;
+    const HOLD_MS = 500;
+    const SLOP = 10;
+    let timer = 0;
+    let start = null;
+    let fingers = 0;
+    let held = 0; // when a hold last dropped a pin
+    let lastType = 'mouse';
+    const pointAt = (clientX, clientY) => {
+      const box = el.getBoundingClientRect();
+      const g = window.google && window.google.maps;
+      const projection = projector.current && projector.current.getProjection();
+      const x = clientX - box.left;
+      const y = clientY - box.top;
+      const at = projection && g ? projection.fromContainerPixelToLatLng(new g.Point(x, y)) : null;
+      if (!at) return null;
+      /*
+       * The edges the menu turns in from are those of the map that can be
+       * seen: the panel down the right covers the map, and a menu running
+       * under it, or over it, would be cut off from the spot it is about.
+       */
+      const cover = (latest.current.covered && latest.current.covered()) || {};
+      const w = box.width - Math.max(0, Number(cover.right) || 0);
+      const h = box.height - Math.max(0, Number(cover.bottom) || 0);
+      return { x, y, w: x < w ? w : box.width, h: y < h ? h : box.height, lat: at.lat(), lng: at.lng() };
+    };
+    const stop = () => { clearTimeout(timer); start = null; };
+    const down = (e) => {
+      lastType = e.pointerType;
+      if (e.pointerType !== 'touch') return;
+      fingers += 1;
+      stop();
+      if (fingers > 1) return;
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      timer = setTimeout(() => {
+        const p = start && pointAt(start.x, start.y);
+        start = null;
+        const drop = latest.current.onDropPin;
+        if (!p || !drop) return;
+        held = Date.now();
+        setMenu(null);
+        try { navigator.vibrate?.(12); } catch { /* No vibration here; the pin says it. */ }
+        drop(p.lat, p.lng);
+      }, HOLD_MS);
+    };
+    const move = (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > SLOP) stop();
+    };
+    const up = (e) => {
+      if (e.pointerType !== 'touch') return;
+      fingers = Math.max(0, fingers - 1);
+      if (!start || e.pointerId === start.id) stop();
+    };
+    const context = (e) => {
+      // The browser's own menu has nothing to offer on a map.
+      e.preventDefault();
+      // A phone says contextmenu for a long press too: the hold has answered it.
+      if (lastType === 'touch' || Date.now() - held < 1000) return;
+      const p = pointAt(e.clientX, e.clientY);
+      if (p && latest.current.onDropPin) setMenu(p);
+    };
+    el.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    el.addEventListener('contextmenu', context, true);
+    // A map that moves has left the point the menu was about.
+    const moved = [
+      map.addListener('dragstart', () => { stop(); setMenu(null); }),
+      map.addListener('zoom_changed', () => setMenu(null)),
+    ];
+    return () => {
+      stop();
+      el.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      el.removeEventListener('contextmenu', context, true);
+      moved.forEach((l) => l.remove());
+    };
+  }, [ready, pinGesture]);
+
+  // The menu goes at a press anywhere else, Escape, or the window losing focus; arrows walk it.
+  useEffect(() => {
+    if (!menu) return undefined;
+    const box = menuRef.current;
+    if (box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    const away = (e) => { if (!menuRef.current || !menuRef.current.contains(e.target)) setMenu(null); };
+    const key = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setMenu(null); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const items = [...(menuRef.current ? menuRef.current.querySelectorAll('button') : [])];
+      if (!items.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const at = items.indexOf(document.activeElement);
+      const next = e.key === 'ArrowDown' ? (at + 1) % items.length : (at <= 0 ? items.length : at) - 1;
+      items[next].focus();
+    };
+    const blur = () => setMenu(null);
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', key, true);
+    window.addEventListener('blur', blur);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', key, true);
+      window.removeEventListener('blur', blur);
+    };
+  }, [menu]);
+
+  function menuAct(what) {
+    const map = mapRef.current;
+    const at = menu;
+    if (!map || !at) return;
+    const point = { lat: at.lat, lng: at.lng };
+    if (what === 'copy') {
+      const text = `${at.lat.toFixed(6)}, ${at.lng.toFixed(6)}`;
+      Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(text)).catch(() => {});
+      setMenu({ ...at, copied: true });
+      setTimeout(() => setMenu((m) => (m && m.copied && m.lat === at.lat && m.lng === at.lng ? null : m)), 900);
+      return;
+    }
+    setMenu(null);
+    if (what === 'drop') latest.current.onDropPin?.(at.lat, at.lng);
+    else if (what === 'centre') map.panTo(point);
+    else if (what === 'zoom') {
+      map.panTo(point);
+      map.setZoom(Math.min(21, (map.getZoom() ?? 14) + 1));
+    }
+  }
 
   /*
    * Results to look at, framed once each: a search, or what is nearby. The
@@ -1598,6 +1784,30 @@ function GoogleMapCanvas({
           <RichTip tip={trainTip.tip} />
         </div>
       ) : null}
+      {menu ? (
+        /* Where the right click was, turned back in from an edge it would run past. */
+        <div ref={menuRef} className={`map-menu ${loadStyles.menu}`} role="menu" tabIndex={-1}
+          aria-label="This spot on the map"
+          style={{
+            left: menu.x + MENU_W + 8 > menu.w ? Math.max(8, menu.x - MENU_W) : menu.x,
+            top: menu.y + MENU_H + 8 > menu.h ? Math.max(8, menu.y - MENU_H) : menu.y,
+          }}
+          onContextMenu={(e) => e.preventDefault()}>
+          <button type="button" role="menuitem" className={loadStyles.coords} onClick={() => menuAct('copy')}>
+            <span>{menu.copied ? 'Copied' : `${menu.lat.toFixed(5)}, ${menu.lng.toFixed(5)}`}</span>
+            <Copy size={14} aria-hidden="true" />
+          </button>
+          <button type="button" role="menuitem" onClick={() => menuAct('drop')}>
+            <MapPin size={16} aria-hidden="true" /><span>Drop a pin here</span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => menuAct('zoom')}>
+            <ZoomIn size={16} aria-hidden="true" /><span>Zoom in here</span><kbd>Double-click</kbd>
+          </button>
+          <button type="button" role="menuitem" onClick={() => menuAct('centre')}>
+            <Crosshair size={16} aria-hidden="true" /><span>Centre the map here</span>
+          </button>
+        </div>
+      ) : null}
       {/* The map's own shape until Google's script has built it; its tiles
           then come in on the canvas's grey. */}
       {!ready && !failed ? (
@@ -1623,6 +1833,10 @@ const FOOTPRINTS = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" 
 const ROUTE_BLUE = '#3b82f6';
 
 const soon = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+
+// The right-click menu's size (GoogleMap.module.css .menu), to turn it in from an edge.
+const MENU_W = 248;
+const MENU_H = 196;
 
 /** The compass bearing from one point to another, for Street View to face it. */
 function bearing(a, b) {

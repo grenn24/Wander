@@ -78,6 +78,9 @@
 }
 .pair { display: inline-flex; gap: 1px; }
 
+/* A finger's way of doing something, which a computer does another way. */
+@media (min-width: 1001px) { .row[data-only="narrow"] { display: none; } }
+
 /* -------------------------------------------------------------- the keys */
 .keys {
   margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border);
@@ -99,7 +102,7 @@
   .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .chev { display: none; }
   .dot { position: absolute; top: 2px; right: 2px; box-shadow: 0 0 0 2px var(--surface-1); animation: none; }
-  .row[data-wide], .keys { display: none; }
+  .row[data-only="wide"], .keys { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .dot { animation: none; }

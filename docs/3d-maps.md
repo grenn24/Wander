@@ -13,7 +13,10 @@ navigation routes. Shared-location pins fan out without moving their coordinates
 
 Use Map appearance to switch back to a flat map, and map gestures to rotate or
 zoom. There is no extra 3D toolbar: the trip map's own zoom and Show the stops
-buttons (`MapNav`) work the 3D camera too, halving or doubling its range. Both renderers share the same photo-first
+buttons (`MapNav`) work the 3D camera too, halving or doubling its range, and
+the arrow keys move it. Once the camera has turned, `MapNav` shows a compass
+(heading from `onHeading`) that turns north up again, keeping the tilt. Both
+renderers share the same photo-first
 place card, photo viewer and action styling. Switching renderers preserves the
 map centre and approximates the ground scale. Selecting another
 day fits that day's stops. Maps in activity editors and Traveller navigation

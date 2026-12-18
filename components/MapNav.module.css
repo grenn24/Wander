@@ -20,6 +20,9 @@
 .btn:active:not(:disabled) > svg { transform: scale(.86); }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: 12px; }
 .btn:disabled { color: var(--text-3); cursor: not-allowed; }
+/* The compass's needle turns as the map does; a press turns it back. */
+.compass .btn > svg { transition: transform .2s var(--ease); }
+.compass .btn:hover:not(:disabled) { color: var(--text-1); }
 /* Lit while the map is following you, as every map says it. */
 .on, .on:hover:not(:disabled) { background: var(--accent); color: #fff; }
 

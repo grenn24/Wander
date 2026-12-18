@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useState } from 'react';
 import {
-  ChevronDown, CircleHelp, Layers, ListFilter, LocateFixed, Minus, MousePointerClick, Move, Plus, Scan,
+  ChevronDown, CircleHelp, Compass, Layers, ListFilter, LocateFixed, Minus, MousePointerClick, Move, Plus, Scan,
   UtensilsCrossed, MapPin,
 } from 'lucide-react';
 import Popover from '@/components/Popover';
@@ -18,11 +18,11 @@ function seenBefore() {
 
 /*
  * What the trip map's pins, lines and buttons are, and what can be done to it
- * with a hand: the questions a map with no furniture leaves open. A double
- * click drops a pin here, not zooms; a ring of colours is several stops in
- * one; a shop on Google's own map can be opened like a result. None of that
- * can be guessed, so it is written down, one press away, beside the map's
- * other controls.
+ * with a hand: the questions a map leaves open. The hands are Google Maps'
+ * own (a double click zooms, a right click or a held finger drops a pin), but
+ * a ring of colours is several stops in one, and a shop on Google's own map
+ * can be opened like a result. None of that can be guessed, so it is written
+ * down, one press away, beside the map's other controls.
  *
  * The pins are drawn as the map draws them (components/mapPin, globals.css
  * .gmk-*), in this trip's own day colours, so the key matches what is on
@@ -58,9 +58,12 @@ export default function MapGuide({
   const first = dayColor(0, n);
   const ring = [0, 1, 2].map((i) => dayColor(Math.min(i, n - 1), n));
 
-  // `wide`: only where the screen has the buttons and keys it names (a computer, not a phone).
-  const row = (mark, title, text, wide = false) => (
-    <li className={s.row} data-wide={wide ? '' : undefined}>
+  /*
+   * `only`: 'wide' where the screen has the mouse, buttons and keys a row
+   * names (a computer), 'narrow' where it is a finger's (a phone).
+   */
+  const row = (mark, title, text, only = null) => (
+    <li className={s.row} data-only={only || undefined}>
       <span className={s.mark} aria-hidden="true">{mark}</span>
       <span className={s.words}><strong>{title}</strong>{text ? <span>{text}</span> : null}</span>
     </li>
@@ -112,11 +115,16 @@ export default function MapGuide({
                 <h4 id={`${id}-hands`} className={s.head}>Moving around</h4>
                 <ul className={s.list}>
                   {row(<Move size={16} />, 'Drag to move, scroll or pinch to zoom',
-                    is3D ? 'Hold Ctrl and drag to turn and tilt.' : null)}
+                    is3D ? 'Hold Ctrl and drag to turn and tilt.' : 'Double-click to zoom in on a spot.',
+                    is3D ? undefined : 'wide')}
+                  {is3D ? null : row(<Move size={16} />, 'Drag to move, pinch to zoom',
+                    'Double-tap to zoom in on a spot.', 'narrow')}
                   {row(<MousePointerClick size={16} />, 'Click a pin, or any shop or sight',
                     'For photos, hours, reviews and the way there.')}
-                  {is3D ? null : row(<MapPin size={16} />, 'Double-click to drop a pin',
-                    'Then add that spot to a day.')}
+                  {is3D ? null : row(<MapPin size={16} />, 'Right-click to drop a pin',
+                    'Then add that spot to a day.', 'wide')}
+                  {is3D ? null : row(<MapPin size={16} />, 'Press and hold to drop a pin',
+                    'Then add that spot to a day.', 'narrow')}
                 </ul>
               </section>
               <section aria-labelledby={`${id}-tools`}>
@@ -126,14 +134,17 @@ export default function MapGuide({
                   {row(<ListFilter size={16} />, 'Filter', 'hide kinds of stop or bookmarks')}
                   {row(<Scan size={16} />, 'Show the stops', 'back to the plan when lost')}
                   {is3D ? null : row(<LocateFixed size={16} />, 'My location', 'and follow you')}
-                  {row(<span className={s.pair}><Plus size={13} /><Minus size={13} /></span>, 'Zoom', 'a step at a time', true)}
+                  {row(<span className={s.pair}><Plus size={13} /><Minus size={13} /></span>, 'Zoom', 'a step at a time', 'wide')}
+                  {is3D ? row(<Compass size={16} />, 'Compass', 'north up again, once turned') : null}
                 </ul>
               </section>
             </div>
           </div>
 
           <p className={s.keys}>
-            <kbd>+</kbd> <kbd>−</kbd> zoom <span aria-hidden="true">·</span> <kbd>Esc</kbd> close a place
+            <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move
+            {' '}<span aria-hidden="true">·</span> <kbd>+</kbd> <kbd>−</kbd> zoom
+            {' '}<span aria-hidden="true">·</span> <kbd>Esc</kbd> close a place
           </p>
         </div>
       </Popover>

@@ -46,6 +46,7 @@ import { useApp } from '@/components/AppProvider';
 import MapFilter from '@/components/MapFilter';
 import MapGuide from '@/components/MapGuide';
 import MapNav from '@/components/MapNav';
+import useMapKeys from '@/components/useMapKeys';
 import {
   showsStop, showsBookmark, readFilter, writeFilter, withStops, bmKey,
 } from '@/lib/mapFilter';
@@ -455,7 +456,7 @@ export default function MapView({
     const pressed = (event) => {
       if (!phone.matches) return;
       const path = event.composedPath ? event.composedPath() : [event.target];
-      if (path.some((node) => node instanceof Element && node.matches('.map-appearance, .gminfo'))) return;
+      if (path.some((node) => node instanceof Element && node.matches('.map-appearance, .gminfo, .map-menu'))) return;
       setSheetOpen(false);
     };
     canvas.addEventListener('pointerdown', pressed, true);
@@ -1128,29 +1129,13 @@ export default function MapView({
     if (placeCardRef.current) placeCardRef.current.scrollTop = 0;
   }, [shown && shown.id, placeMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The arrows and + and − work the map from anywhere on the page, as on Google's (components/useMapKeys).
+  useMapKeys(mapControl, { flat: mapPrefs.type !== '3d' });
   /*
-   * + and − zoom the map from anywhere on the page, as the buttons do. Not
-   * while typing, not with a modifier (that is the browser's own zoom), not
-   * under a dialog, and not while the flat map itself has the focus: Google's
-   * map answers + and − there already, and both would be two steps.
+   * Which way the 3D map faces, for the compass beside the zoom: whole
+   * degrees, told only as they change. The flat map never turns.
    */
-  const flat = mapPrefs.type !== '3d';
-  useEffect(() => {
-    const key = (e) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-      const zoom = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === '_' || e.key === '−' ? -1 : 0;
-      if (!zoom) return;
-      const t = e.target;
-      if (t instanceof Element && (t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')
-        || (flat && t.closest('.mapcanvas')))) return;
-      if (document.querySelector('[aria-modal="true"]')) return;
-      if (!mapControl.current) return;
-      e.preventDefault();
-      mapControl.current.zoomBy(zoom);
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [flat]);
+  const [heading, setHeading] = useState(0);
 
   // Escape steps back out of a place, as Back does.
   useEffect(() => {
@@ -1464,12 +1449,16 @@ export default function MapView({
     <div ref={stageRef} className={`mapstage ${m.stage}${sheet.value ? ' is-open' : ''}${sheet.value === 'full' ? ' is-full' : ''}`}
       data-sheet={sheet.leaving ? 'leaving' : undefined} data-card={floatCard.leaving ? 'leaving' : undefined}
       data-place={placeCard.leaving ? 'leaving' : undefined}>
-      <div className="mapcanvas">
+      {/* data-map-keys: the arrows move the 3D map once it has been clicked (useMapKeys). */}
+      <div className="mapcanvas" data-map-keys="">
         {mapsReady ? (
           <GoogleMap
             /* A reload opens where you left off on that day; a link to a stop or a day opens on it. */
             rememberView={{ key: `wander:map-view:${trip.id}`, tag: String(day), fresh: wantStops }}
             control={mapControl}
+            /* As Google Maps: a double click zooms, a right click or a held finger drops a pin. */
+            pinGesture="hold"
+            onHeading={setHeading}
             allow3D
             showAppearance={streetState !== 'open'}
             stops={mapStops}
@@ -1645,7 +1634,8 @@ export default function MapView({
       {mapsReady && streetState !== 'open' ? (
         <MapNav className={m.nav} fitLabel={mapStops.length ? fitLabel : null} onFit={fitStops}
           onZoom={(step) => mapControl.current?.zoomBy(step)}
-          locate={mapPrefs.type !== '3d' ? { tracking, state: whereState, onPress: locateMe } : null} />
+          locate={mapPrefs.type !== '3d' ? { tracking, state: whereState, onPress: locateMe } : null}
+          heading={mapPrefs.type === '3d' ? heading : 0} onNorth={() => mapControl.current?.resetNorth()} />
       ) : null}
 
       {mapsReady && showingFinds && !trainHop && streetState !== 'open' ? (
