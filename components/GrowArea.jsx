@@ -12,9 +12,15 @@ import { handleMessageEnter } from '@/lib/messageKeyboard';
  *
  * Desktop Enter submits; Shift+Enter and mobile Enter start a paragraph.
  * Fields without onSubmit always remain ordinary multiline textareas.
+ *
+ * `fitPlaceholder`: while empty, the field is as tall as its placeholder
+ * rather than one line, for a placeholder worth reading whole (the
+ * Assistant's suggested reply, which wraps on a phone).
  */
 const GrowArea = forwardRef(function GrowArea(
-  { value, onSubmit, onKeyDown, className = 'input', ...rest }, ref,
+  {
+    value, onSubmit, onKeyDown, className = 'input', fitPlaceholder = false, ...rest
+  }, ref,
 ) {
   const inner = useRef(null);
   useImperativeHandle(ref, () => inner.current, []);
@@ -23,15 +29,21 @@ const GrowArea = forwardRef(function GrowArea(
   // the content wants rather than the height it currently has. The cap comes
   // from CSS, and the bar only appears once the text is actually against it —
   // a permanent scrollbar in a two-line field is just clutter.
+  // A placeholder counts towards scrollHeight in some browsers and not in
+  // others, so it is measured as if it were the value, and the value put back.
+  const placeholder = rest.placeholder || '';
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;
+    const sizing = fitPlaceholder && !value && placeholder;
+    if (sizing) el.value = placeholder;
     el.style.height = 'auto';
     const cap = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
     const want = el.scrollHeight;
+    if (sizing) el.value = '';
     el.style.overflowY = want > cap ? 'auto' : 'hidden';
     el.style.height = `${Math.min(want, cap)}px`;
-  }, [value]);
+  }, [value, fitPlaceholder, placeholder]);
 
   return (
     <textarea

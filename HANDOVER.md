@@ -394,6 +394,19 @@ sends it to `gpt-4o-mini-transcribe` (60 an hour per person); the words land
 in the box, unsent. The file name must match the audio type, or OpenAI cannot
 decode it.
 
+**After an answer, the box can offer the obvious next message** — "Check my
+email for the return flight" after an answer that said to ask for that. Once
+an answer is done (`wantsReply` in `lib/askReply.js`: finished, in words, and
+no proposal, editor question or proposal error of its own), `askThread.js`
+posts the question and answer to `/api/trips/ask/reply`, where the fast model
+(`askReply`, no reasoning) returns one reply or `''`, and `cleanReply` drops
+anything too long, formatted, or a copy of the question. It is the box's
+placeholder (GrowArea's `fitPlaceholder` lets it wrap on a phone): the send
+button sends it as it is, Tab, Right or the Tab chip (keyboards only) put it
+in the box to edit, and typing replaces it. Enter on an empty box does not
+send it. It lives on the page only: `keepable` strips `reply`, so saved chats
+never carry one. Tests: `tests/ask-reply.test.mjs`.
+
 **The Assistant changes the trip, through the command bar's editor.** It has
 one function tool of our own, `change_trip({ instruction })`, beside the hosted
 web search. The model calls it with one self-contained instruction (stops by

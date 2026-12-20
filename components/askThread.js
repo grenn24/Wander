@@ -4,6 +4,7 @@ import { getClient } from '@/lib/supabase';
 import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAsk';
 import { dropPhotos, keepPhotos, photoLinks, photoPaths } from '@/lib/chatPhotos';
 import { clearOpenChats, setOpenChat } from '@/lib/askRoute';
+import { wantsReply } from '@/lib/askReply';
 
 /*
  * The trip Assistant's conversations, kept outside the page.
@@ -149,7 +150,8 @@ const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.p
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
-    searching, proposing, files, ...m
+    // `reply`: the suggested next message, only for the moment (suggestReply).
+    searching, proposing, files, reply, ...m
   }) => {
     // The original photo is a blob: address that dies with the page.
     const kept = Array.isArray(m.attachments)
@@ -466,6 +468,35 @@ async function run(tripId, question, token, { again = false, attachments = [], i
     running.delete(tripId);
     finish();
     save(tripId);
+    const now = read(tripId).messages;
+    const answered = now[now.length - 1];
+    if (wantsReply(answered)) suggestReply(tripId, answered, asked.content, token);
+  }
+}
+
+/*
+ * The reply they would most likely send next (lib/askReply.js), asked for
+ * once the answer is done, so the answer is never kept waiting for it. It
+ * lands on the answer only while that is still the last thing in the chat
+ * and nothing new has been asked; anything going wrong is simply no reply.
+ */
+async function suggestReply(tripId, answered, question, token) {
+  const key = read(tripId).key;
+  try {
+    const res = await fetch('/api/trips/ask/reply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ tripId, question, answer: answered.content }),
+    });
+    if (!res.ok) return;
+    const { reply } = await res.json();
+    if (!reply || typeof reply !== 'string') return;
+    const s = read(tripId);
+    const last = s.messages[s.messages.length - 1];
+    if (s.key !== key || s.busy || !last || last.id !== answered.id) return;
+    patchLast(tripId, (m) => ({ ...m, reply: reply.slice(0, 120) }));
+  } catch {
+    // Offline, or the page went: no suggestion, nothing to say about it.
   }
 }
 

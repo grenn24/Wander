@@ -428,6 +428,25 @@ export default function TripAsk({ trip, days, activities }) {
   const photos = files.filter((a) => a.kind === 'image');
   const docs = files.filter((a) => a.kind !== 'image');
   const listening = voice.state === 'listening';
+
+  /*
+   * The reply they would most likely send next, when the last answer makes
+   * it obvious (lib/askReply.js): the box's placeholder. The send button
+   * sends it as it is; Tab, or the Tab chip beside it, puts it in the box to
+   * change first; typing anything else replaces it. Enter alone does not
+   * send it: a reflex should not send words nobody typed.
+   */
+  const suggested = !busy && !files.length && voice.state === 'idle' && last && last.role === 'assistant'
+    && last.reply ? last.reply : '';
+  const offered = suggested && !text ? suggested : '';
+  function takeSuggestion() {
+    if (!offered) return;
+    setText(offered);
+    const el = input.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    requestAnimationFrame(() => { el.setSelectionRange(offered.length, offered.length); });
+  }
   const box = (
     <div className={s.composer}>
       {files.length ? (
@@ -446,7 +465,7 @@ export default function TripAsk({ trip, days, activities }) {
         </div>
       ) : null}
       <form className={`planbox-field${over ? ' is-over' : ''}`}
-        onSubmit={(e) => { e.preventDefault(); send(text); }}
+        onSubmit={(e) => { e.preventDefault(); send(offered || text); }}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer && e.dataTransfer.files); }}>
@@ -459,14 +478,29 @@ export default function TripAsk({ trip, days, activities }) {
           </div>
         ) : (
           <GrowArea ref={input} className={`planbox-input ${s.input}`} value={text} maxLength={2000}
-            aria-label="Your question" placeholder={empty ? 'Ask about this trip' : 'Ask a follow-up'}
+            aria-label="Your question"
+            placeholder={suggested || (empty ? 'Ask about this trip' : 'Ask a follow-up')}
+            fitPlaceholder={!!suggested}
             enterKeyHint="send"
+            onKeyDown={(e) => {
+              // Tab takes the suggestion, as Right does at the start of an empty box.
+              if (!offered || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+              if (e.key === 'Tab' || e.key === 'ArrowRight') { e.preventDefault(); takeSuggestion(); }
+            }}
             onChange={(e) => setText(e.target.value)} onSubmit={() => send(text)}
             onPaste={(e) => {
               const pasted = e.clipboardData && e.clipboardData.files;
               if (pasted && pasted.length) { e.preventDefault(); take(pasted); }
             }} />
         )}
+        {offered ? (
+          // Where there is a keyboard: what Tab does, and a click does the same.
+          <button type="button" className={s.tabKey} tabIndex={-1}
+            aria-label="Put the suggested reply in the box" data-tip="Put it in the box to change it"
+            onClick={takeSuggestion}>
+            Tab
+          </button>
+        ) : null}
         <input ref={picker} type="file" accept={ACCEPT} multiple hidden
           onChange={(e) => { take(e.target.files); e.target.value = ''; }} />
         <button className="btn ghost planbox-clip" type="button" disabled={listening}
@@ -494,8 +528,9 @@ export default function TripAsk({ trip, days, activities }) {
             <Square size={14} />
           </button>
         ) : (
-          <button type="submit" className="btn primary planbox-go" aria-label="Ask"
-            disabled={(!text.trim() && !files.length) || voice.state !== 'idle'}>
+          <button type="submit" className="btn primary planbox-go"
+            aria-label={offered ? `Send “${offered}”` : 'Ask'} data-tip={offered ? 'Send the suggested reply' : undefined}
+            disabled={(!text.trim() && !files.length && !offered) || voice.state !== 'idle'}>
             <ArrowUp size={18} />
           </button>
         )}
