@@ -42,7 +42,7 @@ export async function POST(req) {
     got = await mailAttachment(user.id, id, part, { signal: req.signal });
   } catch (e) {
     if (e && e.code === 'reconnect') {
-      return Response.json({ error: 'Connect Gmail again in Settings → Connected apps.', code: 'reconnect' }, { status: 409 });
+      return Response.json({ error: 'Gmail needs connecting again.', code: 'reconnect' }, { status: 409 });
     }
     if (e instanceof MailUnavailable) return Response.json({ error: 'Gmail cannot be read on this app yet.' }, { status: 503 });
     console.error('[gmail] attachment failed:', (e && e.message) || e);

@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import AskChanges from '@/components/AskChanges';
+import AskConnect from '@/components/AskConnect';
 import AskDesk from '@/components/AskDesk';
 import AskFiles from '@/components/AskFiles';
 import AskNotes from '@/components/AskNotes';
@@ -55,7 +56,7 @@ export default function AskReview({
     const Card = {
       desk: AskDesk, packing: AskPacking, notes: AskNotes, files: AskFiles, spending: AskSpending,
     }[kind];
-    return <Card key={kind} message={message} onMark={markAs(kind)} />;
+    return <Card key={kind} message={message} onMark={markAs(kind)} onConnect={onConnect} />;
   };
   // The stops' card also says a change is being prepared, asks a question, or why it failed.
   const shown = (kind) => (kind === 'trip'
@@ -92,6 +93,9 @@ export default function AskReview({
   return (
     <>
       {settled.map(card)}
+      {message.connect ? (
+        <AskConnect service={message.connect} live={last && !writing} onConnect={onConnect} />
+      ) : null}
       {pending.length ? (
         <ReviewContext.Provider value={review}>
           <div className={`card ${s.changes}`}>

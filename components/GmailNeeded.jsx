@@ -7,7 +7,7 @@ import { useApp } from '@/components/AppProvider';
  * Asked to check their email, with no Gmail to read: not connected, or the
  * grant has lapsed (MAIL_NOTICES, lib/mailTool.js). One button goes to Google
  * and comes back to this page, as the Assistant's calendar prompt does
- * (CalendarNeeded, components/AskChanges.jsx).
+ * (components/AskConnect.jsx).
  *
  * In the question box of whichever asked: `box` "qa" is the line under a day,
  * "cmdq" the command bar. `keep` ({ key, text }) is what they wrote, kept for

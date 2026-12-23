@@ -56,7 +56,7 @@ function when(iso) {
  */
 export default function TripAsk({ trip, days, activities }) {
   const router = useRouter();
-  const { supabase, connectCalendar, calendar } = useApp();
+  const { supabase, connectGoogle, calendar } = useApp();
   const { request } = useTrip();
   const {
     messages, busy, title, chatId, chats, chatsReady, ask, again, stop, clear, open, remove, load, rename, mark,
@@ -289,31 +289,33 @@ export default function TripAsk({ trip, days, activities }) {
   }, [empty]);
 
   /*
-   * A change that needed Google Calendar offers to connect it, which leaves
-   * for Google. The chat is held first (askThread.js); back here it is put
-   * back, and once the calendar is connected its last question is asked again.
-   * `resume` is when it was held: a connection saved after that is this one.
+   * An answer that needed Gmail or Google Calendar offers to connect it
+   * (AskConnect), which leaves for Google. The chat is held first
+   * (askThread.js); back here it is put back, and once the app is connected
+   * its last question is asked again, unless all that was waiting on it is a
+   * change to apply. `resume` is { at, again }: a connection saved after `at`
+   * is this one.
    */
-  const [resume, setResume] = useState(0);
-  const connect = useCallback(async () => {
-    await hold();
+  const [resume, setResume] = useState(null);
+  const connect = useCallback(async (service = 'calendar', { again: reask = true } = {}) => {
+    await hold({ again: reask });
     try {
-      await connectCalendar();
+      await connectGoogle(service);
     } catch (e) {
       unhold();
       throw e;
     }
-  }, [hold, unhold, connectCalendar]);
+  }, [hold, unhold, connectGoogle]);
   useEffect(() => {
     let alive = true;
     restoring.current = true;
-    takeHeld().then((at) => {
+    takeHeld().then((held) => {
       restoring.current = false;
       if (!alive) return;
       setSettled(true);
-      if (!at) return;
+      if (!held) return;
       wasEmpty.current = false;
-      setResume(at);
+      setResume(held);
     });
     return () => { alive = false; };
   }, [takeHeld]);
@@ -381,12 +383,12 @@ export default function TripAsk({ trip, days, activities }) {
   }, [chatId, want, settled, show]);
   useEffect(() => {
     if (!resume || busy) return;
-    if (calendar.at > resume) {
-      setResume(0);
+    if (calendar.at > resume.at) {
+      setResume(null);
       resumed();
-      askAgain();
+      if (resume.again) askAgain();
     } else if (calendar.error) {
-      setResume(0);
+      setResume(null);
       resumed();
       setError(calendar.error);
     }

@@ -146,7 +146,7 @@ const titleOf = (messages) => {
 // place for megabytes). What the search did is kept, so a chat reopened later
 // still shows it.
 const changed = (m) => !!(m.proposal || m.deskProposal || m.filesProposal || m.packingProposal || m.notesProposal
-  || m.spendingProposal || m.editQuestion || m.proposalError);
+  || m.spendingProposal || m.editQuestion || m.proposalError || m.connect);
 const keepable = (messages) => messages
   .filter((m) => m.role === 'user' || m.content || m.error || changed(m))
   .map(({
@@ -410,6 +410,11 @@ async function run(tripId, question, token, { again = false, attachments = [], i
           ...(ev.code ? { proposalCode: String(ev.code) } : {}),
         }));
       }
+      else if (ev.type === 'connect') {
+        // It needs their Gmail or Google Calendar: a button to connect it (AskConnect).
+        proposed = true;
+        patchLast(tripId, (m) => ({ ...m, connect: ev.app === 'gmail' ? 'gmail' : 'calendar' }));
+      }
       else if (ev.type === 'source') patchLast(tripId, (m) => ({ ...m, sources: [...(m.sources || []), { url: ev.url, title: ev.title }] }));
       else if (ev.type === 'error') failed = ev.message || 'Something went wrong. Please try again.';
       else if (ev.type === 'done') cut = !!ev.cut;
@@ -664,18 +669,23 @@ async function removeChat(tripId, chatId) {
 /*
  * Across a trip to Google and back.
  *
- * Connecting the calendar leaves the page, and coming back would start a new
+ * Connecting Gmail or the calendar leaves the page, and coming back would start a new
  * chat. So the open one is held in the tab first (sessionStorage outlives the
  * page; the sign-out above clears it) and put back on return, saved row and
- * all, for the question to be asked again once the calendar is connected.
+ * all, for the question to be asked again once it is connected.
  */
-/** Hold the open chat while the page goes to Google. Resolves when it was held. */
-async function holdChat(tripId) {
+/**
+ * Hold the open chat while the page goes to Google. Resolves when it was held.
+ * `again` false: back here its last question is not to be asked again.
+ */
+async function holdChat(tripId, { again = true } = {}) {
   await (uploads.get(tripId) || Promise.resolve());
   await (chains.get(tripId) || Promise.resolve());
   const s = read(tripId);
   const at = Date.now();
-  const base = { tripId, at, chatId: ids.get(s.key) || null };
+  const base = {
+    tripId, at, again, chatId: ids.get(s.key) || null,
+  };
   try {
     sessionStorage.setItem(HELD, JSON.stringify({ ...base, title: s.title || '', messages: keepable(s.messages) }));
   } catch {
@@ -689,22 +699,23 @@ function dropHeld() {
   try { sessionStorage.removeItem(HELD); } catch { /* blocked */ }
 }
 
-/** The chat held for this trip, put back. Resolves when it was held, or 0. */
+/** The chat held for this trip, put back. Resolves { at, again }: when it was held, and whether to ask again; or null. */
 function takeHeld(tripId) {
   if (taken.has(tripId)) return taken.get(tripId);
   const job = (async () => {
     let held = null;
     try { held = JSON.parse(sessionStorage.getItem(HELD) || 'null'); } catch { /* blocked or garbled */ }
-    if (!held || held.tripId !== tripId) return 0;
+    if (!held || held.tripId !== tripId) return null;
     dropHeld();
-    if (!(Date.now() - held.at < 30 * 60000)) return 0;
+    if (!(Date.now() - held.at < 30 * 60000)) return null;
+    const back = { at: held.at, again: held.again !== false };
     if (Array.isArray(held.messages) && held.messages.length) {
       const key = uid();
       if (held.chatId) ids.set(key, held.chatId);
       set(tripId, { key, messages: held.messages, busy: false, title: held.title || '' });
-      return held.at;
+      return back;
     }
-    return held.chatId && (await openChat(tripId, held.chatId)) === true ? held.at : 0;
+    return held.chatId && (await openChat(tripId, held.chatId)) === true ? back : null;
   })();
   taken.set(tripId, job);
   return job;
@@ -712,7 +723,7 @@ function takeHeld(tripId) {
 
 /** Picked up where it left off: coming back to the tab is not another return. */
 function resumedHeld(tripId) {
-  taken.set(tripId, Promise.resolve(0));
+  taken.set(tripId, Promise.resolve(null));
 }
 
 /** The open conversation for one trip, the saved ones, and what can be done with them. */
@@ -742,7 +753,7 @@ export function useAskThread(tripId) {
     remove: useCallback((id) => removeChat(tripId, id), [tripId]),
     rename: useCallback((title) => renameChat(tripId, title), [tripId]),
     mark: useCallback((id, patch, field) => markProposal(tripId, id, patch, field), [tripId]),
-    hold: useCallback(() => holdChat(tripId), [tripId]),
+    hold: useCallback((opts) => holdChat(tripId, opts), [tripId]),
     unhold: dropHeld,
     takeHeld: useCallback(() => takeHeld(tripId), [tripId]),
     resumed: useCallback(() => resumedHeld(tripId), [tripId]),

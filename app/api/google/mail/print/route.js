@@ -29,7 +29,7 @@ export async function POST(req) {
     return Response.json(mail, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     if (e && e.code === 'reconnect') {
-      return Response.json({ error: 'Connect Gmail again in Settings → Connected apps.', code: 'reconnect' }, { status: 409 });
+      return Response.json({ error: 'Gmail needs connecting again.', code: 'reconnect' }, { status: 409 });
     }
     if (e instanceof MailUnavailable) {
       return Response.json({ error: 'Gmail cannot be read on this app yet.' }, { status: 503 });

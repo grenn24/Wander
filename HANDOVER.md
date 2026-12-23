@@ -494,7 +494,13 @@ Gmail is connected — it needs no `activity_files` table. The prompt says to
 read one only when the email's own text lacks what was asked. The day line and
 command bar still read email text only. Only the asker's own inbox, never a
 co-traveller's; nothing from it is stored except the answer and subjects in
-their private chat. Google side: the Gmail API must be enabled in the OAuth
+their private chat. **Connecting happens in the chat, never by sending them to
+Settings** (`lib/connectAsk.js`): with Gmail or Calendar not connected the model
+has `connect_app({ app })`, which ends the answer with a button
+(`components/AskConnect.jsx`); a connection found lapsed mid-search puts the
+same button there (`connect` event). The chat is held across Google's consent
+screen and the question asked again on return; a Files or Spending card whose
+Apply needs Gmail comes back to that card instead (`again: false`). Google side: the Gmail API must be enabled in the OAuth
 client's Cloud project, and `gmail.readonly` is a restricted scope — fine for
 test users, but opening it to everyone needs Google's verification and a
 security assessment.

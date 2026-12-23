@@ -31,7 +31,7 @@ test('only a finished answer in words, with nothing of its own to act on, gets a
   assert.equal(wantsReply({ ...done, error: 'Something went wrong.' }), false);
   assert.equal(wantsReply({ ...done, content: '  ' }), false);
   // A change to approve, or the editor's question with its own options, is the next step already.
-  for (const k of ['proposal', 'deskProposal', 'filesProposal', 'packingProposal', 'notesProposal', 'spendingProposal', 'editQuestion', 'proposalError']) {
+  for (const k of ['proposal', 'deskProposal', 'filesProposal', 'packingProposal', 'notesProposal', 'spendingProposal', 'editQuestion', 'proposalError', 'connect']) {
     assert.equal(wantsReply({ ...done, [k]: { state: 'pending' } }), false, k);
   }
   assert.equal(wantsReply(null), false);

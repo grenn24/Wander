@@ -6,7 +6,7 @@ import {
 } from '@/lib/aiClaude';
 import { userFromRequest, notSignedIn, asUser } from '@/lib/supabaseServer';
 import { tripContext, cleanSourceUrl, cleanAttachments, searchStep } from '@/lib/tripAsk';
-import { commandCalendar, calendarConfigured } from '@/lib/googleCal';
+import { commandCalendar, calendarConfigured, unconnected } from '@/lib/googleCal';
 import { editCalendar, ownTurns } from '@/lib/commandCalendar';
 import {
   proposeEdits, editActivities, editHistory, ASSISTANT_ROUTES,
@@ -20,6 +20,9 @@ import {
   mailConnected, searchMail, mailForModel, MailUnavailable, readMail, mailAttachment,
 } from '@/lib/gmail';
 import { MAIL_SEARCH, MAIL_SEARCHES } from '@/lib/mailTool';
+import {
+  connectTool, connectApp, connectRules, GMAIL_LAPSED,
+} from '@/lib/connectAsk';
 import {
   FILES_TOOL, cleanFilesCall, emailsNamed, filesByStop, fileFor,
 } from '@/lib/filesAsk';
@@ -199,7 +202,7 @@ const ONE_CHANGE = '- One change per answer: call one of change_trip, change_des
 const CHANGE_NOTED = 'Noted: shown to them to approve once the answer ends. Do not call it again.';
 
 const MAIL_OFF = `Their email
-- Their Gmail is not connected, so you cannot read their email. If they ask you to, say they can connect Gmail in Settings → Connected apps.`;
+- You cannot read their email in this answer.`;
 
 // Files read in one answer, on the trip's stops and attached to emails
 // together, before it has to answer with what it has.
@@ -371,7 +374,7 @@ export async function POST(req) {
    */
   const db = asUser(req);
   if (!db) return notSignedIn();
-  const [trip, acts, pack, people, desk, mail, stored, spent] = await Promise.all([
+  const [trip, acts, pack, people, desk, mail, stored, spent, missing] = await Promise.all([
     db.from('trips').select('*').eq('id', tripId).maybeSingle(),
     db.from('activities').select('*').eq('trip_id', tripId).order('day').order('sort_order'),
     // With ids: change_packing names items by them (lib/packingAsk.js).
@@ -385,6 +388,8 @@ export async function POST(req) {
     // With ids: change_spending names entries by them (lib/spendingAsk.js).
     db.from('trip_expenses').select('id, label, amount, currency, amount_trip, trip_currency, rate, rate_on, rate_from, spent_on, category, paid_by, activity_id, receipt_name, created_at')
       .eq('trip_id', tripId).order('created_at'),
+    // The Google apps the answer can offer to connect (lib/connectAsk.js).
+    unconnected(user.id),
   ]);
   if (trip.error || acts.error) {
     console.error('[ask] could not read the trip:', (trip.error || acts.error).message);
@@ -456,7 +461,9 @@ ${spendingContext(expenses, people.data || [], tripCurrency)}` : ''}`;
 
 ${times}
 
-${mail ? MAIL_ON : MAIL_OFF}
+${mail ? MAIL_ON : MAIL_OFF}${missing.length ? `
+
+${connectRules(missing)}` : ''}
 
 ${filesOn ? FILES_ON : FILES_OFF}
 
@@ -487,6 +494,7 @@ ${context}`;
         ...(spendingOn ? [SPENDING_TOOL] : []),
         ...(withMail ? [MAIL_TOOL] : []), ...(readsLeft && canRead ? [READ_TOOL] : []),
         ...(readsLeft && mail ? [EMAIL_READ_TOOL] : []),
+        ...(missing.length ? [connectTool(missing)] : []),
       ],
       // One call at a time: a change carries every change in one instruction,
       // and an email search is answered before the next.
@@ -509,6 +517,7 @@ ${context}`;
       CHANGE_TOOL, DESK_TOOL, ...(filesOn ? [FILES_TOOL] : []), PACKING_TOOL, NOTES_TOOL,
       ...(spendingOn ? [SPENDING_TOOL] : []),
       ...(mail ? [MAIL_TOOL, EMAIL_READ_TOOL] : []), ...(canRead ? [READ_TOOL] : []),
+      ...(missing.length ? [connectTool(missing)] : []),
     ].map(claudeTool),
   ] : null;
   // `container`: where its web searches filter their results, kept across rounds.
@@ -600,6 +609,7 @@ ${context}`;
       let packingCall = null; // what change_packing asked for
       let notesCall = null; // what change_notes asked for
       let spendingCall = null; // what change_spending asked for
+      let connect = ''; // the app the answer needs connected, offered under it
       const readEmails = new Map(); // id -> email, every one an email search read in this answer
       let calendar = null; // read as soon as a change is on its way
       let wrote = false; // words already sent, so a later round's start on a new paragraph
@@ -661,6 +671,7 @@ ${context}`;
         if (item.name === 'change_packing' && args) packingCall = args;
         if (item.name === 'change_notes' && args) notesCall = args;
         if (item.name === 'change_spending' && args) spendingCall = args;
+        if (item.name === 'connect_app') connect = connectApp(args, missing) || connect;
         if (item.name === 'search_email') round.mail = item;
         if (item.name === READ_TOOL.name || item.name === EMAIL_READ_TOOL.name) round.read = item;
       };
@@ -849,8 +860,9 @@ ${context}`;
             if (req.signal.aborted) throw e;
             console.warn('[ask] gmail search failed:', (e && e.message) || e);
             step.failed = true;
+            if (e && e.code === 'reconnect') connect = 'gmail';
             output = e && e.code === 'reconnect'
-              ? 'Their Gmail is no longer connected. Say they can connect it again in Settings → Connected apps, and answer what you can without it.'
+              ? GMAIL_LAPSED
               : e instanceof MailUnavailable
                 ? 'Gmail cannot be searched on this app yet. Say so, and answer what you can without it.'
                 : 'Their Gmail could not be searched just now. Say so, and answer what you can without it.';
@@ -925,8 +937,9 @@ ${context}`;
           } catch (e) {
             if (req.signal.aborted) throw e;
             console.warn('[ask] could not fetch an email attachment:', (e && e.message) || e);
+            if (e && e.code === 'reconnect') connect = 'gmail';
             output = e && e.code === 'reconnect'
-              ? 'Their Gmail is no longer connected. Say they can connect it again in Settings → Connected apps, and answer what you can without it.'
+              ? GMAIL_LAPSED
               : e instanceof MailUnavailable
                 ? 'Gmail cannot be read on this app yet. Say so, and answer what you can without it.'
                 : 'The attachment could not be opened just now. Say so.';
@@ -1104,6 +1117,10 @@ ${context}`;
             }
           });
           if (open && !req.signal.aborted) proposalEvents(jobs.map(([kind], i) => [kind, settled[i]])).forEach(send);
+        }
+        // A change that needed the calendar offers to connect it on its own card.
+        if (finished && connect && !(connect === 'calendar' && changes.length)) {
+          send({ type: 'connect', app: connect });
         }
         if (finished) send(finished);
       } catch (e) {

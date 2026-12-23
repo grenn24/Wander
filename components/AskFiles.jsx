@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
+import AskConnect from '@/components/AskConnect';
 import { useReviewSection } from '@/components/reviewSection';
 import { RowActions } from '@/components/ReviewRow';
 import { savedWithout, without } from '@/lib/askProposals';
@@ -50,7 +51,7 @@ function itineraryAt(tripId, stops) {
  * fetched and stored by the server (/api/google/mail/save). A change that
  * fails leaves the others saved; Apply again tries only what is left.
  */
-export default function AskFiles({ message, onMark }) {
+export default function AskFiles({ message, onMark, onConnect }) {
   const { supabase } = useApp();
   const {
     tripId, activities, members = [], files, removeFile, reloadFiles,
@@ -62,6 +63,7 @@ export default function AskFiles({ message, onMark }) {
   const [review, applyWith] = useReviewSection('files');
   const [step, setStep] = useState(0);
   const [problems, setProblems] = useState([]);
+  const [lapsed, setLapsed] = useState(false); // their Gmail needs connecting again to save the rest
 
   if (!items.length) {
     return (
@@ -111,7 +113,7 @@ export default function AskFiles({ message, onMark }) {
           }),
         });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error || `Couldn't attach “${it.name}”.`);
+        if (!res.ok) throw Object.assign(new Error(body.error || `Couldn't attach “${it.name}”.`), { code: body.code });
         return;
       }
       const file = it.source === 'email'
@@ -143,9 +145,11 @@ export default function AskFiles({ message, onMark }) {
     if (!supabase || busy) return false;
     setBusy(true);
     setProblems([]);
+    setLapsed(false);
     const { data } = await supabase.auth.getSession();
     const token = data && data.session && data.session.access_token;
     const failed = [];
+    let needsGmail = false;
     for (let i = 0; i < items.length; i += 1) {
       if (saved.has(i)) continue;
       setStep(i + 1);
@@ -155,18 +159,20 @@ export default function AskFiles({ message, onMark }) {
         await one(items[i], token);
         saved.add(i);
       } catch (e) {
+        if (e && e.code === 'reconnect') { needsGmail = true; continue; }
         failed.push((e && e.message) || 'Something went wrong.');
       }
     }
     if (reloadFiles) reloadFiles();
     setBusy(false);
-    if (!failed.length) {
+    if (!failed.length && !needsGmail) {
       onMark(message.id, { state: 'applied', saved: [...saved], at: new Date().toISOString() });
       return true;
     }
     // What was saved is kept with the chat, so trying again cannot save it twice.
     if (saved.size) onMark(message.id, { saved: [...saved] });
     setProblems(failed);
+    setLapsed(needsGmail);
     return false;
   }
   applyWith(apply);
@@ -213,6 +219,7 @@ export default function AskFiles({ message, onMark }) {
           {problems.map((x, i) => <div key={i /* eslint-disable-line react/no-array-index-key */}>{x}</div>)}
         </div>
       ) : null}
+      {lapsed ? <AskConnect service="gmail" live again={false} onConnect={onConnect} /> : null}
       {/* In the review, its one Apply and Discard are the review's. */}
       {review ? null : (
         <div className="cmd-actions">

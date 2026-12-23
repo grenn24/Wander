@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
+import AskConnect from '@/components/AskConnect';
 import { useReviewSection } from '@/components/reviewSection';
 import { RowActions } from '@/components/ReviewRow';
 import { savedWithout, without } from '@/lib/askProposals';
@@ -30,7 +31,7 @@ const ICONS = { add: Receipt, edit: Pencil, remove: Trash2 };
  * Apply again tries only what is left, and an added entry keeps the id the
  * server gave it, so it cannot be added twice.
  */
-export default function AskSpending({ message, onMark }) {
+export default function AskSpending({ message, onMark, onConnect }) {
   const { supabase } = useApp();
   const {
     tripId, members = [], expenses = [], saveExpense, removeExpense, reloadExpenses,
@@ -43,6 +44,7 @@ export default function AskSpending({ message, onMark }) {
   const [review, applyWith] = useReviewSection('spending');
   const [step, setStep] = useState('');
   const [problems, setProblems] = useState([]);
+  const [lapsed, setLapsed] = useState(false); // their Gmail needs connecting again to save the rest
 
   if (!items.length) {
     return (
@@ -97,11 +99,13 @@ export default function AskSpending({ message, onMark }) {
     if (!supabase || busy) return false;
     setBusy(true);
     setProblems([]);
+    setLapsed(false);
     const { data } = await supabase.auth.getSession();
     const token = data && data.session && data.session.access_token;
     const { steps, leftOut } = spendingSaves(p, expenses);
     const todo = steps.filter((st) => !saved.has(st.index));
     const failed = [];
+    let needsGmail = false;
     for (let i = 0; i < todo.length; i += 1) {
       const st = todo[i];
       setStep(`${i + 1} of ${todo.length}`);
@@ -118,11 +122,12 @@ export default function AskSpending({ message, onMark }) {
         }
         saved.add(st.index);
       } catch (e) {
+        if (e && e.code === 'reconnect') { needsGmail = true; continue; }
         failed.push((e && e.message) || 'Something went wrong.');
       }
     }
     setBusy(false);
-    if (!failed.length) {
+    if (!failed.length && !needsGmail) {
       onMark(message.id, {
         state: 'applied', saved: [...saved], leftOut, at: new Date().toISOString(),
       });
@@ -132,6 +137,7 @@ export default function AskSpending({ message, onMark }) {
     // What was saved is kept with the chat, so trying again cannot save it twice.
     if (saved.size) onMark(message.id, { saved: [...saved] });
     setProblems(failed);
+    setLapsed(needsGmail);
     return false;
   }
   applyWith(apply);
@@ -178,6 +184,7 @@ export default function AskSpending({ message, onMark }) {
           {problems.map((x, i) => <div key={i /* eslint-disable-line react/no-array-index-key */}>{x}</div>)}
         </div>
       ) : null}
+      {lapsed ? <AskConnect service="gmail" live again={false} onConnect={onConnect} /> : null}
       {/* In the review, its one Apply and Discard are the review's. */}
       {review ? null : (
         <div className="cmd-actions">

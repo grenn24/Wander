@@ -1,16 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowRight, CalendarClock, CalendarDays, Check, Loader2, Sparkles, X,
+  ArrowRight, CalendarDays, Check, Loader2, Sparkles, X,
 } from 'lucide-react';
-import { useApp } from '@/components/AppProvider';
 import { useTrip } from '@/components/TripProvider';
 import useApplyChanges from '@/components/useApplyChanges';
 import useKept from '@/components/useKept';
 import PlaceReview from '@/components/PlaceReview';
+import AskConnect from '@/components/AskConnect';
 import ChangeList from '@/components/ChangeList';
 import { useReviewSection } from '@/components/reviewSection';
 import { expandAll, joinStopEdits } from '@/lib/tripChanges';
@@ -49,53 +49,6 @@ function itineraryAt(tripId, touched) {
  * and what happened is kept with the chat: an applied change says so, and is
  * never offered again.
  */
-/**
- * The change needed their Google Calendar, which is not connected: a button
- * to connect it rather than an error. The chat is held while the page goes
- * to Google, and the question is asked again once it is back and connected
- * (TripAsk). Only on the last answer; an older one just says what happened.
- */
-function CalendarNeeded({ live, onConnect }) {
-  const { calendar } = useApp();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const going = busy || calendar.saving;
-
-  // Back from Google's consent screen can bring this page back as it was left.
-  useEffect(() => {
-    const back = (e) => { if (e.persisted) setBusy(false); };
-    window.addEventListener('pageshow', back);
-    return () => window.removeEventListener('pageshow', back);
-  }, []);
-
-  async function connect() {
-    setErr(''); setBusy(true);
-    try {
-      // Leaves for Google, so the spinner stays until the page goes.
-      await onConnect();
-    } catch (e) {
-      setErr((e && e.message) || 'Could not start the connection.');
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className={`cmdq ${s.changesAsk}`}>
-      <p className="cmdq-ask"><CalendarClock size={14} aria-hidden="true" />This needs your Google Calendar.</p>
-      {live ? (
-        <div className="cmdq-foot">
-          <span className="tiny dim">You&rsquo;ll come back to this chat.</span>
-          <button className="btn sm primary" type="button" disabled={going} onClick={connect}>
-            {going ? <Loader2 size={14} className="spin" /> : <CalendarClock size={14} />}
-            {' '}Connect Google Calendar
-          </button>
-        </div>
-      ) : null}
-      {err ? <p className="err" role="alert">{err}</p> : null}
-    </div>
-  );
-}
-
 export default function AskChanges({
   message, writing, last, onMark, onReply, onConnect,
 }) {
@@ -123,7 +76,7 @@ export default function AskChanges({
 
   if (message.proposalError) {
     if (message.proposalCode === 'reconnect') {
-      return <CalendarNeeded live={last && !writing} onConnect={onConnect} />;
+      return <AskConnect service="calendar" live={last && !writing} onConnect={onConnect} />;
     }
     return <p className="err" role="alert">{message.proposalError}</p>;
   }

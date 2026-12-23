@@ -402,8 +402,6 @@ export default function AppProvider({ children }) {
     if (error) throw error;
   }, [supabase, user]);
 
-  const connectCalendar = useCallback(() => connectGoogle('calendar'), [connectGoogle]);
-
   const sendReset = useCallback(async (email) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       // Back to where the new password is chosen. This used to be /trips,
@@ -443,13 +441,13 @@ export default function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName, clock,
-    signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
+    signIn, signUp, signInWithGoogle, connectGoogle, calendar, googleRev, googleChanged,
     sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail, askConfirm,
   }), [
     supabase, user, session, sessionRevision, phase, displayName, saveDisplayName, clock,
-    signIn, signUp, signInWithGoogle, connectGoogle, connectCalendar, calendar, googleRev, googleChanged,
+    signIn, signUp, signInWithGoogle, connectGoogle, calendar, googleRev, googleChanged,
     sendReset, signOut,
     resetting, linkError, changePassword, endReset, clearLinkError,
     pushToast, dismissToast, fail, askConfirm,
