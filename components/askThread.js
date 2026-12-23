@@ -5,6 +5,7 @@ import { attachmentNote, changeNote, settledSteps, withStep } from '@/lib/tripAs
 import { dropPhotos, keepPhotos, photoLinks, photoPaths } from '@/lib/chatPhotos';
 import { clearOpenChats, setOpenChat } from '@/lib/askRoute';
 import { wantsReply } from '@/lib/askReply';
+import { withDraft } from '@/lib/askDraft';
 
 /*
  * The trip Assistant's conversations, kept outside the page.
@@ -645,6 +646,27 @@ function markProposal(tripId, messageId, patch, field = 'proposal') {
   if (!s.busy) save(tripId);
 }
 
+/**
+ * An email or message in an answer, changed by them (AskDraft): written back
+ * into the answer's own words, so the chat keeps it and the next question is
+ * asked about what it says now (lib/askDraft.js).
+ */
+function editDraft(tripId, messageId, n, draft) {
+  const s = read(tripId);
+  let hit = false;
+  const messages = s.messages.map((m) => {
+    if (m.id !== messageId || m.status === 'writing') return m;
+    const content = withDraft(m.content, n, draft);
+    if (content === m.content) return m;
+    hit = true;
+    return { ...m, content, draftEdited: true };
+  });
+  if (!hit) return;
+  set(tripId, { ...s, messages });
+  // Another answer still being written is saved, with this, when it finishes.
+  if (!s.busy) save(tripId);
+}
+
 /** Delete a conversation for good. Resolves false when it could not be. */
 async function removeChat(tripId, chatId) {
   const client = getClient();
@@ -753,6 +775,7 @@ export function useAskThread(tripId) {
     remove: useCallback((id) => removeChat(tripId, id), [tripId]),
     rename: useCallback((title) => renameChat(tripId, title), [tripId]),
     mark: useCallback((id, patch, field) => markProposal(tripId, id, patch, field), [tripId]),
+    editDraft: useCallback((id, n, draft) => editDraft(tripId, id, n, draft), [tripId]),
     hold: useCallback((opts) => holdChat(tripId, opts), [tripId]),
     unhold: dropHeld,
     takeHeld: useCallback(() => takeHeld(tripId), [tripId]),

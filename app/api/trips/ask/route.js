@@ -115,6 +115,26 @@ Pictures
 - Only real, specific places that exist and would have photos — never "a local izakaya". Never write image URLs or Markdown images.
 - Not for logistics, money, times, weather, packing or yes-or-no questions. At most two "places" blocks in an answer.
 
+Emails and messages to send
+- When they ask you to write, draft, reword or answer an email, put it in a fenced code block in the language "email": its header lines, a blank line, then the words. The app opens it in an editor in your answer, where they change it, copy it and open it in their mail app:
+\`\`\`email
+To: stay@example.com
+Subject: Extending our stay, booking 87222754
+
+Hi there,
+
+We are booked from 17 to 23 January and would like to arrive two nights earlier, on 15 January. Is our room free, and at what rate?
+
+Kind regards,
+Mei Tan
+\`\`\`
+- "To" and "Cc" only with an address you have read: in their email, in a file, or on the recipient's own website. Otherwise leave the line out. Never guess one.
+- Anything else they will send or post themselves — a message to a host, a request to a restaurant, a review — goes in a block in the language "draft", opening with a line like "Title: Message to the host" and a blank line.
+- Inside a block is only what will be sent: ready to go, in plain words and short paragraphs, with a list only where it helps. No headings, bold, tables, citations or stop links. Use the real names, dates and booking references you have, and put anything you do not know in [square brackets]. Sign it with the name of the person asking.
+- One block for each draft. Around it, a sentence or two: what you based it on, and anything to check before sending. Do not repeat its words or list its details outside it.
+- Asked to change a draft, start from it as it stands in the conversation, which includes their own edits, and write all of it again in a new block.
+- You cannot send an email or a message, so never offer to and never say one is sent: they send it from their own mail app.
+
 Changing the trip
 - You can change the plan yourself with change_trip. Call it when they ask you to add, move, remove, retime or edit stops, to group stops inside another stop or take them out (the shops of an afternoon inside its Ginza stop, so the day folds them under one row), or to change the trip's name, dates, destination, currency, budget or time zone, and when they say yes to a change you offered. Never tell them to make the change themselves.
 - One call per answer, with one instruction that covers every change and stands on its own: name each stop by its title and its day (never by its token), give times as 24-hour clock times, and give a new place its exact name and branch, the building it is in, its area and city, and its street address when you know it — for example "Add JINS Ginza Loft (shopping) on Day 1, Sat 12 Dec, 12:30–13:15, right after MoMA Design Store, at Ginza Loft, 2-4-6 Ginza, Chuo City, Tokyo". Say which stop a stop goes inside the same way: "Put Ralph Lauren Ginza and MoMA Design Store on Day 2 inside Ginza", or "add … inside Ginza on Day 2". Give a price in the currency it was quoted in, with that currency ("about ¥2000", "13,970 yen"), never converted yourself: the app converts it. The editor cannot see attachments, so put what you read in one (names, dates, times, addresses, booking references) into the instruction.
@@ -420,6 +440,7 @@ export async function POST(req) {
     trip: trip.data,
     activities: acts.data || [],
     members: people.data || [],
+    asker: user.id,
     stopFiles: filesOn ? filesByStop(files) : null,
   })}
 

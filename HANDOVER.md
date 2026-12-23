@@ -407,6 +407,28 @@ in the box to edit, and typing replaces it. Enter on an empty box does not
 send it. It lives on the page only: `keepable` strips `reply`, so saved chats
 never carry one. Tests: `tests/ask-reply.test.mjs`.
 
+**An email or message it writes is an editor in the answer** (23 December
+2026). The model puts it in an ` ```email ` block (`To:`, `Cc:`, `Subject:`, a
+blank line, the words) or a ` ```draft ` block (`Title:`, then the words): text,
+not JSON, so it can be read while it streams. `lib/askDraft.js` finds, reads
+and writes them; `components/AskDraft.jsx` draws the card, on the notes page's
+own editor (`NotesEditor`, `compact`). Read-only until the answer is done, then
+edited in place, copied (formatted and plain, `lib/draftText.js`), or opened in
+Gmail or the mail app by a link. A link carries plain text and only so much of
+it (Windows opens nothing past about 2,000 characters), so a long one leaves the
+body out and copies it instead. **The answer is the one copy**: an edit is
+written back into `message.content` (`withDraft`, `editDraft` in
+`askThread.js`), so the saved chat, "Copy answer" and the model's next turn all
+have it; `draftEdited` tells the model it was changed. No schema change. An
+email written into the prose instead (every chat from before this, or an answer
+that forgets the block) becomes one when it has a subject, a greeting and a
+sign-off and the line before offers it to be sent; one the answer only quotes
+stays words. Nothing can be sent from Wander (`gmail.readonly`), so the prompt
+says so and `cleanReply` drops a suggested "Yes, send it". The trip context now
+says who is asking, for the signature. Tests: `tests/ask-draft.test.mjs`. The
+prompt has not been run against the live model: the card was checked in a
+browser with a stand-in database and a canned stream.
+
 **The Assistant changes the trip, through the command bar's editor.** It has
 one function tool of our own, `change_trip({ instruction })`, beside the hosted
 web search. The model calls it with one self-contained instruction (stops by

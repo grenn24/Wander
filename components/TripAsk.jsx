@@ -60,7 +60,7 @@ export default function TripAsk({ trip, days, activities }) {
   const { request } = useTrip();
   const {
     messages, busy, title, chatId, chats, chatsReady, ask, again, stop, clear, open, remove, load, rename, mark,
-    hold, unhold, takeHeld, resumed,
+    hold, unhold, takeHeld, resumed, editDraft,
   } = useAskThread(trip.id);
   const empty = !messages.length;
   const [text, setText] = useState('');
@@ -153,6 +153,13 @@ export default function TripAsk({ trip, days, activities }) {
   const sendRef = useRef(send);
   sendRef.current = send;
   const reply = useCallback((said) => sendRef.current(said), []);
+
+  // An email or message edited in the answer it came in. The page stays where
+  // it is: following the end is for an answer that is being written.
+  const draftEdited = useCallback((id, n, draft) => {
+    pinned.current = false;
+    editDraft(id, n, draft);
+  }, [editDraft]);
 
   /*
    * Handed over from the command bar (lib/askHandoff.js): asked at once, in
@@ -691,7 +698,7 @@ export default function TripAsk({ trip, days, activities }) {
           <AskAnswer key={m.id} message={m} last={i === messages.length - 1 && !busy}
             trip={trip} days={days} activities={activities}
             onOpenStop={openStop} onAddPlace={addPlace} onAgain={askAgain} onMark={mark} onReply={reply}
-            onConnect={connect} />
+            onConnect={connect} onDraft={draftEdited} />
         )))}
       </div>
       <div ref={end} className={s.end} />

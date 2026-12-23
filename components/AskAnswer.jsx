@@ -13,6 +13,7 @@ import {
   parsePlacesSpec, sourceSite, stopFor, stripCiteTags, tidyCitations,
 } from '@/lib/tripAsk';
 import { clockRehype, clockText } from '@/lib/clock';
+import { copiedAnswer, draftBlocks, draftKind, readyDrafts } from '@/lib/askDraft';
 import AskSearch from './AskSearch';
 import AskReview from '@/components/AskReview';
 import Waiting, { Skel } from '@/components/Waiting';
@@ -29,6 +30,12 @@ const AskMap = dynamic(() => retryImport(() => import('./AskMap')), {
 const AskPlaces = dynamic(() => retryImport(() => import('./AskPlaces')), {
   ssr: false,
   loading: () => <PicturesPending />,
+});
+
+// The editor for an email or message it wrote, likewise (it brings Tiptap).
+const AskDraft = dynamic(() => retryImport(() => import('./AskDraft')), {
+  ssr: false,
+  loading: () => <Waiting label="Opening the draft"><Skel h={220} style={{ display: 'block', borderRadius: 14, margin: '6px 0 16px' }} /></Waiting>,
 });
 
 const PLUGINS = [remarkGfm];
@@ -110,21 +117,32 @@ function MapBlock({ raw, writing, ctx }) {
  * GitHub's flavour (tables, task lists, strikethrough), with the parts that
  * point back into the app drawn as the app draws them: a stop the answer
  * names opens that stop, a ```map block is a map, a ```places block is
- * pictures of places. A change it proposed to the trip sits under the words,
+ * pictures of places, an ```email or ```draft block is an editor for something
+ * they will send (AskDraft). A change it proposed to the trip sits under the words,
  * to apply or discard (AskChanges). No raw HTML but a line break, and no image from anywhere the answer
  * names — a search result can put words in an answer, and a picture would be
  * a request to whatever server it named. The pictures are Google's, through
  * our own photo route, found by the place's name.
  */
 function AskAnswer({
-  message, last, trip, days, activities, onOpenStop, onAddPlace, onAgain, onMark, onReply, onConnect,
+  message, last, trip, days, activities, onOpenStop, onAddPlace, onAgain, onMark, onReply, onConnect, onDraft,
 }) {
   const writing = message.status === 'writing';
   // What the renderers read. A ref rather than a dependency, so the renderers
   // keep one identity for the life of the answer: a new one would remount
   // every map in it, and each map is a billed load.
   const ctx = useRef({});
-  ctx.current = { trip, days, activities, onOpenStop, onAddPlace, writing };
+  // Saved answers from before this was caught still carry web search's raw
+  // tags; and once it is finished, an email written into the prose is a draft too.
+  const content = useMemo(
+    () => (writing ? stripCiteTags(message.content) : readyDrafts(message.content)),
+    [writing, message.content],
+  );
+  const drafts = useMemo(() => draftBlocks(content), [content]);
+  ctx.current = {
+    trip, days, activities, onOpenStop, onAddPlace, writing, drafts,
+    onDraft: (n, draft) => onDraft(message.id, n, draft),
+  };
 
   const components = useMemo(() => ({
     a({ href, children, node }) {
@@ -176,6 +194,16 @@ function AskAnswer({
       // A map's notes and a place's caption, meta and text are words too.
       if (lang === 'map') return <MapBlock raw={clockText(text)} writing={ctx.current.writing} ctx={ctx.current} />;
       if (lang === 'places') return <PlacesBlock raw={clockText(text)} writing={ctx.current.writing} ctx={ctx.current} />;
+      const kind = draftKind(lang, text);
+      if (kind) {
+        // Which of the answer's drafts this is, by the line it opens on.
+        const line = node.position && node.position.start.line;
+        const n = ctx.current.drafts.findIndex((d) => d.line === line);
+        return (
+          <AskDraft kind={kind} raw={text} writing={ctx.current.writing}
+            onSave={(draft) => { if (n >= 0) ctx.current.onDraft(n, draft); }} />
+        );
+      }
       return (
         <div className={s.code}>
           <div className={s.codeHead}>
@@ -218,8 +246,6 @@ function AskAnswer({
     if (!sites.some((x) => x.url === src.url)) sites.push(src);
   });
 
-  // Saved answers from before this was caught still carry the raw tags.
-  const content = stripCiteTags(message.content);
   const waiting = writing && !content;
   const steps = Array.isArray(message.steps) ? message.steps : NO_STEPS;
   return (
@@ -262,7 +288,7 @@ function AskAnswer({
 
       {!writing && (content || message.error) ? (
         <div className={s.acts}>
-          {content ? <CopyButton text={content} label="Copy answer" /> : null}
+          {content ? <CopyButton text={copiedAnswer(content)} label="Copy answer" /> : null}
           {last ? (
             <button type="button" className="btn ghost sm icon-btn" data-tip="Ask again" aria-label="Ask again" onClick={onAgain}>
               <RotateCw size={15} />

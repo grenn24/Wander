@@ -25,6 +25,10 @@ import s from './Notes.module.css';
  * open what the other wrote: headings, bold, italic, strikethrough, code,
  * links, lists, checklists, quotes, code blocks and rules. Anything else (a
  * table, an image, HTML) is kept as written and shown read-only.
+ *
+ * An email or message the Assistant drafts (components/AskDraft.jsx) is edited
+ * here too, `compact`: only the buttons a message needs, and no more height
+ * than its words.
  */
 
 // The toolbar is wider than a phone: its cut edge fades until it is scrolled to the end.
@@ -168,8 +172,12 @@ const EXTENSIONS = [
   NotesTaskItem,
   NotesRaw,
   NotesRawInline,
-  Placeholder.configure({ placeholder: 'Visa notes, transit passes, restaurant shortlist, who is paying for what…' }),
 ];
+
+// The buttons in a compact editor: what an email or a message is written with.
+const COMPACT_TOOLS = ['bold', 'italic', 'link', 'bullets', 'numbers'];
+// Kept clear of the caret as it moves, in the Assistant: the chat's name above, the question box below.
+const COMPACT_ROOM = { top: 120, bottom: 150, left: 0, right: 0 };
 
 const SINGLE_URL = /^\s*(https?:\/\/|www\.)\S+\s*$/i;
 
@@ -183,30 +191,59 @@ function hrefFrom(input) {
   return '';
 }
 
-export default function NotesEditor({ text, onChange }) {
+/* The text as the editor will show it, where the editor is not up yet, or is
+   not wanted yet: `children`, where the buttons will be, says why. */
+export function NotesStill({ text, compact = false, children = null }) {
+  return (
+    <>
+      <div className={`${s.bar}${compact ? ` ${s.compactBar}` : ''}`}>
+        <div className={s.toolbar} aria-hidden={children ? undefined : 'true'}>{children}</div>
+      </div>
+      <div className={s.content}>
+        <NotesRender text={text} className={`notes-md ${s.pm}${compact ? ` ${s.compactPm}` : ''}`} asWritten />
+      </div>
+    </>
+  );
+}
+
+/**
+ * `label` names it for a screen reader. `copyAs` turns the Markdown of what is
+ * copied into its plain text, where that is not to be Markdown. `handle`, a
+ * ref, is given Tiptap's editor, for whatever moves the focus into it.
+ */
+export default function NotesEditor({
+  text, onChange, label = 'Trip notes', compact = false, copyAs = null, handle = null,
+  placeholder = 'Visa notes, transit passes, restaurant shortlist, who is paying for what…',
+}) {
   const last = useRef(text);
+  const copyRef = useRef(copyAs);
+  copyRef.current = copyAs;
+  // Once: a new list would make a new editor.
+  const [extensions] = useState(() => [...EXTENSIONS, Placeholder.configure({ placeholder })]);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
   const editorRef = useRef(null);
   const [linkDraft, setLinkDraft] = useState(null);
 
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions,
     content: notesDoc(text),
     immediatelyRender: false,
     shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: {
-        class: `notes-md ${s.pm}`,
-        'aria-label': 'Trip notes',
+        class: `notes-md ${s.pm}${compact ? ` ${s.compactPm}` : ''}`,
+        'aria-label': label,
         'aria-multiline': 'true',
         role: 'textbox',
       },
+      ...(compact ? { scrollMargin: COMPACT_ROOM, scrollThreshold: COMPACT_ROOM } : {}),
       // Copied text is Markdown, so it pastes into the Markdown view as it looks here.
       clipboardTextSerializer: (slice) => {
         const json = slice.content.toJSON() || [];
         if (json.length === 1 && json[0].type === 'codeBlock') return (json[0].content || []).map((t) => t.text).join('');
-        return docNotes({ type: 'doc', content: json });
+        const md = docNotes({ type: 'doc', content: json });
+        return copyRef.current ? copyRef.current(md) : md;
       },
       // Plain text pasted is read as the notes are: Markdown, its lines kept.
       handlePaste: (view, event) => {
@@ -230,6 +267,11 @@ export default function NotesEditor({ text, onChange }) {
     },
   });
   editorRef.current = editor;
+  useEffect(() => {
+    if (!handle) return undefined;
+    handle.current = editor;
+    return () => { handle.current = null; };
+  }, [handle, editor]);
 
   // Someone else's change: the document is rebuilt, the caret kept near where it was.
   useEffect(() => {
@@ -268,14 +310,7 @@ export default function NotesEditor({ text, onChange }) {
   });
 
   // Until the editor is up (it is drawn in the browser only), the notes as they will look.
-  if (!editor || !on) {
-    return (
-      <>
-        <div className={s.bar}><div className={s.toolbar} aria-hidden="true" /></div>
-        <div className={s.content}><NotesRender text={text} className={`notes-md ${s.pm}`} asWritten /></div>
-      </>
-    );
-  }
+  if (!editor || !on) return <NotesStill text={text} compact={compact} />;
 
   const run = (fn) => () => fn(editor.chain().focus()).run();
   const tools = [
@@ -289,7 +324,7 @@ export default function NotesEditor({ text, onChange }) {
     { id: 'numbers', label: 'Numbered list', Icon: ListOrdered, act: run((c) => c.toggleOrderedList()) },
     { id: 'tasks', label: 'Checklist', Icon: ListTodo, act: run((c) => c.toggleTaskList()) },
     { id: 'quote', label: 'Quote', Icon: TextQuote, act: run((c) => c.toggleBlockquote()) },
-  ];
+  ].filter((t) => !compact || COMPACT_TOOLS.includes(t.id));
 
   function saveLink(e) {
     e.preventDefault();
@@ -304,7 +339,7 @@ export default function NotesEditor({ text, onChange }) {
 
   return (
     <>
-      <div className={s.bar}>
+      <div className={`${s.bar}${compact ? ` ${s.compactBar}` : ''}`}>
         {/* Buttons keep the editor's focus and selection: mousedown is not let through. */}
         <div ref={fadeCutEdge} className={s.toolbar} role="toolbar" aria-label="Formatting" onMouseDown={(e) => e.preventDefault()}>
         {tools.map((t) => (
