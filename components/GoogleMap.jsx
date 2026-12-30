@@ -330,8 +330,10 @@ function GoogleMapCanvas({
   frameWith = null,
   /*
    * A number that, each time it changes, has the stops drawn with it shown
-   * where the map is already looking rather than framed: a card closing
-   * brings back what it hid without throwing the view away.
+   * where the map is already looking rather than framed, and a stop or place
+   * focused with it not gone to: a card closing brings back what it hid
+   * without throwing the view away, and what is clicked on the map opens
+   * without the map moving under the pointer.
    */
   keepView = 0,
   /*
@@ -669,7 +671,7 @@ function GoogleMapCanvas({
     if (!ready || !mapRef.current || !focusedPlace) return;
     const at = (places || []).find((p) => p.id === focusedPlace);
     if (!at) return;
-    panInView(at, 15);
+    if (keepView === keptView.current) panInView(at, 15);
     const mark = placeMarks.current.find((m) => m.__id === at.id);
     if (mark && latest.current.cards === true) openPlaceInfo(at, mark);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -747,11 +749,15 @@ function GoogleMapCanvas({
   // Pan to a stop chosen from the list beside the map. One framed with its ride is framed already.
   useEffect(() => {
     if (!ready || !mapRef.current || !focused || (latest.current.frameWith || []).length) return;
+    if (keepView !== keptView.current) return;
     const at = stops.find((s) => s.id === focused);
     if (!at) return;
     panInView(at, 14);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focused]);
+
+  // After every effect that asks whether keepView has just changed: it holds for what changed with it, and no longer.
+  useEffect(() => { keptView.current = keepView; }, [keepView]);
 
   /*
    * Go to a point, at least `least` close, with it in the middle of what the
@@ -1113,11 +1119,10 @@ function GoogleMapCanvas({
     const framed = aimed.length + extra.length;
     const only = framed === 1 ? (aimed[0] || extra[0]) : null;
     const keep = latest.current.keepView !== keptView.current && fitted.current;
-    keptView.current = latest.current.keepView;
     if (latest.current.follow) {
       // nothing to aim at: you are the centre until you say otherwise
     } else if (keep) {
-      // Brought back where the map is looking (see keepView).
+      // Shown where the map is looking (see keepView).
       owedFit.current = null;
     } else if (only && different && fitted.current) {
       /*
@@ -1183,11 +1188,11 @@ function GoogleMapCanvas({
         const line = new L.Polyline({ path: h.path, strokeColor: h.colour, strokeOpacity: 0.9, strokeWeight: 4, map });
         // A train says which lines it rides when pointed at, and opens its options when clicked.
         if (h.tip) {
-          hoverTip(line, h.tip, { strokeWeight: 6 }, { strokeWeight: 4 });
-          line.addListener('click', () => {
+          const hit = hitLine(h, h.path, () => {
             setTrainTip(null);
             if (latest.current.onTrainOpen) latest.current.onTrainOpen(h.open);
           });
+          hoverTip(line, h.tip, { strokeWeight: 6 }, { strokeWeight: 4 }, hit);
         } else {
           opensStop(h, h.path, line);
         }
@@ -1233,23 +1238,27 @@ function GoogleMapCanvas({
   }
 
   /*
-   * A line that opens its stop when clicked, through a wider, unseen line over
-   * it (as drawTrain's legs are), heavier under the pointer to say so. No wider
-   * than it needs: Google's own places beneath it cannot be clicked. A journey's
-   * own ride is over a hop along the same way.
+   * What takes a line's clicks: a wider, unseen line over it (as drawTrain's
+   * legs have). No wider than it needs: Google's own places beneath it cannot
+   * be clicked. A journey's own ride is over a hop along the same way.
    */
-  function opensStop(h, path, line = null) {
-    if (h.stop == null || !latest.current.onFocus) return;
+  function hitLine(h, path, onClick) {
     const hit = new libs.current.Polyline({
       path, geodesic: !!h.geodesic, map: mapRef.current, zIndex: h.ride ? 3 : 2,
       strokeColor: '#000000', strokeOpacity: 0.01, strokeWeight: 16,
     });
-    if (line) {
-      hit.addListener('mouseover', () => line.setOptions({ strokeWeight: 6 }));
-      hit.addListener('mouseout', () => line.setOptions({ strokeWeight: 4 }));
-    }
-    hit.addListener('click', () => latest.current.onFocus?.(h.stop));
+    hit.addListener('click', onClick);
     lines.current.push(hit);
+    return hit;
+  }
+
+  // A line that opens its stop when clicked, heavier under the pointer to say so. onFocus is told when it was the way there (`hop`), not a journey's ride.
+  function opensStop(h, path, line = null) {
+    if (h.stop == null || !latest.current.onFocus) return;
+    const hit = hitLine(h, path, () => latest.current.onFocus?.(h.stop, { hop: !h.ride }));
+    if (!line) return;
+    hit.addListener('mouseover', () => line.setOptions({ strokeWeight: 6 }));
+    hit.addListener('mouseout', () => line.setOptions({ strokeWeight: 4 }));
   }
 
   function drawTrain(train) {
@@ -1303,6 +1312,8 @@ function GoogleMapCanvas({
       hit.addListener('click', () => {
         setTrainTip(null);
         const pick = latest.current.onTrainFocus;
+        // Lit where it was clicked: only a leg picked in the list is gone to (frameLit).
+        if (pick) litLeg.current = sg.lit ? null : `${train.shownId}:${sg.leg}`;
         if (pick) pick(sg.lit ? null : train.shownId, sg.lit ? null : sg.leg);
       });
       lines.current.push(line);

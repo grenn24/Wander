@@ -38,7 +38,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   const selectedRef = useRef(null);
   const motion = useRef(null);
   const aimed = useRef(false);
-  // The last keepView already honoured (GoogleMap's keepView: stops brought back where the camera is).
+  // The last keepView already honoured (GoogleMap's keepView: what changes with it leaves the camera where it is).
   const keptView = useRef(keepView);
   const latest = useRef(null);
   latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, onTrainOpen, covered, frameStop, frameWith };
@@ -227,7 +227,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     motion.current?.();
   }
 
-  function selectPoint(point, kind, toggle = false) {
+  function selectPoint(point, kind, { toggle = false, move = true } = {}) {
     const key = `${kind}:${point.id}`;
     if (selectedRef.current === key) {
       if (toggle) closeSelection();
@@ -236,7 +236,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     selectedRef.current = key;
     setSelection({ key, kind, id: point.id });
     // A journey open on its own is framed from end to end (fit), as on the flat map, not flown to its pin.
-    if (kind === 'stop' && latest.current.frameWith?.length) return;
+    if (!move || (kind === 'stop' && latest.current.frameWith?.length)) return;
     const map = mapRef.current;
     moveTo({ center: { lat: point.lat, lng: point.lng }, range: Math.min(map.range, 2200),
       heading: map.heading || 0, tilt: map.tilt });
@@ -261,9 +261,9 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   useEffect(() => {
     let dead = false, map, timer, reportTimer, groupTimer;
     const listeners = [];
-    function listen(target, name, handler) {
-      target.addEventListener(name, handler);
-      listeners.push(() => target.removeEventListener(name, handler));
+    function listen(target, name, handler, capture = false) {
+      target.addEventListener(name, handler, capture);
+      listeners.push(() => target.removeEventListener(name, handler, capture));
     }
     function fail() {
       if (dead) return;
@@ -311,10 +311,11 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
        * first view has finished loading — to a stop, into a cluster — and
        * steady comes long after the wait above, and a map that was plainly
        * working switched to the road map (and stayed switched). A flight that
-       * finished, or a tap the map could place, needs a working renderer too.
+       * finished, or a tap the map could place, needs a working renderer too:
+       * a tap on a pin or a line as well, which stops there and flies nowhere.
        */
       listen(map, 'gmp-animationend', () => clearTimeout(timer));
-      listen(map, 'gmp-click', () => clearTimeout(timer));
+      listen(map, 'gmp-click', () => clearTimeout(timer), true);
       /*
        * A moving camera says so many times a second, and the two things that
        * answer are the expensive ones: gathering the pins reads where every
@@ -418,7 +419,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
       marker.append(room);
       marker.addEventListener('gmp-click', (event) => {
         event.stopPropagation();
-        selectPoint(point, kind, true);
+        selectPoint(point, kind, { toggle: true, move: false });
         if (kind === 'stop') latest.current.onFocus?.(point.id);
         else latest.current.onPlaceFocus?.(point.id);
       });
@@ -472,7 +473,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
         draw(real ? h.path : h.geodesic ? greatCircle(h.from, h.to) : [h.from, h.to], h.colour, real,
           h.stop == null ? null : () => {
             if (h.open != null && latest.current.onTrainOpen) latest.current.onTrainOpen(h.open);
-            else latest.current.onFocus?.(h.stop);
+            else latest.current.onFocus?.(h.stop, { hop: !h.ride });
           }, h.ride ? 2 : 1);
       });
     } else {
@@ -492,9 +493,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   useEffect(() => {
     if (!library) return;
     if (restored.current) { restored.current = false; aimed.current = true; return; }
-    const keep = keepView !== keptView.current && aimed.current;
-    keptView.current = keepView;
-    if (keep) return;
+    if (keepView !== keptView.current && aimed.current) return;
     fit(aimed.current);
     aimed.current = true;
   }, [library, extent, look?.lat, look?.lng]);
@@ -509,8 +508,11 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     if (!id) return;
     const point = (kind === 'place' ? places : stops).find((p) => p.id === id);
     if (!validMapPoint(point)) return;
-    selectPoint(point, kind);
+    selectPoint(point, kind, { move: keepView === keptView.current });
   }, [library, focused, focusedPlace]);
+
+  // After both effects that ask whether it has just changed, as on the flat map.
+  useEffect(() => { keptView.current = keepView; }, [keepView]);
 
   useEffect(() => {
     if (!library) return;

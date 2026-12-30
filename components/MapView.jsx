@@ -606,7 +606,11 @@ export default function MapView({
         savedId={(way.trains.find((o) => o.tags.includes('saved')) || {}).id || null}
         onUse={onTransitPick ? (id) => onTransitPick(stopSource(h.toId || h.key), id ? { after: stopSource(h.fromId), lines: id.split('>') } : null) : null}
         preferMissing={!!way.preferMissing}
-        onClose={() => setTrainHop(null)} />
+        onClose={() => {
+          if (trainOnMap.current === trainHop) holdView();
+          trainOnMap.current = null;
+          setTrainHop(null);
+        }} />
     );
   };
 
@@ -667,12 +671,21 @@ export default function MapView({
    * Closing that card brings the rest back where the map is looking, not
    * framed afresh: a new number each time tells the map to keep its view for
    * the stops drawn with it. Picks or trains taking over frame themselves.
+   *
+   * Anything clicked on the map itself opens the same way, the map staying
+   * where it is (holdView): it is on the screen already. Only what is chosen
+   * from a list is gone to. A hop's trains opened from its line on the map
+   * (trainOnMap) leave the view alone when they are closed, too.
    */
   const [soloWas, setSoloWas] = useState(soloId);
   const [keepView, setKeepView] = useState(0);
+  const holdView = () => setKeepView((n) => n + 1);
+  const trainOnMap = useRef(null);
+  // The stop opened by clicking the way to it: that way stays drawn beside it, or the click would empty a map the stop is off the edge of.
+  const [wayTo, setWayTo] = useState(null);
   if (soloWas !== soloId) {
     setSoloWas(soloId);
-    if (soloWas && !soloId && !showingPicks && !openFrom) setKeepView((n) => n + 1);
+    if (soloWas && !soloId && !showingPicks && !openFrom) holdView();
   }
   const mapStops = useMemo(() => {
     if (solo) return [{ ...solo, pinLabel: numberOf.get(solo.id) }];
@@ -724,7 +737,10 @@ export default function MapView({
   });
   const routeLines = useMemo(() => {
     const rideLines = linesFor(rides, rideTravel);
-    if (solo) return rideLines;
+    if (solo) {
+      return wayTo === solo.id && travel.on
+        ? [...rideLines, ...linesFor(hops.filter((h) => h.key === wayTo), travel, { trains: true })] : rideLines;
+    }
     if (showingPicks) return [...rideLines, ...linesFor(pickHops, pickTravel, { trains: true })];
     // A hop's open train options are drawn whatever the Routes setting.
     if (!travel.on) {
@@ -739,7 +755,7 @@ export default function MapView({
     return [...rideLines, ...linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
       travel, { trains: true })];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel, solo]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel, solo, wayTo]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();
@@ -1022,7 +1038,7 @@ export default function MapView({
    * activity. In the panel, trains open there give way to it, or the click
    * would show nothing; beside it, they stay.
    */
-  function openStop(id) {
+  function openStop(id, { hop = false } = {}) {
     const a = entries.find((s) => s.id === id) || mapStops.find((s) => s.id === id);
     if (!a) return;
     flyTo.current = null;
@@ -1030,6 +1046,7 @@ export default function MapView({
     leaveStreet(); setRoute(null); setPlaceMode('place');
     noteWhereFrom();
     setPickedPlace(null);
+    setWayTo(hop ? a.id : null);
     setFocused(a.id);
     setPlace({
       id: a.id, kind: 'stop', name: a.title || '', lat: Number(a.lat), lng: Number(a.lng), place_id: a.place_id || null,
@@ -1442,7 +1459,7 @@ export default function MapView({
               if (routeTrain) route.onTrainShow(id);
               else if (trainHop) setShownTrain((v) => ({ ...v, [trainHop]: id }));
             }}
-            onTrainOpen={(key) => setTrainHop(key)}
+            onTrainOpen={(key) => { holdView(); trainOnMap.current = key; setTrainHop(key); }}
             onTrainFocus={(id, at) => {
               if (routeTrain) route.onTrainFocus(id, at);
               else if (trainHop) setTrainFocus(id ? { hop: trainHop, id, leg: at } : null);
@@ -1457,7 +1474,7 @@ export default function MapView({
             keepView={keepView}
             placeColour={catColor}
             /* A stop opens in the panel as a place does: one card for everything on the map. */
-            onFocus={openStop}
+            onFocus={(id, from) => { holdView(); openStop(id, from); }}
             onDropPin={async (lat, lng) => {
               setDropped({ lat, lng, label: 'Looking up', name: '' });
               reveal();
@@ -1481,9 +1498,9 @@ export default function MapView({
               // A dropped point's pin brings its card back into view; it is not a place to open.
               if (id === 'dropped') { reveal(); return; }
               const p = mapPlaces.find((q) => q.id === id);
-              if (p) openPlace(p);
+              if (p) { holdView(); openPlace(p); }
             }}
-            onPoiClick={openPoi}
+            onPoiClick={(poi) => { holdView(); openPoi(poi); }}
             fitTo={fit}
             /* On a phone the sheet the dropped point's card opens in would cover it. */
             showPoint={dropped && !room.beside ? { key: `${dropped.lat},${dropped.lng}`, lat: dropped.lat, lng: dropped.lng } : null}
