@@ -17,7 +17,7 @@ const accentColour = () => (typeof document === 'undefined' ? '#a34f35'
 export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
   stopColour = DEFAULT_COLOUR, placeColour = DEFAULT_COLOUR,
-  onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto,
+  onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto, onTrainOpen,
   routeLines = null, covered, frameStop = null, frameWith = null, keepView = 0, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
   cards = true }) {
@@ -41,7 +41,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   // The last keepView already honoured (GoogleMap's keepView: stops brought back where the camera is).
   const keptView = useRef(keepView);
   const latest = useRef(null);
-  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, covered, frameStop, frameWith };
+  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, onTrainOpen, covered, frameStop, frameWith };
   const [library, setLibrary] = useState(null);
   const [selection, setSelection] = useState(null);
   // Whether the chosen point gets this map's own card, or only its pin lit.
@@ -235,6 +235,8 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     }
     selectedRef.current = key;
     setSelection({ key, kind, id: point.id });
+    // A journey open on its own is framed from end to end (fit), as on the flat map, not flown to its pin.
+    if (kind === 'stop' && latest.current.frameWith?.length) return;
     const map = mapRef.current;
     moveTo({ center: { lat: point.lat, lng: point.lng }, range: Math.min(map.range, 2200),
       heading: map.heading || 0, tilt: map.tilt });
@@ -440,24 +442,38 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
    * The lines between stops: each day's stops joined straight, or, with the
    * Routes setting on, each hop's real route from Google, drawn heavier. A hop
    * Google could not route that way stays a thin straight line, so an estimate
-   * never looks like a road.
+   * never looks like a road. Clicked, a route opens what it does on the flat
+   * map: a train hop its options, any other line its stop. The click is taken
+   * by a wider, unseen line over it, as there: 3 px is a hard thing to hit.
+   * A journey's own ride is over a hop along the same way.
    */
   useEffect(() => {
     if (!library || !mapRef.current) return undefined;
     const map = mapRef.current;
     const drawn = [];
-    const draw = (path, colour, real) => {
-      const line = new library.Polyline3DElement({ altitudeMode: 'CLAMP_TO_GROUND',
-        strokeColor: colour, strokeWidth: real ? 5 : 3, drawsOccludedSegments: true,
-        path: path.map(({ lat, lng }) => ({ lat, lng })) });
-      map.append(line);
-      drawn.push(line);
+    const draw = (path, colour, real, onClick = null, zIndex = 1) => {
+      const add = (Line, strokeColor, strokeWidth) => {
+        const line = new Line({ altitudeMode: 'CLAMP_TO_GROUND',
+          strokeColor, strokeWidth, zIndex, drawsOccludedSegments: true,
+          path: path.map(({ lat, lng }) => ({ lat, lng })) });
+        map.append(line);
+        drawn.push(line);
+        return line;
+      };
+      add(library.Polyline3DElement, colour, real ? 5 : 3);
+      if (!onClick || !library.Polyline3DInteractiveElement) return;
+      add(library.Polyline3DInteractiveElement, 'rgba(0, 0, 0, 0.01)', 16)
+        .addEventListener('gmp-click', (event) => { event.stopPropagation(); onClick(); });
     };
     if (routeLines) {
       routeLines.forEach((h) => {
         const real = h.path && h.path.length > 1 && !h.estimate;
         // A flight over the globe's curve: two ends alone would cut through it.
-        draw(real ? h.path : h.geodesic ? greatCircle(h.from, h.to) : [h.from, h.to], h.colour, real);
+        draw(real ? h.path : h.geodesic ? greatCircle(h.from, h.to) : [h.from, h.to], h.colour, real,
+          h.stop == null ? null : () => {
+            if (h.open != null && latest.current.onTrainOpen) latest.current.onTrainOpen(h.open);
+            else latest.current.onFocus?.(h.stop);
+          }, h.ride ? 2 : 1);
       });
     } else {
       const days = new Map();

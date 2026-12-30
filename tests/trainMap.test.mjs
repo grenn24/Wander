@@ -93,6 +93,8 @@ test('the trip map: a train hop says what it rides and opens; an open hop is dra
   assert.equal(all[0].tip.title, 'Marunouchi');
   assert.match(all[0].tip.meta, /click to show/);
   assert.equal(all[1].tip, undefined, 'a walk says nothing');
+  assert.equal(all[1].stop, 'b', 'and opens the stop it leads to');
+  assert.equal(all[1].ride, undefined);
 
   const focused = hopLines(hops, legs, { trains: true, open: 'a', shown: { a: 'Chuo Rapid Line' }, colourOf });
   assert.equal(focused.length, 1, 'the open hop alone');
@@ -104,6 +106,9 @@ test('the trip map: a train hop says what it rides and opens; an open hop is dra
   const picked = hopLines(hops, legs, { open: 'a', colourOf });
   assert.equal(picked.length, 2, 'picked stops: every hop, as drawn');
   assert.equal(picked[0].tip, undefined);
+
+  const [between] = hopLines([{ ...hops[1], key: 'pick:a>b', toId: 'b' }], { byKey: {} }, { colourOf });
+  assert.equal(between.stop, 'b', 'between picked stops: the second one, not the pair');
 });
 
 test('a route mark moves clear of a stop pin, the nearest way round', async () => {
@@ -153,6 +158,8 @@ test('a journey draws its own ride, departure to arrival, the way it travels', a
   assert.equal(lines[1].estimate, false, 'the bus along its road');
   assert.equal(lines[1].path.length, 3);
   assert.equal(lines[1].colour, '#123456');
+  assert.deepEqual(lines.map((l) => l.stop), ['t', 'b', 'c', 'f', 'x', 'p'], 'each ride opens its own journey');
+  assert.ok(lines.every((l) => l.ride), 'and says it is one, to be over a hop along the same way');
   assert.equal(lines[3].estimate, true, 'the ferry dashed, straight across');
   assert.equal(rideHops(null).length, 0);
 });

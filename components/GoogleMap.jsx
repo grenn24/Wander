@@ -277,9 +277,10 @@ function GoogleMapCanvas({
   describeStop, onStopOpen, onPhoto,
   /*
    * The real way between stops, when the map's Routes setting asks for it:
-   * [{ from, to, colour, path, estimate, tip, open }], one per hop; a train
-   * carries its tooltip (`tip`) and its hop (`open`). Without it each day's
-   * stops are joined by one dashed straight line, as they always were.
+   * [{ from, to, colour, path, estimate, stop, tip, open }], one per hop; a
+   * train carries its tooltip (`tip`) and its hop (`open`), and any other line
+   * clicked opens its `stop`, as that stop's pin does (onFocus). Without it each
+   * day's stops are joined by one dashed straight line, as they always were.
    */
   routeLines = null,
   // A faint train option clicked on the map: show that one instead (its id).
@@ -1174,7 +1175,11 @@ function GoogleMapCanvas({
     if (hops) {
       hops.forEach((h) => {
         if (h.train) { drawTrain(h.train); return; }
-        if (!(h.path && h.path.length > 1 && !h.estimate)) { lines.current.push(dashed([h.from, h.to], h.colour, !!h.geodesic)); return; }
+        if (!(h.path && h.path.length > 1 && !h.estimate)) {
+          lines.current.push(dashed([h.from, h.to], h.colour, !!h.geodesic));
+          opensStop(h, [h.from, h.to]);
+          return;
+        }
         const line = new L.Polyline({ path: h.path, strokeColor: h.colour, strokeOpacity: 0.9, strokeWeight: 4, map });
         // A train says which lines it rides when pointed at, and opens its options when clicked.
         if (h.tip) {
@@ -1183,6 +1188,8 @@ function GoogleMapCanvas({
             setTrainTip(null);
             if (latest.current.onTrainOpen) latest.current.onTrainOpen(h.open);
           });
+        } else {
+          opensStop(h, h.path, line);
         }
         lines.current.push(line);
       });
@@ -1223,6 +1230,26 @@ function GoogleMapCanvas({
     hit.addListener('mouseover', (e) => { if (on) line.setOptions(on); tipAt(e); });
     hit.addListener('mousemove', tipAt);
     hit.addListener('mouseout', () => { if (off) line.setOptions(off); setTrainTip(null); });
+  }
+
+  /*
+   * A line that opens its stop when clicked, through a wider, unseen line over
+   * it (as drawTrain's legs are), heavier under the pointer to say so. No wider
+   * than it needs: Google's own places beneath it cannot be clicked. A journey's
+   * own ride is over a hop along the same way.
+   */
+  function opensStop(h, path, line = null) {
+    if (h.stop == null || !latest.current.onFocus) return;
+    const hit = new libs.current.Polyline({
+      path, geodesic: !!h.geodesic, map: mapRef.current, zIndex: h.ride ? 3 : 2,
+      strokeColor: '#000000', strokeOpacity: 0.01, strokeWeight: 16,
+    });
+    if (line) {
+      hit.addListener('mouseover', () => line.setOptions({ strokeWeight: 6 }));
+      hit.addListener('mouseout', () => line.setOptions({ strokeWeight: 4 }));
+    }
+    hit.addListener('click', () => latest.current.onFocus?.(h.stop));
+    lines.current.push(hit);
   }
 
   function drawTrain(train) {
