@@ -22,7 +22,7 @@ import PlacePanel, { PlaceBrief, PlaceRoute, RouteBrief } from '@/components/Pla
 import SheetClose from '@/components/SheetClose';
 import MapExploreBar from '@/components/MapExploreBar';
 import MapFindsStrip from '@/components/MapFindsStrip';
-import { openingDay, nextStop } from '@/lib/mapDay';
+import { openingDay, nextStop, morningStarts } from '@/lib/mapDay';
 import { clockAt } from '@/public/trip-time';
 import { categoryOf } from '@/components/askLookup';
 import Lightbox from '@/components/Lightbox';
@@ -35,7 +35,7 @@ import TrainPanel from '@/components/TrainPanel';
 import { hopLines, rideHops } from '@/lib/trainMap';
 import useLegs, { useLegChoices } from '@/components/useLegs';
 import { savedLines } from '@/lib/travel';
-import { itineraryEntries } from '@/lib/lodging';
+import { itineraryEntries, stayName } from '@/lib/lodging';
 import { useMapPreferences } from '@/components/MapAppearance';
 import { inkOn } from '@/components/mapPin';
 import useKept from '@/components/useKept';
@@ -51,6 +51,9 @@ import m from './MapView.module.css';
 
 /** The id of the activity a stop is a view of: a checkout's own stay. */
 const sourceId = (a) => (a ? (a._source || a).id : null);
+
+/** The hotel's own mark, the same on its pin and in the list. */
+const StayIcon = categoryIcon('lodging');
 
 /** A stop that is a place to be, rather than a way of getting somewhere. */
 const notJourney = (a) => a.category !== 'transport';
@@ -517,20 +520,31 @@ export default function MapView({
     [activities],
   );
 
-  // The stop before each one, in the order they are listed.
-  const prevOf = useMemo(() => Object.fromEntries(stops.slice(1).map((a, i) => [a.id, stops[i]])), [stops]);
+  /*
+   * What each stop is reached from: the stop before it that day, or for the
+   * day's first, where you slept (lib/mapDay morningStarts), as the itinerary
+   * has it. The stay is not a stop of the day: it has no number, and is not
+   * counted, picked or listed as one.
+   */
+  const starts = useMemo(() => morningStarts(stops, activities, unplaced), [stops, activities, unplaced]);
+  const prevOf = useMemo(() => Object.fromEntries(stops.map((a, i) => [
+    a.id, starts[a.id] || (i && stops[i - 1].day === a.day ? stops[i - 1] : null),
+  ])), [stops, starts]);
+  // Whether the filter shows where a stop is reached from.
+  const fromShown = (a) => {
+    const prev = prevOf[a.id];
+    return !!prev && (prev._morning ? showsStop(hidden, prev) : shownIds.has(prev.id));
+  };
 
   /** Consecutive legs within a day, for the route line and the distances. */
   const legs = useMemo(() => {
     const out = {};
-    let prev = null;
     stops.forEach((a) => {
-      const km = activityDistance(prev, a);
+      const km = activityDistance(prevOf[a.id], a);
       if (km != null) out[a.id] = km;
-      prev = a;
     });
     return out;
-  }, [stops]);
+  }, [stops, prevOf]);
 
   /*
    * The real way from each stop to the next, once Routes are turned on in Map
@@ -540,8 +554,8 @@ export default function MapView({
   const [choices, choose] = useLegChoices(trip && trip.id);
   const hops = useMemo(() => {
     const out = [];
-    let prev = null;
     stops.forEach((a) => {
+      const prev = prevOf[a.id];
       const km = activityDistance(prev, a);
       if (km != null) {
         out.push({
@@ -551,10 +565,9 @@ export default function MapView({
           fromId: prev.id, prefer: savedLines(prev._source || prev, a._source || a),
         });
       }
-      prev = a;
     });
     return out;
-  }, [stops]);
+  }, [stops, prevOf]);
   const hopOf = useMemo(() => Object.fromEntries(hops.map((h) => [h.key, h.hop])), [hops]);
   const travel = useLegs(hops, mapPrefs.routes, choices);
 
@@ -696,6 +709,33 @@ export default function MapView({
     return openFrom ? stops.filter((a) => a.id === openFrom || a.id === openTo)
       .map((a) => ({ ...a, pinLabel: numberOf.get(a.id) })) : shown;
   }, [solo, showingPicks, pickedStops, stops, filtering, shownStops, numberOf, openFrom, openTo]);
+  /*
+   * Where the day's first ways start, on the map: the hotel, marked as a place
+   * with a bed in it rather than a numbered stop. Only while a way from it is
+   * drawn, and not where the hotel is one of the pins already (its checkout
+   * later that day, its check-in with every day shown).
+   *
+   * Framed with the stops, unless the day sets off on a journey: a hotel in
+   * Tokyo on the day of the train to Kyoto would frame both cities, as the
+   * journey's own pin would (frameStop).
+   */
+  const mornings = useMemo(() => {
+    if (showingPicks) return [];
+    const from = solo ? stops.filter((a) => a.id === solo.id && wayTo === a.id)
+      : openFrom ? stops.filter((a) => a.id === openTo)
+        : stops.filter((a) => shownIds.has(a.id) && starts[a.id] && showsStop(hidden, starts[a.id]));
+    const onlyJourneys = !shownStops.some(notJourney);
+    return from.filter((a) => starts[a.id]).map((a) => ({
+      stay: starts[a.id], day: a.day, lat: Number(starts[a.id].lat), lng: Number(starts[a.id].lng),
+      frame: !!openFrom || onlyJourneys || notJourney(a),
+    }));
+  }, [showingPicks, solo, wayTo, openFrom, openTo, stops, shownStops, shownIds, starts, hidden]);
+  // The stay as one of the map's places, and the pin it already has as a stop, if any.
+  const stayPlace = (s) => ({
+    id: `stay:${s.id}`, name: stayName(s), lat: Number(s.lat), lng: Number(s.lng), place_id: s.place_id || null,
+    photo_ref: s.photo_ref || null, category: 'lodging', location: s.location || '',
+  });
+  const stayStop = (s) => mapStops.find((a) => sourceId(a) === sourceId(s)) || null;
   function togglePick(a) {
     setPicked((current) => {
       const next = new Set(current);
@@ -752,10 +792,10 @@ export default function MapView({
       if (open.length === 1 && open[0].train) return open;
     }
     // Filtered, only the hops between two stops that are both still shown.
-    return [...rideLines, ...linesFor(filtering ? hops.filter((h) => shownIds.has(h.fromId) && shownIds.has(h.key)) : hops,
+    return [...rideLines, ...linesFor(filtering ? hops.filter((h) => shownIds.has(h.key) && fromShown({ id: h.key })) : hops,
       travel, { trains: true })];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, rides, rideTravel, solo, wayTo]);
+  }, [showingPicks, pickHops, pickTravel, travel, hops, days, trainHop, shownTrain, focusNow, filtering, shownIds, hidden, rides, rideTravel, solo, wayTo]);
 
   const stopGroups = useMemo(() => {
     const groups = new Map();
@@ -1023,6 +1063,8 @@ export default function MapView({
     leaveStreet(); setRoute(null); setPlaceMode('place');
     noteWhereFrom();
     setPickedPlace(p.id);
+    // The hotel a day starts from is a row among the stops: one of them is picked out at a time.
+    if (String(p.id).startsWith('stay:')) setFocused(null);
     setPlace({
       id: p.id, kind: 'place', name: p.name || '', lat: p.lat, lng: p.lng, place_id: p.place_id || null,
       photo_ref: p.photo_ref || null, photos: p.photos || null, category: p.category || null,
@@ -1104,8 +1146,8 @@ export default function MapView({
     // A stop as it is now, so an edit made from its card shows on it.
     stop: place.stop ? entries.find((a) => a.id === place.stop.id) || place.stop : null,
   }), [place, details, pid, facts, entries]);
-  const inTrip = shown && shown.place_id
-    ? activities.find((a) => a.place_id === shown.place_id) || null : null;
+  const inTrip = shown && (shown.place_id || String(shown.id).startsWith('stay:'))
+    ? activities.find((a) => (shown.place_id ? a.place_id === shown.place_id : `stay:${a.id}` === shown.id)) || null : null;
   // A stop deleted while its card is open takes the card with it.
   const stopGone = !!(place && place.stop) && !entries.some((a) => a.id === place.stop.id);
   useEffect(() => { if (stopGone) closePlace(); }, [stopGone]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1163,8 +1205,13 @@ export default function MapView({
     const drop = dropped ? [{
       id: 'dropped', name: dropped.name || 'Dropped point', lat: dropped.lat, lng: dropped.lng, category: 'other', location: dropped.label,
     }] : [];
-    // A stop open on its own has the map to itself (see `solo`).
-    if (solo) return drop;
+    // Where the day's first way starts, where no pin says so already (see `mornings`).
+    const beds = [];
+    mornings.forEach(({ stay }) => {
+      if (!stayStop(stay) && !beds.some((p) => p.id === `stay:${stay.id}`)) beds.push(stayPlace(stay));
+    });
+    // A stop open on its own has the map to itself (see `solo`), but for the way to it.
+    if (solo) return [...beds, ...drop];
     const savedMark = (b) => ({ emoji: (categoryById.get(b.category_id) || {}).emoji || '' });
     const byPlace = new Map(shownBookmarks.filter((b) => b.place_id).map((b) => [b.place_id, b]));
     const list = places.map((p) => (p.place_id && byPlace.has(p.place_id)
@@ -1177,6 +1224,9 @@ export default function MapView({
         id: `bm:${b.id}`, bookmarkId: b.id, name: b.name, lat: Number(b.lat), lng: Number(b.lng),
         place_id: b.place_id, photo_ref: b.photo_ref, location: b.address, saved: savedMark(b),
       });
+    });
+    beds.forEach((p) => {
+      if (!p.place_id || !list.some((q) => q.place_id === p.place_id)) list.push(p);
     });
     // The ends of a route picked by name (PlaceRoute), where nothing else is pinned.
     if (shown && placeMode === 'route' && route && route.ends) {
@@ -1192,7 +1242,8 @@ export default function MapView({
       id: shown.id, name: shown.name, lat: Number(shown.lat), lng: Number(shown.lng), place_id: shown.place_id,
       photo_ref: shown.photo_ref, category: shown.category || 'other', detail: shown.type_label, location: shown.address,
     }, ...drop];
-  }, [solo, places, shown, shownBookmarks, categoryById, mapStops, placeMode, route, dropped]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [solo, places, shown, shownBookmarks, categoryById, mapStops, mornings, placeMode, route, dropped]);
 
   /* The bookmark of the place open in the panel, found by its place, or by the bookmark it was opened from. */
   const openBookmarkId = shown && String(shown.id).startsWith('bm:') ? String(shown.id).slice(3) : null;
@@ -1208,6 +1259,15 @@ export default function MapView({
     });
   }
   const pinOfBookmark = (b) => (mapPlaces.find((p) => p.bookmarkId === b.id) || {}).id || null;
+
+  // The same for the stay a day starts from: its pin among the places, unless it has one as a stop.
+  const pinOfStay = (s) => (mapPlaces.find((p) => p.id === `stay:${s.id}`)
+    || (s.place_id && mapPlaces.find((p) => p.place_id === s.place_id)) || {}).id || null;
+  function openStay(s) {
+    const stop = stayStop(s);
+    if (stop) { openStop(stop.id); return; }
+    openPlace(mapPlaces.find((p) => p.id === pinOfStay(s)) || stayPlace(s));
+  }
 
   /* Results nobody can see are not results. Asking for some opens the panel. */
   function openPanel(view = 'explore') {
@@ -1471,6 +1531,7 @@ export default function MapView({
                exactly what was asked to be seen, so those frame whole. */
             frameStop={showingPicks || openFrom ? null : notJourney}
             frameWith={soloFrame}
+            dayStarts={mornings}
             keepView={keepView}
             placeColour={catColor}
             /* A stop opens in the panel as a place does: one card for everything on the map. */
@@ -1843,14 +1904,31 @@ export default function MapView({
                     <ol className={m.stops}>
                       {group.stops.map(({ activity: a, number }) => {
                         // The way here from the stop before, while that stop is shown too.
-                        const leg = !filtering || (prevOf[a.id] && shownIds.has(prevOf[a.id].id)) ? legs[a.id] : null;
+                        const leg = !filtering || fromShown(a) ? legs[a.id] : null;
+                        // The day's first stop is reached from where you slept. Not one to pick, so not there while picking.
+                        const home = leg != null && starts[a.id] ? starts[a.id] : null;
+                        const homeStop = home && stayStop(home);
                         const sub = [a._phase === 'check_in' ? 'Check-in' : a._phase === 'check_out' ? 'Checkout' : null,
                           a.start_time ? fmtTime(a.start_time) : 'Time not set', shortPlace(a.location)]
                           .filter(Boolean).join(' · ');
                         return (
                           <li key={a.id}>
+                            {home && !picking ? (
+                              <div className={`${m.stop} ${m.from}`} role="button" tabIndex={0}
+                                aria-current={(homeStop ? focused === homeStop.id : !!pickedPlace && pickedPlace === pinOfStay(home)) ? 'true' : undefined}
+                                data-tip="Show on map"
+                                onClick={() => openStay(home)}
+                                onMouseEnter={() => (homeStop ? setHoveredStop(homeStop.id) : setHovered(pinOfStay(home)))}
+                                onMouseLeave={() => { setHoveredStop(null); setHovered(null); }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStay(home); }
+                                }}>
+                                <span className={`${m.num} cat-lodging`} aria-hidden="true"><StayIcon size={13} strokeWidth={2.5} /></span>
+                                <span className={m.text}><span className={m.name}>From {stayName(home)}</span></span>
+                              </div>
+                            ) : null}
                             {/* A journey from home and back is its own row; the far leg to it says nothing. */}
-                            {leg != null && !(leg > 300 && (!notJourney(a) || !notJourney(prevOf[a.id] || a))) ? (
+                            {leg != null && !(home && picking) && !(leg > 300 && (!notJourney(a) || !notJourney(prevOf[a.id] || a))) ? (
                               <div className={m.leg}>
                                 <LegLine km={leg} leg={travel.byKey[a.id]}
                                   onChoose={(mode) => choose(hopOf[a.id], mode)}

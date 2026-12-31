@@ -18,7 +18,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   stops = EMPTY, places = EMPTY, focused, focusedPlace, look,
   stopColour = DEFAULT_COLOUR, placeColour = DEFAULT_COLOUR,
   onFocus, onPlaceFocus, onStopOpen, onPlaceAdd, onViewport, describeStop, onPhoto, onTrainOpen,
-  routeLines = null, covered, frameStop = null, frameWith = null, keepView = 0, gestures = 'cooperative',
+  routeLines = null, covered, frameStop = null, frameWith = null, dayStarts = null, keepView = 0, gestures = 'cooperative',
   // As on the flat map: false, a click only selects and a panel beside the map is the card; 'stops', stops keep theirs.
   cards = true }) {
   const host = useRef(null);
@@ -41,7 +41,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
   // The last keepView already honoured (GoogleMap's keepView: what changes with it leaves the camera where it is).
   const keptView = useRef(keepView);
   const latest = useRef(null);
-  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, onTrainOpen, covered, frameStop, frameWith };
+  latest.current = { onFallback, onViewport, onFocus, onPlaceFocus, stopColour, placeColour, stops, places, look, describeStop, onStopOpen, onPlaceAdd, onPhoto, onTrainOpen, covered, frameStop, frameWith, dayStarts };
   const [library, setLibrary] = useState(null);
   const [selection, setSelection] = useState(null);
   // Whether the chosen point gets this map's own card, or only its pin lit.
@@ -249,10 +249,16 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     return { ...(latest.current.covered ? latest.current.covered() : null), width, height };
   }
 
+  // What the view is framed on, as on the flat map: the stops, a ride's far end, and the hotel a day starts from.
+  function framedPoints() {
+    const { stops: all, frameStop: keep, frameWith: more, dayStarts: from } = latest.current;
+    return [...framedStops(all, keep), ...(more || []), ...(from || []).filter((s) => s.frame)];
+  }
+
   function fit(animate = true) {
     const map = mapRef.current;
     if (!map) return;
-    const next = fit3DCamera([...framedStops(latest.current.stops, latest.current.frameStop), ...(latest.current.frameWith || [])], latest.current.look,
+    const next = fit3DCamera(framedPoints(), latest.current.look,
       host.current.clientWidth / Math.max(1, host.current.clientHeight), framing());
     closeSelection();
     moveTo(next, undefined, animate);
@@ -291,7 +297,7 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
       const saved = camera.current;
       const initial = saved ? { center: saved.center, heading: saved.heading || 0, tilt: saved.tilt ?? 60,
         range: zoomToRange(saved.zoom, saved.center.lat, host.current.clientHeight) }
-        : fit3DCamera([...framedStops(latest.current.stops, latest.current.frameStop), ...(latest.current.frameWith || [])], latest.current.look,
+        : fit3DCamera(framedPoints(), latest.current.look,
           host.current.clientWidth / Math.max(1, host.current.clientHeight), framing());
       map = new L.Map3DElement({ ...initial, mode: 'HYBRID', defaultUIHidden: true,
         gestureHandling: gestures.toUpperCase() });
@@ -479,11 +485,11 @@ export default function PhotorealisticMap({ loadLibrary, camera, onFallback,
     } else {
       const days = new Map();
       stops.filter(validMapPoint).forEach((point) => {
-        if (!days.has(point.day)) days.set(point.day, []);
+        if (!days.has(point.day)) days.set(point.day, (latest.current.dayStarts || []).filter((s) => s.day === point.day));
         days.get(point.day).push(point);
       });
       days.forEach((points) => {
-        if (points.length > 1) draw(points, latest.current.stopColour(points[0]), false);
+        if (points.length > 1) draw(points, latest.current.stopColour(points.find((p) => p.id != null)), false);
       });
     }
     return () => drawn.forEach((line) => line.remove());

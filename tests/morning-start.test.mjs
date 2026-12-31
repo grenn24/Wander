@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { itineraryEntries, morningStart, stayBefore, stayName } from '../lib/lodging.js';
+import { morningStarts } from '../lib/mapDay.js';
 
 const stay = (id, from, to, extra = {}) => ({
   id, title: `Stay at ${id}`, category: 'lodging', day: from, lat: 35.69, lng: 139.7,
@@ -62,4 +63,33 @@ test('a stay is named without "Stay at"', () => {
   assert.equal(stayName(tokyo), 'Gracery');
   assert.equal(stayName({ title: 'Hotel Gracery' }), 'Hotel Gracery');
   assert.equal(stayName(null), '');
+});
+
+test('the trip map starts each day from the stay, by its first stop', () => {
+  const market = { id: 'm', title: 'Tsukiji', category: 'food', day: '2026-12-02', start_time: '12:00', lat: 35.66, lng: 139.77 };
+  const tower = { id: 'w', title: 'Skytree', category: 'sight', day: '2026-12-03', lat: 35.71, lng: 139.81 };
+  const starts = morningStarts([temple, market, tower], [tokyo, temple, market, tower]);
+  assert.deepEqual(Object.keys(starts).sort(), ['t', 'w']); // never the day's second stop
+  assert.equal(starts.t._source, tokyo);
+  assert.equal(starts.w.day, '2026-12-03');
+  // The check-in day has no night before it, and the checkout itself is at the hotel.
+  const [checkin, checkout] = itineraryEntries([tokyo]);
+  assert.deepEqual(morningStarts([checkin, checkout], [tokyo]), {});
+});
+
+test('no way from the hotel on the map where it would say something untrue', () => {
+  const all = [tokyo, temple];
+  // Breakfast in the hotel's own restaurant.
+  assert.deepEqual(morningStarts([{ ...temple, lat: tokyo.lat, lng: tokyo.lng }], all), {});
+  // A stay with no place yet.
+  assert.deepEqual(morningStarts([temple], [{ ...tokyo, lat: null, lng: null }, temple]), {});
+  // The morning's train has no place on the map: the hotel led to it, not to where it went.
+  const train = { id: 'tr', category: 'transport', day: temple.day, start_time: '08:00', lat: null, lng: null };
+  const later = { ...temple, start_time: '13:00' };
+  assert.deepEqual(morningStarts([later], all, [train]), {});
+  assert.deepEqual(Object.keys(morningStarts([later], all, [{ ...train, start_time: '18:00' }])), ['t']);
+  assert.deepEqual(Object.keys(morningStarts([later], all, [{ ...train, category: 'food' }])), ['t']);
+  // A flight that sets off from another country.
+  const flight = { id: 'f', category: 'transport', day: temple.day, lat: 1.36, lng: 103.99 };
+  assert.deepEqual(morningStarts([flight], all), {});
 });

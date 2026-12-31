@@ -329,6 +329,12 @@ function GoogleMapCanvas({
    */
   frameWith = null,
   /*
+   * Where a day's way starts when it is not at one of its stops: [{ day, lat,
+   * lng, frame }], the hotel woken up in. Its day's dashed line begins there,
+   * and with `frame` it is framed with the stops. Its pin is one of `places`.
+   */
+  dayStarts = null,
+  /*
    * A number that, each time it changes, has the stops drawn with it shown
    * where the map is already looking rather than framed, and a stop or place
    * focused with it not gone to: a card closing brings back what it hid
@@ -427,7 +433,7 @@ function GoogleMapCanvas({
     stops, places, focused, focusedPlace, stopColour, placeColour, path, pathDrawn, pathStyle, pathFrame, here, frameHere,
     look, follow, onFollowBreak, onRotatable,
     onFocus, onPlaceFocus, onPlaceAdd, onViewport, onDropPin,
-    describeStop, onStopOpen, onPhoto, routeLines, covered, coverMoving, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, keepView,
+    describeStop, onStopOpen, onPhoto, routeLines, covered, coverMoving, onTrainShow, onTrainOpen, onTrainFocus, fitPlaces, frameStop, frameWith, dayStarts, keepView,
     cards, placeNames, onPoiClick, onStreetView, placeActionLabel, stopActionLabel, hoverStop,
   };
 
@@ -1114,7 +1120,8 @@ function GoogleMapCanvas({
     const ids = list.map((a) => a.id).join('|');
     const different = ids !== drawnIds.current;
     drawnIds.current = ids;
-    const extra = [...(latest.current.fitPlaces ? (latest.current.places || []) : []), ...(latest.current.frameWith || [])];
+    const extra = [...(latest.current.fitPlaces ? (latest.current.places || []) : []), ...(latest.current.frameWith || []),
+      ...(latest.current.dayStarts || []).filter((s) => s.frame)];
     extra.forEach((p) => bounds.extend({ lat: p.lat, lng: p.lng }));
     const framed = aimed.length + extra.length;
     const only = framed === 1 ? (aimed[0] || extra[0]) : null;
@@ -1202,10 +1209,12 @@ function GoogleMapCanvas({
     }
     // The line belongs to its day, so it wears the day's colour rather than a
     // fixed one that agreed with nothing on the map.
-    const { stops: list, stopColour: colour } = latest.current;
+    const { stops: list, stopColour: colour, dayStarts: from } = latest.current;
     const byDay = {};
     list.forEach((a) => {
-      const seen = byDay[a.day] || (byDay[a.day] = { line: colour(a), path: [] });
+      const seen = byDay[a.day] || (byDay[a.day] = {
+        line: colour(a), path: (from || []).filter((s) => s.day === a.day).map(({ lat, lng }) => ({ lat, lng })),
+      });
       seen.path.push({ lat: a.lat, lng: a.lng });
     });
     Object.keys(byDay).forEach((d) => {
