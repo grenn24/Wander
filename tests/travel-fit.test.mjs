@@ -222,6 +222,75 @@ test('a failed route lookup falls back to the estimate rather than letting it th
   assert.ok(times(out, 'fly').slice(0, 5) >= '11:20');
 });
 
+/* ------------------------------------------------- arriving at a hotel --- */
+
+const ROOM = { lat: 59.911, lng: 10.748 };
+const checkin = (time) => ({
+  id: 'room', day: DAY, title: 'Stay at Fjord Hotel', category: 'lodging', ...ROOM,
+  details: { check_in_date: DAY, check_out_date: '2030-05-08', check_in_time: time, check_out_time: '' },
+});
+
+test('a check-in they are still on the way to does not put them at the hotel', async () => {
+  // Lands 14:30, 45 minutes to get out, 36 into the city: nowhere near the opera house at 15:15.
+  const out = await run([
+    fresh(flight({ start_time: '13:15', end_time: '14:30' }), { free: false }),
+    fresh(checkin('15:00'), { free: false }),
+    fresh(stop('opera', 'Opera House', '15:15', '16:15', OPERA)),
+  ]);
+  assert.equal(times(out, 'opera'), '15:55-16:55');
+  assert.match(out.notes[0].text, /^Opera House moved to 3:55pm: 36m from Flight to Oslo, plus 45m to leave the airport\.$/);
+});
+
+test('a check-in they reach in time is where the next stop is measured from', async () => {
+  const out = await run([
+    fresh(flight({ start_time: '11:00', end_time: '12:15' }), { free: false }),
+    fresh(checkin('15:00'), { free: false }),
+    fresh(stop('opera', 'Opera House', '15:15', '16:15', OPERA)),
+  ]);
+  assert.equal(times(out, 'opera'), '15:15-16:15');
+  assert.deepEqual(out.notes, []);
+});
+
+/* ------------------------------------------------------- the date line --- */
+
+const TOKYO = { lat: 35.68, lng: 139.76 };
+const NRT = { lat: 35.77, lng: 140.39 };
+const LAX = { lat: 33.94, lng: -118.41 };
+const LA = { lat: 34.05, lng: -118.25 };
+const over = (start, end, lands = DAY) => flight(
+  { title: 'Flight to Los Angeles', start_time: start, end_time: end, ...NRT },
+  { from: 'NRT', to: 'LAX', arrival_date: lands, _arrive: { q: 'LAX', ...LAX } },
+);
+
+test('a flight that lands before it left is not held to lunch on the other side', async () => {
+  const out = await run([
+    fresh(stop('garden', 'Garden', '10:00', '11:30', TOKYO)),
+    fresh(over('17:00', '10:00')),
+    fresh(stop('lunch', 'Lunch', '13:00', '14:00', LA)),
+  ]);
+  assert.deepEqual(out.notes, []);
+  assert.deepEqual([times(out, 'fly'), times(out, 'lunch')], ['17:00-10:00', '13:00-14:00']);
+});
+
+test('across the date line there is still the way to the airport, and out of the other one', async () => {
+  const out = await run([
+    fresh(stop('garden', 'Garden', '10:00', '11:30', TOKYO), { free: false }),
+    fresh(over('12:30', '06:30')),
+    fresh(stop('lunch', 'Brunch', '09:30', '10:30', LA)),
+  ]);
+  // The way out to the airport and two hours there; the landing moves with it, and brunch after that.
+  assert.ok(times(out, 'fly').slice(0, 5) >= '14:00', times(out, 'fly'));
+  const landed = times(out, 'fly').slice(6);
+  assert.ok(times(out, 'lunch').slice(0, 5) > landed, `${times(out, 'lunch')} after ${landed}`);
+  assert.equal(out.notes.length, 2);
+});
+
+test('a flight that ends before it starts, with no date on it, lands the next day', async () => {
+  const night = { ...over('23:00', '06:30', ''), day: '2030-05-05' };
+  const out = await run([fresh(night), fresh(stop('early', 'Breakfast', '07:00', '08:00', LA))]);
+  assert.ok(times(out, 'early').slice(0, 5) > '07:15', times(out, 'early'));
+});
+
 test('the notes read as one line, what is still wrong first', () => {
   const n = (kind, text) => ({ key: text, kind, text });
   assert.equal(notesLine([]), '');
@@ -245,7 +314,16 @@ test('the times in somebody\'s own words', () => {
   assert.ok(timeSaid('lunch at noon', '12:00:00'));
   assert.deepEqual(said('add a flight to Oslo on 6 Dec 2027 for 2 people, about €90'), []);
   assert.equal(timeSaid('add a flight to Oslo', '09:30'), false);
+  assert.deepEqual(said('move dinner to 8'), ['08:00', '20:00']);
+  assert.deepEqual(said('on dec 6 9:30 at the pier'), ['09:30', '21:30']);
+  assert.deepEqual(said('move it on day 3 to 8pm'), ['20:00']);
+  assert.deepEqual(said('dinner on dec 6 at 7pm'), ['19:00']);
   assert.equal(timeSaid('', ''), false);
+});
+
+test('the days in a brief are not hours: a dinner the planner put at 8 is still the planner\'s', () => {
+  ['Tokyo from 6 to 8 December', 'Dec 6 to 8 in Tokyo', 'from 6 dec to 8 dec', 'back by 12 December', 'until the 8th',
+    'days 3 to 5 in Kyoto', 'up to 8 stops a day', 'change it to 3 nights'].forEach((t) => assert.deepEqual([...timesIn(t)], [], t));
 });
 
 test('where the stops are is sent beside them, a journey with both ends', () => {

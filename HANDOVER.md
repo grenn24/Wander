@@ -822,7 +822,16 @@ new check goes into a shared service, never into one page.**
     from the hotel, plus 2h at the airport"): in their words (`timesIn`,
     `lib/timeSaid.js`), on a booking or their calendar, a flight they named by
     number, or marked `time_given` by the model that read them. Stops already
-    in the trip are theirs too, and two of them are never compared.
+    in the trip are theirs too, and two of them are never compared. Dates are
+    taken out before hours are read, or "6 to 8 December" in a brief would make
+    every 8pm dinner theirs.
+  - A hotel is where they are only once they can have got there: landing at
+    14:30 for a room at 15:00, the next stop is measured from the airport. A
+    checkout hour that only the hotel's listing gave is the latest they may
+    leave, so it holds nobody back (`withoutListedCheckout`, `lib/lodging.js`);
+    one already saved in a trip cannot be told apart and is believed.
+  - A flight over the date line can land, by the clock, before it left. Its
+    day is walked as two stretches, one each side (`stretches`).
   - The way is the one the itinerary shows first (`suggestMode`: on foot when
     near, else train or bus, never the quicker drive), from the same cached
     routes (`travelMinutes`, `lib/travelTimes.js`), asked for only where the

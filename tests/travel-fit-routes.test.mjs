@@ -283,3 +283,66 @@ test('where the stops are is never put in front of the model', () => {
   const prompt = editPrompt({ trip, activities: editActivities(trips), instruction: 'x' });
   assert.doesNotMatch(prompt, /55\.674|12\.566/);
 });
+
+/* ---------------------------------------- a checkout only the listing gave --- */
+
+test('a checkout filled in from the hotel\'s listing holds nobody back; one they gave does', async () => {
+  const { withoutListedCheckout } = await import('../lib/lodging.js');
+  const asked = { ...stay, details: { ...stay.details, check_out_time: '' } };
+  const listed = { ...stay, details: { ...stay.details, check_out_time: '12:00' } };
+  assert.equal(withoutListedCheckout(listed, asked).details.check_out_time, '');
+  assert.equal(withoutListedCheckout(listed, stay).details.check_out_time, '12:00');
+  assert.equal(withoutListedCheckout(listed, null).details.check_out_time, '12:00');
+  assert.equal(withoutListedCheckout(opera, opera), opera);
+});
+
+test('the planner\'s flight home at 1:30 is not called tight for a noon checkout nobody chose', async () => {
+  const { fetchTravelFit } = await import('../lib/entryChecks.js');
+  const asked = { ...stay, details: { ...stay.details, check_out_time: '' } };
+  const listed = { ...stay, details: { ...stay.details, check_out_time: '12:00' } };
+  const home = {
+    id: 'home', day: DAY, title: 'Flight to Oslo', category: 'transport', subtype: 'flight', start_time: '13:30', end_time: '14:45',
+    ...CPH, details: { from: 'CPH', to: 'OSL' },
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, '/api/travel');
+    const body = JSON.parse(init.body);
+    return Response.json(await fitEntries(body.groups, { ...body, tools: tools() }));
+  };
+  try {
+    const ask = (written) => fetchTravelFit([[listed], [home]], { given: [false, true], written });
+    const out = await ask([asked, home]);
+    assert.deepEqual(out.notes, []);
+    // What is saved still has the hotel's own hour on it.
+    assert.equal(out.groups[0][0].details.check_out_time, '12:00');
+    assert.match((await ask([stay, home])).notes[0].text, /is too tight: 50m from Harbour Hotel/);
+  } finally { globalThis.fetch = real; }
+});
+
+test('the trip editor: a new hotel\'s listed checkout holds nobody back; one already in the trip still does', async () => {
+  const hotel = {
+    ...nulls, kind: 'add_activity', describe: 'Add the hotel', day: '2030-05-04', title: 'Harbour Hotel', start_time: null, end_time: null,
+    time_given: false, category: 'lodging', subtype: null, location: 'Harbour Hotel, Copenhagen',
+    details: { check_in_date: '2030-05-04', check_out_date: DAY },
+  };
+  const lists = async (entries) => ({
+    entries: entries.map((e) => (e.category === 'lodging'
+      ? { ...e, ...HOTEL, details: { ...e.details, check_in_time: '15:00', check_out_time: '12:00' } } : e)),
+    found: entries.map(() => true),
+  });
+  const fly = flightOp({ start_time: '13:30', end_time: '14:45' });
+  const out = await editor([hotel, fly], {
+    activities: editActivities([opera]), points: stopPoints([opera]), matchStays: lists,
+  });
+  assert.equal(out.ops.find((o) => o.title === 'Flight to Oslo').start_time, '13:30');
+  assert.equal(out.ops.find((o) => o.title === 'Harbour Hotel').details.check_out_time, '12:00');
+
+  // The one in the trip says 9am; giving it a new note does not blank that.
+  const renamed = {
+    ...nulls, kind: 'update_activity', activity_id: 'stay-1', describe: 'Rename the hotel', day: null, title: 'Harbour Hotel', start_time: null,
+    end_time: null, time_given: false, category: 'lodging', subtype: null, location: null, details: { room: 'Twin' },
+  };
+  const both = await editor([renamed, flightOp()]);
+  assert.equal(both.ops.find((o) => o.title === 'Flight to Oslo').start_time, '11:50');
+});

@@ -476,6 +476,8 @@ function Planner() {
      * its airport, so neither waits for the other. A flight that cannot be
      * matched stays as the planner wrote it.
      */
+    // As the planner wrote them, for what a check has since filled in.
+    const planned = rows.slice();
     const isFlight = (r) => r.category === 'transport' && r.subtype === 'flight';
     // Trains, buses and ferries pin at their stations themselves, as flights do.
     const isJourney = (r) => r.category === 'transport' && ['train', 'bus', 'ferry'].includes(r.subtype);
@@ -622,10 +624,12 @@ function Planner() {
      * be there; one that cannot be made and is not ours to move says so in
      * its notes, there being nobody on this page to tell.
      */
-    const groups = [...new Set(units)].map((u) => rows.map((_, i) => i).filter((i) => units[i] === u));
+    const each = [...new Set(units)];
+    const groups = each.map((u) => rows.map((_, i) => i).filter((i) => units[i] === u));
     try {
       const fit = await fetchTravelFit(groups.map((g) => g.map((i) => rows[i])), {
         given: groups.map((g) => given[g[0]]),
+        written: each.map((u) => planned[u] || null),
         said: brief,
         currency: plan.currency,
         zone: plan.timezone || '',
