@@ -86,6 +86,17 @@ with scheduled service (OurAirports, public domain, and mwgg/Airports, MIT;
 `data/LICENSE-airports`), rebuilt with `scripts/flights/build-airports.mjs`.
 Gates and terminals are left to the traveller rather than guessed.
 
+## Time to get there
+
+Every time a model sets leaves time for the way to it. After flights, trains,
+hotels and places are real, one shared check (`lib/travelFit.js`) walks each
+changed day: the stop before it over, the real route between them, and 2 hours
+at the airport before an international flight (90 minutes for a domestic one).
+A time the model chose is moved to when you can be there; a time you gave, a
+booking, or a stop already in the trip is never moved, and the app says when
+it is too tight. The planner, the add line, Suggest, the command bar and the
+Assistant all go through it.
+
 ## Hotels, trains and buses on planned trips
 
 The same idea as flights, as two more shared checks that run at the same time

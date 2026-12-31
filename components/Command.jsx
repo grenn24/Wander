@@ -20,6 +20,7 @@ import { categoryOf, fmtDayTiny, fmtTime, shortPlace, todayISO } from '@/lib/uti
 import { activityIcon, categoryIcon } from '@/lib/icons';
 import { expandAll, joinStopEdits } from '@/lib/tripChanges';
 import { clockText } from '@/lib/clock';
+import { stopPoints } from '@/lib/points';
 import useApplyChanges from '@/components/useApplyChanges';
 import PlaceReview from '@/components/PlaceReview';
 import DeskChanges from '@/components/DeskChanges';
@@ -439,6 +440,8 @@ function CommandBar({ seed, onClose }) {
             parent_id: a.parent_id || null,
             booking_ref: a.booking_ref || null,
           })),
+          // Where they are, for the way between them; never shown to the model.
+          points: stopPoints(activities),
         }),
       });
       const body = await res.json();

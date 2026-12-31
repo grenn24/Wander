@@ -29,7 +29,10 @@ import { authHeader } from '@/lib/supabase';
 import { transportLine } from '@/lib/transport';
 import { cleanHome, homeName } from '@/lib/home';
 import { dayIndexOf, fixedFlights } from '@/lib/flightPlan';
-import { fetchRealFlights, fetchRealStays, fetchRealJourneys } from '@/lib/entryChecks';
+import {
+  fetchRealFlights, fetchRealStays, fetchRealJourneys, fetchTravelFit,
+} from '@/lib/entryChecks';
+import { theirTime } from '@/lib/timeSaid';
 import { splitPlaceMatches, withChosenPlaces } from '@/lib/tripChanges';
 import { clockText } from '@/lib/clock';
 import { pinFields } from '@/lib/geo';
@@ -440,6 +443,8 @@ function Planner() {
     // Beside the rows, not on them: they are inserted as they are. Whether the
     // traveller named each venue, or the planner picked it.
     let named = [];
+    // And whose time each one has: only the planner's own may be moved.
+    let given = [];
     const same = (s) => String(s || '').normalize('NFKC').trim().toLowerCase();
     plan.days.forEach((d) => {
       const day = addDays(start, d.day_index - 1);
@@ -447,6 +452,7 @@ function Planner() {
       const ofDay = [];
       d.activities.forEach((a) => {
         named.push(a.named_place === true);
+        given.push(theirTime(a, brief));
         // The same row shape every way of making entries saves (lib/entryShape.js).
         const row = { id: crypto.randomUUID(), ...activityRow({ ...a, day }) };
         /*
@@ -578,16 +584,24 @@ function Planner() {
     }
 
     // Each flight with its real legs in its place: a connection is several.
+    // `units` says which rows are one flight, as they can only move together.
+    let units = rows.map((_, i) => i);
     if (legsByFlight) {
       const legsOf = new Map(flightRows.map((i, k) => [i, legsByFlight[k]]));
       const nextRows = [];
       const nextNamed = [];
+      const nextGiven = [];
+      const nextUnits = [];
       rows.forEach((row, i) => (legsOf.get(i) || [row]).forEach((leg, k) => {
         nextRows.push({ ...leg, sort_order: nextSortOrder(nextRows, leg.day) });
         nextNamed.push(k === 0 ? named[i] : false);
+        nextGiven.push(given[i]);
+        nextUnits.push(i);
       }));
       rows = nextRows;
       named = nextNamed;
+      given = nextGiven;
+      units = nextUnits;
     }
 
     // The way there and home, found before the plan, as the real legs. A
@@ -596,10 +610,44 @@ function Planner() {
     homeLegs.forEach((leg) => {
       rows.push({ ...leg, sort_order: nextSortOrder(rows, leg.day) });
       named.push(false);
+      // Chosen before the plan, and planned around: nothing here may move them.
+      given.push(true);
+      units.push(`home-${units.length}`);
       if (leg.day > end) end = leg.day;
     });
 
-    if (cancelledRef.current) return;
+    /*
+     * Last, with every flight real and every stop on the map: is there time
+     * to get to each one? A time the planner chose is moved to when they can
+     * be there; one that cannot be made and is not ours to move says so in
+     * its notes, there being nobody on this page to tell.
+     */
+    const groups = [...new Set(units)].map((u) => rows.map((_, i) => i).filter((i) => units[i] === u));
+    try {
+      const fit = await fetchTravelFit(groups.map((g) => g.map((i) => rows[i])), {
+        given: groups.map((g) => given[g[0]]),
+        said: brief,
+        currency: plan.currency,
+        zone: plan.timezone || '',
+        signal: controller.signal,
+      });
+      const tight = new Map(fit.notes.filter((n) => n.kind === 'tight').map((n) => [n.index, n.text]));
+      const fitted = [];
+      fit.groups.forEach((legs, g) => legs.forEach((row, k) => {
+        const warned = k === 0 && tight.get(g);
+        fitted.push({
+          ...row,
+          ...(warned ? { notes: [warned, row.notes].filter(Boolean).join('\n').slice(0, 1000) } : {}),
+          sort_order: nextSortOrder(fitted, row.day),
+        });
+        if (row.day > end && row.category === 'transport') end = row.day;
+      }));
+      rows = fitted;
+    } catch (e) {
+      // Only a cancel throws, and the line below leaves for that.
+    }
+
+    if (cancelledRef.current || abortRef.current !== controller) return;
     setPhase('saving');
 
     // Nothing is written until the itinerary and its locations are ready.

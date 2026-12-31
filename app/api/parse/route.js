@@ -6,6 +6,8 @@ import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
 import { TRANSPORT_IDS, detailsSchema, cleanDetails, onlyNew } from '@/lib/entryShape';
 import { mailFor } from '@/lib/gmail';
 import { usualEnd } from '@/lib/util';
+import { TRAVEL_RULE } from '@/lib/travelFit';
+import { phaseWord, wakeLine } from '@/lib/dayList';
 import {
   emailsFor, mailContext, mailCost, mailText, mailRules, MailStop, mailStopped, numbersIn, NOTHING_IN_MAIL,
 } from '@/lib/mailTool';
@@ -45,8 +47,8 @@ const ACTIVITY = {
   type: 'object',
   additionalProperties: false,
   required: [
-    'title', 'start_time', 'end_time', 'category', 'subtype', 'details', 'location', 'cost', 'cost_currency',
-    'notes',
+    'title', 'start_time', 'end_time', 'time_given', 'category', 'subtype', 'details', 'location',
+    'cost', 'cost_currency', 'notes',
   ],
   properties: {
     title: {
@@ -62,6 +64,11 @@ const ACTIVITY = {
     end_time: {
       type: ['string', 'null'],
       description: '24h HH:MM, whenever there is a start. Null for a journey or a stay unless they gave it',
+    },
+    time_given: {
+      type: 'boolean',
+      description: 'True only when they, or their email, gave this start as a clock time. False when '
+        + 'you worked it out: "morning", "after lunch", or no time said.',
     },
     category: { type: 'string', enum: AI_CATEGORIES },
     subtype: {
@@ -198,6 +205,9 @@ When — every entry gets a start and an end time:
   time. A stay is its
   check-in time, with no end.
 
+Getting there:
+${TRAVEL_RULE}
+
 Journeys:
 - A flight, train, bus or ferry is category "transport" with its subtype. Its
   number goes in details.code and its two ends in details.from and details.to
@@ -250,6 +260,8 @@ function entry(a, fallback, keys = JOURNEY) {
     start_time: start,
     // A start and no end, when the model forgot: its kind's usual length.
     end_time: cleanTime(a.end_time) || usualEnd(start, category),
+    // Whose time it is, for the travel check; dropped before saving (checkNewEntries).
+    time_given: !!start && a.time_given === true,
     category,
     ...journey(a, keys),
     location: String(a.location || '').trim().slice(0, 300),
@@ -292,7 +304,7 @@ export async function POST(req) {
       const end = clock(a.end_time);
       const when = start ? `${start}${end ? `–${end}` : ''} ` : '';
       const where = String(a.location || '').trim().slice(0, 160);
-      return `- ${when}${String(a.title || '').slice(0, 160)}${where ? ` @ ${where}` : ''}`;
+      return `- ${when}${String(a.title || '').slice(0, 160)}${phaseWord(a.phase)}${where ? ` @ ${where}` : ''}`;
     })
     .join('\n');
 
@@ -315,6 +327,7 @@ export async function POST(req) {
       `Trip destination: ${destination || 'unspecified'}`,
       `Currency: ${currency}`,
       `Adding to: ${dayLabel}`,
+      ...(wakeLine(body.wake) ? [wakeLine(body.wake)] : []),
       'Already that day:',
       existing || '(nothing yet)',
       '',

@@ -735,8 +735,8 @@ Match the surrounding code — it is consistent and deliberate.
 Five ways make entries; each has its own writer (a model call), because each
 asks something different, and they share the checks that run before anything
 is saved: **real flights**, **real journeys** (trains, buses, ferries), **real
-stays** (hotels) and **exact places**. **A new check goes into a shared
-service, never into one page.**
+stays** (hotels) and **exact places**, then, last, **time to get there**. **A
+new check goes into a shared service, never into one page.**
 
 | task | ways in | writer | flights, journeys, stays | exact places |
 |---|---|---|---|---|
@@ -803,6 +803,42 @@ service, never into one page.**
     The planner's own note can contradict the real service ("a direct ICE"
     above a train that changes at Stuttgart). Nothing was checked on
     production, and whether Vercel has `SERPAPI_API_KEY` is not known here.
+- **Time to get there** (1 January 2027). A model picks times without knowing
+  how long the way takes: asked for a flight on a 9am checkout, it wrote one
+  at 9:30 with the airport 50 minutes away. It was eleven months out, past
+  Google Flights' range, so no real flight ever replaced it, and no check
+  compared a start with the way there. Now one does, after all the others:
+  `fitTravel` (`lib/travelFit.js`) walks each day a change touches, and every
+  stop needs the one before it over, the real way between them, and before a
+  flight 2 hours at the airport (90 minutes within one country; 45 or 30 to
+  leave one).
+  - A time a **model** chose is moved to when they can be there, and what it
+    planned after it moves along. A real flight or train is never slid to a
+    time it does not run: the next one is looked up (`notBefore` in
+    `pickOffer`), and with none it stays and says so. An ordinary stop moves
+    at most 4 hours; one before a fixed stop goes earlier (90 minutes at
+    most), shorter, or after it.
+  - A time that is **theirs** is never moved, only questioned ("too tight: 50m
+    from the hotel, plus 2h at the airport"): in their words (`timesIn`,
+    `lib/timeSaid.js`), on a booking or their calendar, a flight they named by
+    number, or marked `time_given` by the model that read them. Stops already
+    in the trip are theirs too, and two of them are never compared.
+  - The way is the one the itinerary shows first (`suggestMode`: on foot when
+    near, else train or bus, never the quicker drive), from the same cached
+    routes (`travelMinutes`, `lib/travelTimes.js`), asked for only where the
+    straight line says it could matter.
+  - Two ways in: `fitEdits` (`lib/travelEdits.js`) for the editor's
+    operations, which gets the stops' pins beside them as `points` (never in
+    the prompt), and `fitEntries` (`lib/travelEntries.js`) behind
+    `/api/travel` for the planner, quick add and Suggest (`fetchTravelFit`,
+    `checkNewEntries`). What moved is said in the summary or a toast; the
+    planner puts what is still too tight in the stop's notes.
+  - `TRAVEL_RULE` is the same rule in words, in all five prompts. A new way of
+    setting times needs both. Plain measuring moved to `lib/points.js`:
+    `lib/geo.js` is a browser file, and a route that calls it throws.
+  - Checked on 1 January 2027 in a local production build with canned model
+    answers and live Google Routes, Places and Google Flights, through all
+    five ways in. Not checked: what a live model now writes.
 - **They run at the same time.** The flight check pins every flight at its
   airport itself (`atAirport`, from the airport table) and the journey check
   every journey at its station, matched or not, so those skip the place

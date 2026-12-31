@@ -682,6 +682,7 @@ test('new entries have their flights and places checked at the same time', async
       const real = { ...body.rows[0], start_time: '11:00', lat: 35.5, lng: 139.7, details: { ...body.rows[0].details, code: 'JL513' } };
       return { ok: true, json: async () => ({ groups: [[real]] }) };
     }
+    if (url === '/api/travel') return { ok: true, json: async () => ({ groups: body.groups, notes: [] }) };
     return { ok: true, json: async () => ({ results: body.items.map((it) => ({ id: it.id, found: true, lat: 35.67, lng: 139.76, label: 'Ginza Six, Tokyo' })) }) };
   };
   try {
@@ -692,7 +693,8 @@ test('new entries have their flights and places checked at the same time', async
       ], { bias: 'Tokyo' }),
       new Promise((_, fail) => { setTimeout(() => fail(new Error('the checks ran one after the other')), 2000); }),
     ]);
-    assert.deepEqual(log.slice().sort(), ['/api/flights', '/api/places/resolve']);
+    assert.deepEqual(log.slice(0, 2).sort(), ['/api/flights', '/api/places/resolve']);
+    assert.deepEqual(log.slice(2), ['/api/travel'], 'then, once both are known, the way between them');
     assert.equal(out[0].location, 'Ginza Six, Tokyo', 'the order they came in');
     assert.equal(out[1].details.code, 'JL513');
   } finally {

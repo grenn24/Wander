@@ -3,6 +3,8 @@ import {
   askJson, aiConfigured, notConfigured, AI_CATEGORIES, cleanCategory, cleanTime,
 } from '@/lib/ai';
 import { userFromRequest, notSignedIn } from '@/lib/supabaseServer';
+import { TRAVEL_RULE } from '@/lib/travelFit';
+import { phaseWord, wakeLine } from '@/lib/dayList';
 
 export const runtime = 'nodejs';
 
@@ -59,6 +61,7 @@ Rules:
 - Times in 24-hour HH:MM, and only where the timing genuinely matters. Give an
   end time whenever the length is reasonably known. Do not collide with the
   times already taken.
+- ${TRAVEL_RULE.replace(/\n/g, '\n  ')}
 - Costs are per person in the trip currency, 0 when free.
 - Some of the day may already be spoken for by things outside this trip —
   meetings, calls, a flight somebody else booked. Plan around them: do not put
@@ -83,7 +86,12 @@ export async function POST(req) {
   const existing = (Array.isArray(body.existing) ? body.existing : [])
     .filter((a) => a && typeof a === 'object')
     .slice(0, 20)
-    .map((a) => `- ${a.start_time ? `${a.start_time} ` : ''}${a.title}${a.location ? ` (${a.location})` : ''}`)
+    .map((a) => {
+      const start = cleanTime(a.start_time);
+      const end = cleanTime(a.end_time);
+      const when = start ? `${start}${end ? `–${end}` : ''} ` : '';
+      return `- ${when}${a.title}${phaseWord(a.phase)}${a.location ? ` (${a.location})` : ''}`;
+    })
     .join('\n');
   const note = String(body.note || '').slice(0, 500);
   const busy = (Array.isArray(body.busy) ? body.busy : []).slice(0, 20).map((e) => {
@@ -102,6 +110,7 @@ export async function POST(req) {
       user: `Trip destination: ${destination || 'unspecified'}\n`
         + `Currency: ${currency}\n`
         + `Day: ${dayLabel}\n`
+        + (wakeLine(body.wake) ? `${wakeLine(body.wake)}\n` : '')
         + `Already planned that day:\n${existing || '(nothing yet)'}\n`
         + (busy ? `\nAlready committed elsewhere that day:\n${busy}\n` : '')
         + (note ? `\nThe traveller asks: ${note}` : ''),

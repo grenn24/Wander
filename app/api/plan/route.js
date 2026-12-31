@@ -17,6 +17,7 @@ import { listEvents, connection, holds } from '@/lib/googleCal';
 import { hasExclusiveScope } from '@/lib/planScope';
 import { cleanFixed, fixedBlock, isHomeFlight } from '@/lib/flightPlan';
 import { homeOf } from '@/lib/home';
+import { TRAVEL_RULE } from '@/lib/travelFit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -73,7 +74,7 @@ const SCHEMA = {
               required: [
                 'title', 'start_time', 'end_time', 'category', 'subtype',
                 'location', 'notes', 'cost', 'booking_ref', 'details', 'requested',
-                'named_place', 'inside',
+                'named_place', 'inside', 'time_given',
               ],
               properties: {
                 title: {
@@ -131,6 +132,11 @@ const SCHEMA = {
                     + 'their words, their answers, a picture, a requested guide or a calendar '
                     + 'entry. False when you chose the venue, even for something they asked '
                     + 'for: "see the aurora" names no camp, "ramen in Tokyo" names no shop.',
+                },
+                time_given: {
+                  type: 'boolean',
+                  description: 'True only when the traveller gave this start time themselves, '
+                    + 'or it is on a booking or in their calendar. False when you chose it.',
                 },
                 inside: {
                   type: ['string', 'null'],
@@ -192,6 +198,7 @@ Rules:
   when you were given one. Leave it blank rather than invent one.
 - Put times in 24-hour HH:MM. Use them for things that are genuinely time-bound
   (opening hours, transport, bookings) and leave others null.
+- ${TRAVEL_RULE.replace(/\n/g, '\n  ')}
 - For flights, start_time is local departure and end_time is local arrival. Put IANA zones in details.departure_timezone and details.arrival_timezone and the local arrival date YYYY-MM-DD in details.arrival_date, including overnight/date-line guides. details.from and details.to are the airports' three-letter IATA codes.
 - For a flight the traveller has booked, never guess a time they did not give.
   For a flight you add between two places on the trip, give the departure you
@@ -289,8 +296,10 @@ function corrector(events) {
   return (a) => {
     const t = String(a.title || '').toLowerCase();
     const hit = known.find((e) => t.includes(e.low));
-    if (!hit || a.title === hit.title) return a;
-    return { ...a, title: hit.title, location: hit.where || a.location };
+    if (!hit) return a;
+    // Its time is theirs as much as its name: the travel check leaves it be.
+    if (a.title === hit.title) return { ...a, time_given: true };
+    return { ...a, title: hit.title, location: hit.where || a.location, time_given: true };
   };
 }
 
@@ -314,6 +323,8 @@ function cleanActivity(a, fix) {
     // Whether the traveller chose this venue. Only theirs is asked about
     // when the lookup finds it in more than one spot; the planner's own pick stands.
     named_place: it.named_place === true,
+    // Whether they chose the time, too; the travel check moves only the planner's.
+    time_given: it.time_given === true,
     cost: Number.isFinite(Number(it.cost)) ? Math.max(0, Number(it.cost)) : 0,
     notes: String(it.notes || '').trim().slice(0, 1000),
     // The title of the area it is inside on its day; the page makes it a link.

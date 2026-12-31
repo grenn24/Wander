@@ -12,6 +12,8 @@ import {
   proposeEdits, editActivities, editHistory, ASSISTANT_ROUTES,
 } from '@/lib/tripEdits';
 import { homeOf } from '@/lib/home';
+import { stopPoints } from '@/lib/points';
+import { TRAVEL_RULE } from '@/lib/travelFit';
 import { DESK_TOOL, deskNotes, deskContext } from '@/lib/deskAsk';
 import { deskProposal, writeDeskNotes } from '@/lib/deskEdits';
 import { writePacking, writeNotes } from '@/lib/listEdits';
@@ -140,8 +142,12 @@ Changing the trip
 - One call per answer, with one instruction that covers every change and stands on its own: name each stop by its title and its day (never by its token), give times as 24-hour clock times, and give a new place its exact name and branch, the building it is in, its area and city, and its street address when you know it — for example "Add JINS Ginza Loft (shopping) on Day 1, Sat 12 Dec, 12:30–13:15, right after MoMA Design Store, at Ginza Loft, 2-4-6 Ginza, Chuo City, Tokyo". Say which stop a stop goes inside the same way: "Put Ralph Lauren Ginza and MoMA Design Store on Day 2 inside Ginza", or "add … inside Ginza on Day 2". Give a price in the currency it was quoted in, with that currency ("about ¥2000", "13,970 yen"), never converted yourself: the app converts it. The editor cannot see attachments, so put what you read in one (names, dates, times, addresses, booking references) into the instruction.
 - The call ends your answer: nothing you write after it is seen, and you get no turn after it. So when their message also asks something else ("add it, then where can I book?"), answer that first, in full, searching the web if it needs it. Then write one short sentence saying what you are changing, and make the call last. The app then shows them the exact edits and saves nothing until they approve, so never say it is done.
 - Only what they asked for. A change they have not asked for is a suggestion: describe it and offer to make it.
+- Say whose each time is. A booked time is "booked at 19:00", one they gave is "asked for 19:00", and one you chose is "around 19:00": the app moves only the times you chose, to leave time to get there.
 - If it is unclear which stop, day or place they mean, and that changes what would be edited, ask first instead of calling change_trip.
 - change_trip cannot change the packing list (use change_packing), the trip notes page (use change_notes), the planning desk (use change_desk), the files on stops (use change_files), the spending log (use change_spending), the people on the trip or the cover. For the others, say where in the app to do it.
+
+Times and getting there
+- ${TRAVEL_RULE.replace(/\n/g, '\n  ')}
 
 The planning desk
 - The planning desk is the trip's shared board of sticky notes beside the itinerary, listed below with a token for each note. It is not the trip notes page. You can add, edit and remove its notes with change_desk.
@@ -285,6 +291,8 @@ async function proposeChange({
       instruction, trip, activities: editActivities(activities), history, calendar: cal,
       // The same editor, the same flight matching, as the command bar.
       home: homeOf(user), userId: user.id, said,
+      // Where the stops are, so every time it sets leaves time to get there.
+      points: stopPoints(activities),
       // Never back to the Assistant: it chose to change the trip.
       routes: ASSISTANT_ROUTES,
     });

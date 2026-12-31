@@ -75,6 +75,7 @@ async function handleCommand(req, timing) {
       home: homeOf(user), userId: user.id, mail,
       // Their own date, for "tomorrow" on a trip with no time zone.
       today: String(body.today || '').slice(0, 10),
+      points: body.points && typeof body.points === 'object' ? body.points : {},
     }));
     if (out.route === 'desk') {
       return Response.json(await timing.measure('desk', () => deskFor(req, body.tripId, {

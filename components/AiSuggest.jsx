@@ -6,6 +6,9 @@ import { clockText } from '@/lib/clock';
 import { activityIcon } from '@/lib/icons';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
+import { notesLine } from '@/lib/travelFit';
+import { wakeAt } from '@/lib/dayList';
+import { useApp } from '@/components/AppProvider';
 
 /**
  * Asks for ideas for one day and shows them as a reviewable list. Nothing is
@@ -15,8 +18,9 @@ import { checkNewEntries } from '@/lib/entryChecks';
 export default function AiSuggest({
   // Not `busy` and not `taken`: this component already has both, meaning
   // "working" and "already added" respectively.
-  trip, day, dayLabel, existing, seed = '', commitments = [], onAdd, onClose,
+  trip, day, dayLabel, activities, existing, seed = '', commitments = [], onAdd, onClose,
 }) {
+  const { pushToast } = useApp();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [ideas, setIdeas] = useState([]);
@@ -29,9 +33,12 @@ export default function AiSuggest({
   // starts with nothing added, and an add still in flight from the last list
   // must not mark whatever now sits in its slot.
   const round = useRef(0);
+  // What this list was asked for in: a time in it is theirs.
+  const asked = useRef('');
 
   async function ask(extra) {
     round.current += 1;
+    asked.current = extra || '';
     setBusy(true); setError(''); setIdeas([]); setTaken({});
     try {
       const res = await fetch('/api/suggest', {
@@ -51,8 +58,9 @@ export default function AiSuggest({
             allDay: e.allDay,
           })),
           existing: existing.map((a) => ({
-            title: a.title, start_time: a.start_time, location: a.location,
+            title: a.title, start_time: a.start_time, end_time: a.end_time, location: a.location, phase: a._phase,
           })),
+          wake: wakeAt(activities, day),
         }),
       });
       const body = await res.json();
@@ -73,7 +81,8 @@ export default function AiSuggest({
 
   /* An idea names a place; what is saved is that place's address and pin. */
   const pinned = (list) => checkNewEntries(list.map((idea) => ({ ...idea, day })), {
-    bias: trip.destination || '', currency: trip.currency || '', zone: trip.timezone || '',
+    bias: trip.destination || '', said: asked.current, currency: trip.currency || '', zone: trip.timezone || '',
+    existing: activities, tell: (notes) => pushToast(clockText(notesLine(notes))),
   });
 
   async function take(idea, i) {

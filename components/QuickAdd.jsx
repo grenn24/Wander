@@ -4,6 +4,10 @@ import { Loader2, Sparkles, Plus, X } from 'lucide-react';
 import { parseQuickAdd, usualEnd } from '@/lib/util';
 import { authHeader } from '@/lib/supabase';
 import { checkNewEntries } from '@/lib/entryChecks';
+import { notesLine } from '@/lib/travelFit';
+import { clockText } from '@/lib/clock';
+import { wakeAt } from '@/lib/dayList';
+import { useApp } from '@/components/AppProvider';
 import GmailNeeded, { takeKept } from '@/components/GmailNeeded';
 import { useCommand } from '@/components/Command';
 
@@ -17,9 +21,10 @@ import { useCommand } from '@/components/Command';
  * so the field always does something useful.
  */
 export default function QuickAdd({
-  day, label, trip, existing, onCreate, onSuggest, onManual, suggestOpen,
+  day, label, trip, activities, existing, onCreate, onSuggest, onManual, suggestOpen,
 }) {
   const { open: openCommand } = useCommand();
+  const { pushToast } = useApp();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [question, setQuestion] = useState('');
@@ -85,8 +90,9 @@ export default function QuickAdd({
           currency: trip.currency,
           dayLabel: label,
           existing: existing.map((a) => ({
-            title: a.title, start_time: a.start_time, end_time: a.end_time, location: a.location,
+            title: a.title, start_time: a.start_time, end_time: a.end_time, location: a.location, phase: a._phase,
           })),
+          wake: wakeAt(activities, day),
         }),
       });
       const body = await res.json();
@@ -133,6 +139,7 @@ export default function QuickAdd({
       const said = [raw, ...(Array.isArray(body.confirmed) ? body.confirmed : [])].join(' ');
       await onCreate(await checkNewEntries(drafts, {
         bias: trip.destination || '', said, currency: trip.currency || '', zone: trip.timezone || '',
+        existing: activities, tell: (notes) => pushToast(clockText(notesLine(notes))),
       }));
       reset();
     } catch (err) {

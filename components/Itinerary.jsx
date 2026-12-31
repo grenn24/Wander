@@ -1082,6 +1082,7 @@ export default function Itinerary({
               day={d}
               label={`Day ${i + 1}, ${fmtDay(d)}`}
               trip={trip}
+              activities={activities}
               existing={all}
               onCreate={(drafts) => onAddMany(drafts)}
               onManual={onAdd}
@@ -1096,6 +1097,7 @@ export default function Itinerary({
               <AiSuggest trip={trip} day={d} dayLabel={`Day ${i + 1}, ${fmtDay(d)}`}
                 seed={suggestSeed}
                 commitments={commitments[d] || []}
+                activities={activities}
                 existing={all} onAdd={onAddMany} onClose={() => setSuggestFor(null)} />
             ) : null}
           </section>
